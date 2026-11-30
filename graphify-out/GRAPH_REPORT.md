@@ -1,17 +1,17 @@
-# Graph Report - nojstd8  (2026-11-28)
+# Graph Report - nojstd8  (2026-11-30)
 
 ## Corpus Check
-- 63 files · ~68,062 words
+- 67 files · ~70,913 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 2 file(s) not represented in the graph (top: (none) 1, .css 1)
 
 ## Summary
-- 516 nodes · 1235 edges · 23 communities (18 shown, 5 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 8 edges (avg confidence: 0.9)
+- 551 nodes · 1311 edges · 26 communities (20 shown, 6 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 10 edges (avg confidence: 0.89)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c5e30006`
+- Built from commit: `91bd323b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -19,7 +19,7 @@
 - Canvas Routing, VTM Code & Ports
 - Store Slices & Inspector Sync
 - simulator.ts
-- ports.ts
+- perf-graph.ts
 - Diagram Editing & Canvas Docs
 - GitHub Pages Deploy Workflow
 - Component Architecture & Reference Docs
@@ -36,30 +36,33 @@
 - vitest
 - Project Map & Graphify Docs
 - Browser Entrypoint
+- main.tsx
+- Bi-directional Binding (Canvas <-> Tables/Matrix)
+- Graph performance tests
 
 ## God Nodes (most connected - your core abstractions)
-1. `useTuringStore` - 49 edges
+1. `useTuringStore` - 50 edges
 2. `react` - 23 edges
 3. `useActiveProject()` - 20 edges
 4. `lucide-react` - 19 edges
-5. `initRuntimeState()` - 18 edges
-6. `useTuringStore (src/store/useTuringStore.ts)` - 17 edges
-7. `useTuringStore (Zustand Hub)` - 17 edges
-8. `App()` - 16 edges
-9. `TuringNode` - 16 edges
-10. `ProjectSession` - 16 edges
+5. `TuringNode` - 19 edges
+6. `initRuntimeState()` - 18 edges
+7. `useTuringStore (src/store/useTuringStore.ts)` - 17 edges
+8. `useTuringStore (Zustand Hub)` - 17 edges
+9. `App()` - 16 edges
+10. `layoutWires()` - 16 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Prior Graphify Review Query (2026-11-25)` --conceptually_related_to--> `nojstd Turing Machine IDE & Simulator`  [INFERRED]
   graphify-out/memory/query_20261125_092734_709079ac_просмотри_проект_и_расскажи__что_в_нем_хорошо__а_ч.md → README.md
-- `Bi-directional Binding (Canvas <-> Tables/Matrix)` --semantically_similar_to--> `Two-Way Canvas-Inspector Synchronization`  [INFERRED] [semantically similar]
-  docs/MAP_COMPONENTS.md → docs/MAP_STATE_AND_TYPES.md
-- `CustomTransitionEdge` --calls--> `useTuringStore`  [EXTRACTED]
-  src/components/canvas/CustomTransitionEdge.tsx → src/store/useTuringStore.ts
-- `OperationNode` --calls--> `useTuringStore`  [EXTRACTED]
-  src/components/canvas/OperationNode.tsx → src/store/useTuringStore.ts
-- `StateNode` --calls--> `useTuringStore`  [EXTRACTED]
-  src/components/canvas/StateNode.tsx → src/store/useTuringStore.ts
+- `run()` --calls--> `compileOperationalDiagramTo4Tuples()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/transpiler.ts
+- `run()` --calls--> `layoutWires()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/wireLayout.ts
+- `run()` --calls--> `resolvePorts()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/ports.ts
+- `run()` --calls--> `autoLayoutGraph()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/utils/autoLayout.ts
 
 ## Import Cycles
 - 2-file cycle: `src/hooks/useKeyboardShortcuts.ts -> src/store/useTuringStore.ts -> src/hooks/useKeyboardShortcuts.ts`
@@ -72,23 +75,23 @@
 - **Step-by-Step Simulation & Undo Loop** — docs_map_components_debuggercontrols, docs_map_components_infinitetapedock, docs_map_engine_stepmachine, docs_map_engine_stepbackmachine, docs_map_state_and_types_executionsnapshot [EXTRACTED 1.00]
 - **VTM Operational Diagram Compilation and Execution** — project_map_operation_node, project_map_custom_transition_edge, project_map_transpiler_engine, project_map_simulator_engine [EXTRACTED 1.00]
 
-## Communities (23 total, 5 thin omitted)
+## Communities (26 total, 6 thin omitted)
 
 ### Community 0 - "Canvas Routing, VTM Code & Ports"
 Cohesion: 0.07
-Nodes (65): Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), AlphabetConfig, FiveTupleRule, FourTupleRule, ProjectSession, TuringEdge, TuringNode, html-to-image (+57 more)
+Nodes (65): BatchTestRunner, Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), AlphabetConfig, FiveTupleRule, FourTupleRule, ProjectSession, TestCase, TuringEdge (+57 more)
 
 ### Community 1 - "Store Slices & Inspector Sync"
-Cohesion: 0.10
-Nodes (44): BatchTestRunner, DebuggerControls, MatrixEditor, SessionManagerDrawer, TupleTableEditor, TestCase, Two-Way Canvas-Inspector Synchronization, lucide-react (+36 more)
+Cohesion: 0.09
+Nodes (55): DebuggerControls, SessionManagerDrawer, clsx@^2.1.1, @xyflow/react@^12.3.6, clsx, lucide-react, react, @xyflow/react (+47 more)
 
 ### Community 2 - "simulator.ts"
 Cohesion: 0.08
 Nodes (39): DiagnosticsPanel, InfiniteTapeDock, RuntimeState, validateMachine, DEMO_PROJECT_1 (5-tuple symbol replacement), DEMO_PROJECT_2 (4-tuple binary increment), DEMO_PROJECT_3 (VTM word copy), resetStore() (+31 more)
 
-### Community 3 - "ports.ts"
-Cohesion: 0.10
-Nodes (31): clsx, @xyflow/react, CustomTransitionEdge, NodePorts(), PortRoles, positions, OperationNode, StateNode (+23 more)
+### Community 3 - "perf-graph.ts"
+Cohesion: 0.06
+Nodes (42): columns, durations, edges, nodes, [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'], project, samples, size (+34 more)
 
 ### Community 4 - "Diagram Editing & Canvas Docs"
 Cohesion: 0.05
@@ -119,24 +122,24 @@ Cohesion: 0.11
 Nodes (17): compilerOptions, allowImportingTsExtensions, isolatedModules, jsx, lib, module, moduleResolution, noEmit (+9 more)
 
 ### Community 11 - "QA Roadmap & Turing Formalisms"
-Cohesion: 0.20
-Nodes (18): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, cleanId(), escapeLatex(), exportToLaTeX() (+10 more)
+Cohesion: 0.24
+Nodes (16): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, cleanId(), escapeLatex(), exportToLaTeX() (+8 more)
 
 ### Community 12 - "LaTeX, TikZ & Document Exporters"
 Cohesion: 0.17
 Nodes (12): 12-Step Manual QA Verification Route, Future Work & Out-of-Scope Features (Multi-tape, NTM BFS, Conditional Breakpoints), Turing Machine IDE Check Route & QA Roadmap (Verified e6d601a), Resolved P0/P1/P2 Fixes (Drag, Submachine, Load-to-Tape, Edge Delete, SEARCH_L/R, LaTeX, Wire Routing, BFS Reachability, NodeInspector), Prior Graphify Review Query (2026-11-25), 4-Tuple Post-Turing & VTM Operational Mode, 5-Tuple Turing Machine Mode, Export Formats (JSON, LaTeX, TikZ, PlantUML, Markdown, PNG/SVG/JPEG) (+4 more)
 
 ### Community 13 - "storage.ts"
-Cohesion: 0.20
-Nodes (9): zustand@^5.0.1, zustand, createDebouncedStorage(), createDeferredJSONStorage(), debouncedPersistStorage, DebouncedStateStorage, deferredProjectStorage, memoryStorage (+1 more)
+Cohesion: 0.25
+Nodes (7): createDebouncedStorage(), createDeferredJSONStorage(), debouncedPersistStorage, DebouncedStateStorage, deferredProjectStorage, memoryStorage, safeStorage
 
 ### Community 14 - "dependencies"
-Cohesion: 0.20
-Nodes (10): dependencies, clsx@^2.1.1, dagre@^0.8.5, html-to-image@^1.11.11, lucide-react@^0.460.0, react@^18.3.1, react-dom@^18.3.1, @xyflow/react@^12.3.6 (+2 more)
+Cohesion: 0.25
+Nodes (8): dependencies, dagre@^0.8.5, html-to-image@^1.11.11, lucide-react@^0.460.0, react@^18.3.1, zustand@^5.0.1, dagre, zustand
 
 ### Community 15 - "scripts"
-Cohesion: 0.20
-Nodes (10): scripts, build, check, check:graph, dev, prepare, preview, test (+2 more)
+Cohesion: 0.18
+Nodes (11): scripts, build, check, check:graph, dev, perf:graph, prepare, preview (+3 more)
 
 ### Community 16 - "setup.ts"
 Cohesion: 0.25
@@ -146,25 +149,33 @@ Nodes (4): @testing-library/jest-dom@^6.9.1, @testing-library/react@^16.3.3, @te
 Cohesion: 0.25
 Nodes (6): vite@^5.4.11, @vitejs/plugin-react@^4.3.3, vitest@^2.1.9, vite, @vitejs/plugin-react, vitest
 
+### Community 24 - "Bi-directional Binding (Canvas <-> Tables/Matrix)"
+Cohesion: 0.50
+Nodes (3): MatrixEditor, TupleTableEditor, Two-Way Canvas-Inspector Synchronization
+
+### Community 25 - "Graph performance tests"
+Cohesion: 0.50
+Nodes (3): Baseline observed, Browser follow-up, Graph performance tests
+
 ## Knowledge Gaps
-- **49 isolated node(s):** `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `SessionManagerDrawer`, `exportProjectToJSON`, `exportToLaTeX`, `exportToMarkdown` (+44 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 180 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **49 isolated node(s):** `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `exportProjectToJSON`, `exportToLaTeX` (+44 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 200 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@xyflow/react` connect `ports.ts` to `package.json`, `Store Slices & Inspector Sync`, `dependencies`, `Canvas Routing, VTM Code & Ports`?**
-  _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **What connects `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `SessionManagerDrawer`, `exportProjectToJSON` to the rest of the system?**
+- **Why does `vitest` connect `vitest` to `Canvas Routing, VTM Code & Ports`, `Store Slices & Inspector Sync`, `simulator.ts`, `perf-graph.ts`, `package.json`, `setup.ts`?**
+  _High betweenness centrality (0.031) - this node is a cross-community bridge._
+- **What connects `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization` to the rest of the system?**
   _49 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Canvas Routing, VTM Code & Ports` be split into smaller, more focused modules?**
-  _Cohesion score 0.0748462064251538 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `vitest` to `Canvas Routing, VTM Code & Ports`, `Store Slices & Inspector Sync`, `simulator.ts`, `package.json`, `setup.ts`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+  _Cohesion score 0.07368421052631578 - nodes in this community are weakly interconnected._
+- **Why does `@xyflow/react` connect `Store Slices & Inspector Sync` to `package.json`, `Canvas Routing, VTM Code & Ports`, `perf-graph.ts`?**
+  _High betweenness centrality (0.031) - this node is a cross-community bridge._
 - **Should `Store Slices & Inspector Sync` be split into smaller, more focused modules?**
-  _Cohesion score 0.10085933966530981 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Store Slices & Inspector Sync` to `package.json`, `ports.ts`, `dependencies`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
+  _Cohesion score 0.0899058747160013 - nodes in this community are weakly interconnected._
+- **Why does `scripts` connect `scripts` to `package.json`?**
+  _High betweenness centrality (0.026) - this node is a cross-community bridge._
 - **Should `simulator.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.08244897959183674 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.08081632653061224 - nodes in this community are weakly interconnected._

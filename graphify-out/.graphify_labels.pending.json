@@ -1,11 +1,14 @@
 {
   "2": "simulator.ts",
-  "3": "ports.ts",
+  "3": "perf-graph.ts",
   "8": "package.json",
   "9": "check-graph-freshness.mjs",
   "13": "storage.ts",
   "14": "dependencies",
   "15": "scripts",
   "16": "setup.ts",
-  "17": "vitest"
+  "17": "vitest",
+  "23": "main.tsx",
+  "24": "Bi-directional Binding (Canvas <-> Tables/Matrix)",
+  "25": "Graph performance tests"
 }

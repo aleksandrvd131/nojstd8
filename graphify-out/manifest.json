@@ -1,9 +1,9 @@
 {
   "package.json": {
-    "mtime": 1795790883.6799917,
-    "seen": 1795873128.4862046,
-    "ast_hash": "31c3499bb349636b9be6b0a96c4a2cdc",
-    "semantic_hash": "31c3499bb349636b9be6b0a96c4a2cdc"
+    "mtime": 1796045478.9469402,
+    "seen": 1796049166.408112,
+    "ast_hash": "29c01e8f664451efcb0aa9f52861e457",
+    "semantic_hash": ""
   },
   "postcss.config.js": {
     "mtime": 1795722338.2043235,
@@ -348,9 +348,9 @@
     "semantic_hash": ""
   },
   "src/engine/wireLayout.ts": {
-    "mtime": 1795867786.0988553,
-    "seen": 1795873128.4862595,
-    "ast_hash": "4ec30c5e4e73ecea5b64e08c98dcaa13",
+    "mtime": 1796048174.0697355,
+    "seen": 1796049166.408192,
+    "ast_hash": "c889255520716eff95b19e147123c4e7",
     "semantic_hash": ""
   },
   "src/utils/exportImage.test.ts": {
@@ -381,6 +381,30 @@
     "mtime": 1795799345.541349,
     "seen": 1795873128.4862347,
     "ast_hash": "17a604b6f8d57a7d231469703e854732",
+    "semantic_hash": ""
+  },
+  "scripts/perf-graph.ts": {
+    "mtime": 1796045415.399945,
+    "seen": 1796049166.408121,
+    "ast_hash": "af581dd7add9483faa118659f3fda73e",
+    "semantic_hash": ""
+  },
+  "src/engine/__fixtures__/wireLayoutReference.ts": {
+    "mtime": 1796048128.7447388,
+    "seen": 1796049166.408175,
+    "ast_hash": "376e1caf2014e60c75b48c814d8f3f78",
+    "semantic_hash": ""
+  },
+  "src/engine/wireLayout.test.ts": {
+    "mtime": 1796048208.3637328,
+    "seen": 1796049166.4081903,
+    "ast_hash": "612527d61ad5fd068d7b6e250af7abcc",
+    "semantic_hash": ""
+  },
+  "docs/PERFORMANCE_TESTING.md": {
+    "mtime": 1796048333.5157232,
+    "seen": 1796049166.4082463,
+    "ast_hash": "efd9383c2985a5a3c7986a9ce79ec954",
     "semantic_hash": ""
   },
   "package-lock.json": {

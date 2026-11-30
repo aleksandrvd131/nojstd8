@@ -11,6 +11,44 @@ const segmentBox = (a: Point, b: Point, pad = 1): Box => ({
   x: Math.min(a.x, b.x) - pad, y: Math.min(a.y, b.y) - pad,
   width: Math.abs(a.x - b.x) + 2 * pad, height: Math.abs(a.y - b.y) + 2 * pad,
 });
+
+// A conservative broad-phase index. Results retain insertion order because
+// lane penalties are floating-point sums and their order affects tie breaks.
+class BoxIndex {
+  private readonly boxes: Box[] = [];
+  private readonly cells = new Map<string, number[]>();
+  private readonly overflow: number[] = [];
+  private readonly cellSize = 256;
+  private readonly maxCells = 4096;
+
+  private range(box: Box): [number, number, number, number] | undefined {
+    const x1 = Math.floor(box.x / this.cellSize), y1 = Math.floor(box.y / this.cellSize);
+    const x2 = Math.floor((box.x + box.width) / this.cellSize), y2 = Math.floor((box.y + box.height) / this.cellSize);
+    if (![x1, y1, x2, y2].every(Number.isSafeInteger) || x2 < x1 || y2 < y1 ||
+        (x2 - x1 + 1) * (y2 - y1 + 1) > this.maxCells) return undefined;
+    return [x1, y1, x2, y2];
+  }
+
+  add(box: Box) {
+    const id = this.boxes.push(box) - 1, range = this.range(box);
+    if (!range) { this.overflow.push(id); return; }
+    const [x1, y1, x2, y2] = range;
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      const key = `${x},${y}`, cell = this.cells.get(key);
+      if (cell) cell.push(id); else this.cells.set(key, [id]);
+    }
+  }
+
+  candidates(box: Box): Box[] {
+    const range = this.range(box);
+    if (!range) return this.boxes;
+    const [x1, y1, x2, y2] = range, ids = new Set(this.overflow);
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      for (const id of this.cells.get(`${x},${y}`) ?? []) ids.add(id);
+    }
+    return [...ids].sort((a, b) => a - b).map(id => this.boxes[id]);
+  }
+}
 const simplified = (points: Point[]) => {
   const result: Point[] = [];
   for (const p of points) {
@@ -30,7 +68,8 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
   const boxes = new Map(nodes.map(n => [n.id, nodeBox(n)]));
   const obstacles = [...boxes.values()];
   const wires = new Map<string, Wire>();
-  const lanes: Box[] = [], labels: Box[] = [];
+  const obstacleIndex = new BoxIndex(), laneIndex = new BoxIndex(), labelIndex = new BoxIndex();
+  for (const obstacle of obstacles) obstacleIndex.add(obstacle);
   for (const edge of edges) {
     const source = boxes.get(edge.source), target = boxes.get(edge.target);
     const s = edge.sourceHandle as Side, t = edge.targetHandle as Side;
@@ -38,15 +77,22 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
     const a = anchor(source, s, 20), b = anchor(target, t, 20);
     const start = anchor(source, s, 4), end = anchor(target, t, 4);
     const candidates: Point[][] = [];
-    const addX = (x: number) => candidates.push([{ x, y: a.y }, { x, y: b.y }]);
-    const addY = (y: number) => candidates.push([{ x: a.x, y }, { x: b.x, y }]);
+    const xs = new Set<string>(), ys = new Set<string>();
+    const key = (n: number) => Object.is(n, -0) ? '-0' : String(n);
+    const addX = (x: number) => {
+      if (!xs.has(key(x))) { xs.add(key(x)); candidates.push([{ x, y: a.y }, { x, y: b.y }]); }
+    };
+    const addY = (y: number) => {
+      if (!ys.has(key(y))) { ys.add(key(y)); candidates.push([{ x: a.x, y }, { x: b.x, y }]); }
+    };
     const facing = (s === 'right' && t === 'left' && a.x <= b.x && a.y === b.y) ||
       (s === 'left' && t === 'right' && a.x >= b.x && a.y === b.y) ||
       (s === 'bottom' && t === 'top' && a.y <= b.y && a.x === b.x) ||
       (s === 'top' && t === 'bottom' && a.y >= b.y && a.x === b.x);
     const directSpan = segmentBox(start, end);
-    const clearDirect = facing && !obstacles.some(o => overlaps(directSpan, o)) &&
-      !lanes.some(l => overlaps(directSpan, l)) && !labels.some(l => overlaps(directSpan, l));
+    const clearDirect = facing && !obstacleIndex.candidates(directSpan).some(o => overlaps(directSpan, o)) &&
+      !laneIndex.candidates(directSpan).some(l => overlaps(directSpan, l)) &&
+      !labelIndex.candidates(directSpan).some(l => overlaps(directSpan, l));
     if (clearDirect) {
       candidates.push([]);
     } else {
@@ -76,12 +122,13 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
       for (let i = 1; i < path.length; i++) {
         const p = path[i - 1], q = path[i], span = segmentBox(p, q);
         cost += dist(p, q);
-        for (const o of obstacles) if (overlaps(span, o)) cost += 1e6;
-        for (const lane of lanes) if (overlaps(span, lane)) {
+        for (const o of obstacleIndex.candidates(span)) if (overlaps(span, o)) cost += 1e6;
+        for (const lane of laneIndex.candidates(span)) if (overlaps(span, lane)) {
           // Long coincident runs are much harder to follow than single crossings.
           cost += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
         }
-        if (labels.some(l => overlaps(l, span))) cost += 200;
+        if (labelIndex.candidates(span).some(l => overlaps(l, span))) cost += 200;
+        if (cost >= best) break; // All remaining penalties and distances are nonnegative.
       }
       if (cost < best) { points = path; best = cost; }
     }
@@ -94,13 +141,18 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
         const x = p.x + (q.x - p.x) * f + (horizontal ? 0 : side * (w / 2 + 4));
         const y = p.y + (q.y - p.y) * f + (horizontal ? side * 19 : 0);
         const rect = { x: x - w / 2, y: y - 16, width: w, height: 32 };
-        const cost = [...obstacles, ...labels].filter(o => overlaps(o, rect)).length * 1e5
-          + lanes.filter(l => overlaps(l, rect)).length * 500 - Math.min(300, dist(p, q)) + Math.abs(f - 0.5);
+        const count = (items: Box[]) => items.reduce((n, item) => n + Number(overlaps(item, rect)), 0);
+        const cost = (count(obstacleIndex.candidates(rect)) + count(labelIndex.candidates(rect))) * 1e5
+          + count(laneIndex.candidates(rect)) * 500 - Math.min(300, dist(p, q)) + Math.abs(f - 0.5);
         if (cost < score) { score = cost; label = { x, y }; }
       }
     }
-    labels.push({ x: label.x - w / 2, y: label.y - 16, width: w, height: 32 });
-    for (let i = 1; i < points.length; i++) lanes.push(segmentBox(points[i - 1], points[i]));
+    const labelBox = { x: label.x - w / 2, y: label.y - 16, width: w, height: 32 };
+    labelIndex.add(labelBox);
+    for (let i = 1; i < points.length; i++) {
+      const lane = segmentBox(points[i - 1], points[i]);
+      laneIndex.add(lane);
+    }
     wires.set(edge.id, { points, label });
   }
   return wires;
