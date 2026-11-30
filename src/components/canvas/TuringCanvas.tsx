@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   ReactFlow,
@@ -30,7 +30,7 @@ import { useCanvasMeasurements } from './useCanvasMeasurements';
 import { FIT_VIEW_PADDING, getCanvasBounds, getMinimumCanvasZoom, MAX_CANVAS_ZOOM } from './canvasZoom';
 import { DiagramOverview } from './DiagramOverview';
 import { createOverviewScene, hitOverview } from './overviewScene';
-import { PortInternalsUpdate, PortRoles } from './NodePorts';
+import { createPortRolesStore, diffPortRoleMaps, PortInternalsUpdate, PortRoles, type PortRoleMap } from './NodePorts';
 import { TuringNode, TuringEdge, StateNodeData } from '../../types/turing';
 import { StateNode } from './StateNode';
 import { OperationNode } from './OperationNode';
@@ -185,6 +185,20 @@ const TuringCanvasInner: React.FC = () => {
   const { edges: routedEdges, roles, conflicts, wires, pending } = useDiagramRouting(
     activeProjectId, geometryNodes, routingEdgesRef.current, false,
   );
+  const portRolesStoreRef = useRef<ReturnType<typeof createPortRolesStore> | null>(null);
+  if (!portRolesStoreRef.current) {
+    portRolesStoreRef.current = createPortRolesStore(roles);
+  }
+  const portRolesStore = portRolesStoreRef.current;
+  portRolesStore.setRoles(roles);
+  const prevRolesRef = useRef<PortRoleMap>(roles);
+  useLayoutEffect(() => {
+    const prev = prevRolesRef.current;
+    if (prev === roles) return;
+    prevRolesRef.current = roles;
+    const changed = diffPortRoleMaps(prev, roles);
+    if (changed.length > 0) portRolesStore.notify(changed);
+  }, [roles, portRolesStore]);
   const edgeRenderCache = React.useRef(new WeakMap<TuringEdge, TuringEdge>());
   const displayEdges = useMemo(() => {
     return edges.map((edge, index) => {
@@ -773,7 +787,7 @@ const TuringCanvasInner: React.FC = () => {
         </div>
       )}
 
-      <CompactCanvas.Provider value={compactCanvas}><PortInternalsUpdate.Provider value={enqueuePortUpdate}><PortRoles.Provider value={roles}><ReactFlow
+      <CompactCanvas.Provider value={compactCanvas}><PortInternalsUpdate.Provider value={enqueuePortUpdate}><PortRoles.Provider value={portRolesStore}><ReactFlow
         data-routing-pending={pending || undefined}
         data-viewport-only={largeDiagram || undefined}
         onlyRenderVisibleElements={largeDiagram && !showAllForExport}

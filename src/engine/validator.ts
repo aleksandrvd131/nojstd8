@@ -389,6 +389,17 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
   // 6. Completeness Check (missing transitions for alphabet symbols)
   const allSymbols = [...alphabet.symbols, alphabet.blankSymbol];
   if (mode === '5-tuple' || (mode === '4-tuple' && subMode === 'state-graph')) {
+    const coveredByState = new Map<string, Set<string>>();
+    const activeRules = mode === '5-tuple' ? rules5 : rules4;
+    for (const r of activeRules) {
+      let set = coveredByState.get(r.fromState);
+      if (!set) {
+        set = new Set<string>();
+        coveredByState.set(r.fromState, set);
+      }
+      set.add(r.readSymbol);
+    }
+
     for (const node of nodes) {
       const stateData = node.data as StateNodeData;
       if (
@@ -399,22 +410,10 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
         continue;
       }
 
-      const coveredSymbols = new Set<string>();
-      if (mode === '5-tuple') {
-        for (const r of rules5) {
-          if (r.fromState === node.id) {
-            coveredSymbols.add(r.readSymbol);
-          }
-        }
-      } else {
-        for (const r of rules4) {
-          if (r.fromState === node.id) {
-            coveredSymbols.add(r.readSymbol);
-          }
-        }
-      }
-
-      const missing = allSymbols.filter((s) => !coveredSymbols.has(s));
+      const coveredSymbols = coveredByState.get(node.id);
+      const missing = coveredSymbols
+        ? allSymbols.filter((s) => !coveredSymbols.has(s))
+        : allSymbols;
       if (missing.length > 0) {
         issues.push({
           id: `incomplete_${node.id}`,
@@ -435,7 +434,7 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
       ) {
         continue;
       }
-      const outgoing = edges.filter((e) => e.source === node.id);
+      const outgoing = outgoingBySource.get(node.id) ?? [];
       const hasWildcard = outgoing.some((e) =>
         e.data?.rules?.some(
           (r) => r.isWildcard === true || (r.isWildcard === undefined && !r.isComplement && r.readSymbol === '*')

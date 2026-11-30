@@ -249,7 +249,7 @@ export const CustomTransitionEdge = memo(
                 onMouseDown={handleDragStart}
                 data-export-active-label={isActive ? '' : undefined}
                 className={clsx(
-                  'flex max-w-[240px] flex-wrap items-center justify-center gap-1 rounded-full border bg-white/95 px-1.5 py-1 shadow-md backdrop-blur-sm dark:bg-zinc-900/95 cursor-move select-none',
+                  'flex max-w-[240px] flex-wrap items-center justify-center gap-1 rounded-full border bg-white/95 px-1.5 py-1 shadow-sm dark:bg-zinc-900/95 cursor-move select-none',
                   showActionWindow
                     ? 'border-sky-400 dark:border-sky-500'
                     : 'border-zinc-200/90 dark:border-zinc-700'

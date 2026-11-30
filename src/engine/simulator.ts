@@ -33,6 +33,21 @@ export function tokenizeTapeInput(word: string, alphabet: AlphabetConfig): strin
 }
 
 const MAX_CYCLE_WINDOW = 256;
+const visitedSetCache = new WeakMap<number[], Set<number>>();
+
+function appendVisitedPosition(visited: number[], pos: number): number[] {
+  let set = visitedSetCache.get(visited);
+  if (!set) {
+    set = new Set(visited);
+    visitedSetCache.set(visited, set);
+  }
+  if (set.has(pos)) return visited;
+  const next = [...visited, pos];
+  const nextSet = new Set(set);
+  nextSet.add(pos);
+  visitedSetCache.set(next, nextSet);
+  return next;
+}
 
 export function getConfigurationKey(state: RuntimeState, blank: string): string {
   const positions: number[] = [];
@@ -269,9 +284,7 @@ function stepMachineCore(
     if (rule.move === 'L') newHead -= 1;
     else if (rule.move === 'R') newHead += 1;
 
-    const newVisited = state.visitedPositions.includes(newHead)
-      ? state.visitedPositions
-      : [...state.visitedPositions, newHead];
+    const newVisited = appendVisitedPosition(state.visitedPositions, newHead);
 
     // Find edge connecting fromState and toState
     const activeEdge = activeEdges.find(
@@ -339,9 +352,7 @@ function stepMachineCore(
       newTape = { ...state.tape, [state.headPosition]: rule.command };
     }
 
-    const newVisited = state.visitedPositions.includes(newHead)
-      ? state.visitedPositions
-      : [...state.visitedPositions, newHead];
+    const newVisited = appendVisitedPosition(state.visitedPositions, newHead);
 
     const activeEdge = activeEdges.find(
       (e) => e.source === rule.fromState && e.target === rule.toState
@@ -510,14 +521,8 @@ function stepMachineCore(
   const nextTargetNodeId = chosenEdge?.target ?? null;
 
   let newVisited = state.visitedPositions;
-  if (scannedPositions.length === 0) {
-    if (!state.visitedPositions.includes(newHead)) {
-      newVisited = [...state.visitedPositions, newHead];
-    }
-  } else if (scannedPositions.length === 1 && scannedPositions[0] === newHead) {
-    if (!state.visitedPositions.includes(newHead)) {
-      newVisited = [...state.visitedPositions, newHead];
-    }
+  if (scannedPositions.length === 0 || (scannedPositions.length === 1 && scannedPositions[0] === newHead)) {
+    newVisited = appendVisitedPosition(state.visitedPositions, newHead);
   } else {
     const visitedSet = new Set(state.visitedPositions);
     for (const pos of scannedPositions) visitedSet.add(pos);

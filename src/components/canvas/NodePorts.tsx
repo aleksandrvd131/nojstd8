@@ -1,17 +1,85 @@
-import { createContext, useContext, useLayoutEffect } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { sides, type Side, type Role } from '../../engine/ports';
 
-export const PortRoles = createContext(new Map<string, Partial<Record<Side, Role>>>());
+export type PortRoleMap = Map<string, Partial<Record<Side, Role>>>;
+
+export interface PortRolesStore {
+  get: (id: string) => Partial<Record<Side, Role>> | undefined;
+  subscribe: (id: string, listener: () => void) => () => void;
+}
+
+export type PortRolesValue = PortRoleMap | PortRolesStore;
+
+export const PortRoles = createContext<PortRolesValue>(new Map());
 export const PortInternalsUpdate = createContext<((id: string) => void) | null>(null);
 const positions = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
 
+export function portSignature(roles?: Partial<Record<Side, Role>>): string {
+  return sides.map((side) => roles?.[side] ?? '-').join();
+}
+
+export function diffPortRoleMaps(prev: PortRoleMap, next: PortRoleMap): string[] {
+  const changed: string[] = [];
+  const seen = new Set<string>();
+  for (const [id, nextRoles] of next) {
+    seen.add(id);
+    if (portSignature(prev.get(id)) !== portSignature(nextRoles)) {
+      changed.push(id);
+    }
+  }
+  for (const [id, prevRoles] of prev) {
+    if (!seen.has(id) && portSignature(prevRoles) !== '-,-,-,-') {
+      changed.push(id);
+    }
+  }
+  return changed;
+}
+
+export function createPortRolesStore(initial: PortRoleMap = new Map()) {
+  let rolesMap = initial;
+  const listeners = new Map<string, Set<() => void>>();
+
+  return {
+    get: (id: string) => rolesMap.get(id),
+    subscribe: (id: string, listener: () => void) => {
+      let set = listeners.get(id);
+      if (!set) {
+        set = new Set();
+        listeners.set(id, set);
+      }
+      set.add(listener);
+      return () => {
+        set?.delete(listener);
+        if (set?.size === 0) listeners.delete(id);
+      };
+    },
+    setRoles: (next: PortRoleMap) => {
+      rolesMap = next;
+    },
+    notify: (ids: string[]) => {
+      for (const id of ids) {
+        listeners.get(id)?.forEach((fn) => fn());
+      }
+    },
+  };
+}
+
 export function NodePorts({ id }: { id: string }) {
-  const roles = useContext(PortRoles).get(id);
-  const signature = sides.map(side => roles?.[side] ?? '-').join();
+  const source = useContext(PortRoles);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if ('subscribe' in source) {
+      return source.subscribe(id, () => setTick((t) => t + 1));
+    }
+  }, [source, id]);
+
+  const roles = source.get(id);
+  const signature = portSignature(roles);
   const update = useUpdateNodeInternals();
   const enqueueUpdate = useContext(PortInternalsUpdate) ?? update;
   useLayoutEffect(() => { enqueueUpdate(id); }, [id, signature, enqueueUpdate]);
+
   return <>{sides.map(side => {
     const role = roles?.[side];
     return <Handle key={side} id={side} position={positions[side]}

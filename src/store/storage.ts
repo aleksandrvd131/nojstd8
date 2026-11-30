@@ -3,6 +3,25 @@ import { PersistStorage, StateStorage, StorageValue } from 'zustand/middleware';
 // Entries represent mutations that browser storage did not accept.
 // A null entry masks a stale browser value after an unsuccessful removal.
 const memoryStorage = new Map<string, string | null>();
+let storagePersistFailed = false;
+const storagePersistListeners = new Set<(failed: boolean) => void>();
+
+function setStoragePersistFailed(failed: boolean) {
+  if (storagePersistFailed === failed) return;
+  storagePersistFailed = failed;
+  for (const listener of storagePersistListeners) listener(failed);
+}
+
+export function hasStoragePersistError(): boolean {
+  return storagePersistFailed;
+}
+
+export function subscribeStoragePersistError(listener: (failed: boolean) => void): () => void {
+  storagePersistListeners.add(listener);
+  return () => {
+    storagePersistListeners.delete(listener);
+  };
+}
 
 export const safeStorage: StateStorage = {
   getItem: (name: string): string | null => {
@@ -21,10 +40,12 @@ export const safeStorage: StateStorage = {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(name, value);
         memoryStorage.delete(name);
+        setStoragePersistFailed(false);
         return;
       }
     } catch {
       // Fallback to in-memory storage when localStorage is unavailable or full
+      setStoragePersistFailed(true);
     }
     memoryStorage.set(name, value);
   },

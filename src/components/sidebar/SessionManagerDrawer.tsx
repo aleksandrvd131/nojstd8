@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTuringStore } from '../../store/useTuringStore';
+import { hasStoragePersistError, subscribeStoragePersistError } from '../../store/storage';
 import {
   FolderOpen,
   Plus,
@@ -38,6 +39,12 @@ export const SessionManagerDrawer: React.FC = () => {
   // New project modal state
   const [isCreatingNew, setIsCreatingNew] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
+  const [storageWarning, setStorageWarning] = useState(() => hasStoragePersistError());
+
+  useEffect(() => {
+    setStorageWarning(hasStoragePersistError());
+    return subscribeStoragePersistError(setStorageWarning);
+  }, []);
 
   if (!isSessionDrawerOpen) return null;
 
@@ -157,6 +164,12 @@ export const SessionManagerDrawer: React.FC = () => {
             <span>Новый проект</span>
           </button>
           </div>
+          {storageWarning && (
+            <div role="alert" className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>Лимит localStorage исчерпан: изменения хранятся только в памяти вкладки. Экспортируйте важные проекты в JSON.</span>
+            </div>
+          )}
           {importError && (
             <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">

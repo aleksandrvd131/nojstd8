@@ -86,7 +86,7 @@ export async function exportDiagramAsImage(
     const nodesBounds = getNodesBounds(nodes);
     const width = Math.max(640, Math.ceil(nodesBounds.width + 200));
     const height = Math.max(380, Math.ceil(nodesBounds.height + 200));
-    const viewport = getViewportForBounds(nodesBounds, width, height, 0.2, 2, 0.15);
+    const viewport = getViewportForBounds(nodesBounds, width, height, 0.05, 2, 0.15);
 
     captureOptions = {
       ...captureOptions,

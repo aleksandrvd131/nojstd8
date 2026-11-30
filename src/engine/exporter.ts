@@ -288,7 +288,7 @@ export function exportToPlantUML(project: ProjectSession): string {
  * Generate Markdown Table
  */
 export function exportToMarkdown(project: ProjectSession): string {
-  const { mode, rules5, rules4 } = project;
+  const { mode, subMode, rules5, rules4, nodes, edges, alphabet, subMachines } = project;
   let md = `### Таблица переходов машины Тьюринга: ${project.name}\n\n`;
 
   if (mode === '5-tuple') {
@@ -298,9 +298,13 @@ export function exportToMarkdown(project: ProjectSession): string {
       md += `| \`${r.fromState}\` | \`${r.readSymbol}\` | \`${r.writeSymbol}\` | \`${r.move}\` | \`${r.toState}\` |\n`;
     }
   } else {
+    const effectiveRules4 =
+      subMode === 'operational' && rules4.length === 0
+        ? compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines)
+        : rules4;
     md += `| Состояние $q$ | Символ $a$ | Команда $C$ | След. сост. $q'$ |\n`;
     md += `| :---: | :---: | :---: | :---: |\n`;
-    for (const r of rules4) {
+    for (const r of effectiveRules4) {
       md += `| \`${r.fromState}\` | \`${r.readSymbol}\` | \`${r.command}\` | \`${r.toState}\` |\n`;
     }
   }

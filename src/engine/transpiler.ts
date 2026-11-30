@@ -599,19 +599,21 @@ export function buildVTMCodeFragment(
 ): { nodes: TuringNode[]; edges: TuringEdge[] } {
   const nodes: TuringNode[] = [];
   const edges: TuringEdge[] = [];
-  const wrap = parsedOps.length >= 50;
-  const columns = wrap ? Math.ceil(Math.sqrt(parsedOps.length * 1.5)) : parsedOps.length || 1;
+  const wrapRows = parsedOps.length > 16;
+  const columns = wrapRows ? Math.max(4, Math.ceil(Math.sqrt(parsedOps.length * 1.5))) : parsedOps.length || 1;
+  const xStep = wrapRows ? 250 : 240;
+  const yStep = 180;
 
   parsedOps.forEach((op, index) => {
     const nodeId = `${prefix}_op_${index}`;
     const row = Math.floor(index / columns);
     const column = index % columns;
-    const x = row % 2 === 0 ? column : columns - 1 - column;
+    const col = row % 2 === 0 ? column : columns - 1 - column;
 
     nodes.push({
       id: nodeId,
       type: 'operationNode',
-      position: { x: 100 + x * (wrap ? 250 : 180), y: 150 + row * 180 },
+      position: { x: 100 + col * xStep, y: 150 + row * yStep },
       data: {
         label: getVTMCodeOpLabel(op),
         opType: op.opType,
@@ -625,12 +627,11 @@ export function buildVTMCodeFragment(
     if (index > 0) {
       const previousId = `${prefix}_op_${index - 1}`;
       edges.push({
-      id: `e_${previousId}_${nodeId}`,
-      source: previousId,
-      target: nodeId,
-      sourceHandle: 'right',
-      targetHandle: 'left',
-      type: 'customTransition',
+        id: `e_${previousId}_${nodeId}`,
+        source: previousId,
+        target: nodeId,
+        ...(wrapRows ? {} : { sourceHandle: 'right', targetHandle: 'left' }),
+        type: 'customTransition',
         data: {
           sourcePortMode: 'auto',
           targetPortMode: 'auto',
@@ -674,9 +675,11 @@ export function compileVTMCode(
     functions: options.functions,
   });
 
+  const normalizedCode = code.replace(/\s+/g, ' ').trim();
+  const shortCode = normalizedCode.length > 60 ? `${normalizedCode.slice(0, 57)}…` : normalizedCode;
   const projectName =
     options.name?.trim() ||
-    `VTM: ${code.replace(/\s+/g, ' ').trim()}`;
+    `VTM: ${shortCode}`;
 
   return {
     nodes,

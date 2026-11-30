@@ -19,15 +19,36 @@ const pickNearestObstacles = (obstacles: Box[], a: Point, b: Point, limit: numbe
   const maxX = Math.max(a.x, b.x);
   const minY = Math.min(a.y, b.y);
   const maxY = Math.max(a.y, b.y);
-  const scored: { box: Box; d: number }[] = [];
+  if (obstacles.length <= 32) {
+    const scored: { box: Box; d: number }[] = [];
+    for (const box of obstacles) {
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const d = Math.max(0, minX - cx, cx - maxX) + Math.max(0, minY - cy, cy - maxY);
+      scored.push({ box, d });
+    }
+    scored.sort((x, y) => x.d - y.d);
+    return scored.slice(0, limit).map((item) => item.box);
+  }
+  const best: { box: Box; d: number }[] = [];
   for (const box of obstacles) {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
     const d = Math.max(0, minX - cx, cx - maxX) + Math.max(0, minY - cy, cy - maxY);
-    scored.push({ box, d });
+    if (best.length < limit) {
+      let i = best.length;
+      while (i > 0 && best[i - 1].d > d) i--;
+      best.splice(i, 0, { box, d });
+    } else if (d < best[limit - 1].d) {
+      let i = limit - 1;
+      while (i > 0 && best[i - 1].d > d) {
+        best[i] = best[i - 1];
+        i--;
+      }
+      best[i] = { box, d };
+    }
   }
-  scored.sort((x, y) => x.d - y.d);
-  return scored.slice(0, limit).map((item) => item.box);
+  return best.map((item) => item.box);
 };
 const segmentBox = (a: Point, b: Point, pad = 1): Box => ({
   x: Math.min(a.x, b.x) - pad, y: Math.min(a.y, b.y) - pad,
@@ -126,6 +147,57 @@ class BoxIndex {
     }
     return [...ids].sort((a, b) => a - b).map((id) => this.boxes[id]);
   }
+
+  sumLaneOverlapPenalty(span: Box, budget: number, maxOverlaps = 48): number {
+    const range = this.range(span);
+    if (!range) {
+      let penalty = 0;
+      let checks = 0;
+      for (const lane of this.boxes) {
+        if (!overlaps(span, lane)) continue;
+        penalty += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+        if (penalty >= budget || ++checks >= maxOverlaps) return penalty;
+      }
+      return penalty;
+    }
+    const [x1, y1, x2, y2] = range;
+    if (x1 === x2 && y1 === y2 && this.overflow.length === 0) {
+      const cell = this.cells.get(`${x1},${y1}`);
+      if (!cell) return 0;
+      let penalty = 0;
+      let checks = 0;
+      for (const id of cell) {
+        const lane = this.boxes[id];
+        if (!overlaps(span, lane)) continue;
+        penalty += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+        if (penalty >= budget || ++checks >= maxOverlaps) return penalty;
+      }
+      return penalty;
+    }
+    const mark = ++this.stamp;
+    let penalty = 0;
+    let checks = 0;
+    for (const id of this.overflow) {
+      this.seen[id] = mark;
+      const lane = this.boxes[id];
+      if (!overlaps(span, lane)) continue;
+      penalty += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+      if (penalty >= budget || ++checks >= maxOverlaps) return penalty;
+    }
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      const cell = this.cells.get(`${x},${y}`);
+      if (!cell) continue;
+      for (const id of cell) {
+        if (this.seen[id] === mark) continue;
+        this.seen[id] = mark;
+        const lane = this.boxes[id];
+        if (!overlaps(span, lane)) continue;
+        penalty += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+        if (penalty >= budget || ++checks >= maxOverlaps) return penalty;
+      }
+    }
+    return penalty;
+  }
 }
 const simplified = (points: Point[]) => {
   const result: Point[] = [];
@@ -145,6 +217,7 @@ const anchor = (box: Box, side: Side, gap: number) => ({
 export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: { interactive?: boolean } = {}) {
   const boxes = new Map(nodes.map(n => [n.id, nodeBox(n)]));
   const obstacles = [...boxes.values()];
+  const largeGraph = obstacles.length > 32 || edges.length > 64;
   const wires = new Map<string, Wire>();
   const obstacleIndex = new BoxIndex(), laneIndex = new BoxIndex(), labelIndex = new BoxIndex();
   for (const obstacle of obstacles) obstacleIndex.add(obstacle);
@@ -177,7 +250,11 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
       addX((a.x + b.x) / 2); addY((a.y + b.y) / 2);
       // While dragging, keep the full collision checks but limit the number
       // of detour candidates. The normal router runs again on drag end.
-      const detours = options.interactive ? pickNearestObstacles(obstacles, a, b, 8) : obstacles;
+      const detours = options.interactive
+        ? pickNearestObstacles(obstacles, a, b, 8)
+        : largeGraph
+        ? pickNearestObstacles(obstacles, a, b, 16)
+        : obstacles;
       for (const o of detours) {
         addX(o.x - 32); addX(o.x + o.width + 32);
         addY(o.y - 32); addY(o.y + o.height + 32);
@@ -191,9 +268,14 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
         const p = path[i - 1], q = path[i], span = segmentBox(p, q);
         cost += dist(p, q);
         cost += obstacleIndex.countOverlaps(span) * 1e6;
-        for (const lane of laneIndex.candidates(span)) if (overlaps(span, lane)) {
-          // Long coincident runs are much harder to follow than single crossings.
-          cost += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+        if (cost >= best) break;
+        if (largeGraph) {
+          cost += laneIndex.sumLaneOverlapPenalty(span, best - cost);
+        } else {
+          for (const lane of laneIndex.candidates(span)) if (overlaps(span, lane)) {
+            // Long coincident runs are much harder to follow than single crossings.
+            cost += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
+          }
         }
         if (labelIndex.hasOverlap(span)) cost += 200;
         if (cost >= best) break; // All remaining penalties and distances are nonnegative.

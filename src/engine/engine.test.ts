@@ -1302,4 +1302,22 @@ describe('Zustand Store Reactivity & Mutations', () => {
     expect(useTuringStore.getState().isRuleModalOpen).toBe(false);
     expect(useTuringStore.getState().portError).toMatch(/q_halt/);
   });
+
+  it('wraps long VTM code chains without node overlap, truncates title, and exports operational Markdown when rules4 is empty', () => {
+    const code = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? 'r' : '1')).join(' ');
+    const compiled = compileVTMCode(code, DEMO_PROJECT_3.alphabet);
+    expect(compiled.nodes).toHaveLength(40);
+    expect(compiled.projectName.length).toBeLessThanOrEqual(65);
+    expect(new Set(compiled.nodes.map((n) => n.position.y)).size).toBeGreaterThan(1);
+    for (let i = 0; i < compiled.nodes.length; i++) {
+      for (let j = i + 1; j < compiled.nodes.length; j++) {
+        const dx = Math.abs(compiled.nodes[i].position.x - compiled.nodes[j].position.x);
+        const dy = Math.abs(compiled.nodes[i].position.y - compiled.nodes[j].position.y);
+        expect(dx >= 240 || dy >= 140).toBe(true);
+      }
+    }
+
+    const md = exportToMarkdown({ ...DEMO_PROJECT_3, rules4: [] });
+    expect(md).toContain('| `vtm_start` |');
+  });
 });

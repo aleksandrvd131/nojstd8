@@ -1,0 +1,498 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { initRuntimeState } from '../engine/simulator';
+import {
+  handleDebuggerKeyboardShortcut,
+  useKeyboardShortcuts,
+} from '../hooks/useKeyboardShortcuts';
+import type { ProjectSession } from '../types/turing';
+import { INITIAL_PROJECTS } from './demoProjects';
+import { DEFAULT_COSMETIC_SETTINGS } from './slices/uiSlice';
+import { getRuntimeStats } from './slices/runtimeSlice';
+import { useActiveProject, useTuringStore } from './useTuringStore';
+
+function resetStoreToFresh(activeIndex = 0) {
+  const projects: ProjectSession[] = JSON.parse(JSON.stringify(INITIAL_PROJECTS));
+  const active = projects[activeIndex] ?? projects[0];
+  useTuringStore.setState({
+    projects,
+    activeProjectId: active.id,
+    runtime: initRuntimeState(active),
+    ...DEFAULT_COSMETIC_SETTINGS,
+    activeTab: 'check',
+    isInspectorOpen: false,
+    tapeError: null,
+    selectedNodeId: null,
+    selectedEdgeId: null,
+    isSessionDrawerOpen: false,
+    isAlphabetModalOpen: false,
+    isExportModalOpen: false,
+    isSettingsModalOpen: false,
+    isRuleModalOpen: false,
+    ruleModalData: null,
+    confirmModal: null,
+    executionSpeedMs: 250,
+    isRunning: false,
+    isFastRunning: false,
+    keyboardShortcutsEnabled: true,
+    portError: null,
+    editorUndoStack: [],
+    editorRedoStack: [],
+  });
+}
+
+describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
+  beforeEach(() => {
+    resetStoreToFresh(0);
+  });
+
+  it('creates, duplicates, renames, updates description, switches, imports, and guards last project deletion', () => {
+    const initialCount = useTuringStore.getState().projects.length;
+    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'Custom 5T');
+    expect(useTuringStore.getState().projects).toHaveLength(initialCount + 1);
+    const created = useTuringStore.getState().getActiveProject();
+    expect(created.name).toBe('Custom 5T');
+    expect(created.mode).toBe('5-tuple');
+    expect(created.nodes.map((n) => n.id)).toEqual(['q0', 'q_halt']);
+
+    useTuringStore.getState().duplicateProject(created.id);
+    const copy = useTuringStore.getState().getActiveProject();
+    expect(copy.name).toBe('Custom 5T (Копия)');
+
+    useTuringStore.getState().renameProject(copy.id, 'Renamed Copy');
+    useTuringStore.getState().updateProjectDescription(copy.id, 'Updated description');
+    expect(useTuringStore.getState().getActiveProject().name).toBe('Renamed Copy');
+    expect(useTuringStore.getState().getActiveProject().description).toBe('Updated description');
+
+    useTuringStore.getState().switchProject(INITIAL_PROJECTS[0].id);
+    expect(useTuringStore.getState().activeProjectId).toBe(INITIAL_PROJECTS[0].id);
+
+    useTuringStore.getState().deleteProject(copy.id);
+    expect(useTuringStore.getState().projects.some((p) => p.id === copy.id)).toBe(false);
+
+    // Import adds new project and switches activeProjectId
+    useTuringStore.getState().importProject({
+      ...created,
+      id: 'ext_id',
+      name: 'Imported Machine',
+    });
+    expect(useTuringStore.getState().getActiveProject().name).toBe('Imported Machine');
+
+    // Never deletes the very last project
+    while (useTuringStore.getState().projects.length > 1) {
+      const idToDelete = useTuringStore.getState().projects[0].id;
+      useTuringStore.getState().deleteProject(idToDelete);
+    }
+    expect(useTuringStore.getState().projects).toHaveLength(1);
+    useTuringStore.getState().deleteProject(useTuringStore.getState().projects[0].id);
+    expect(useTuringStore.getState().projects).toHaveLength(1);
+  });
+
+  it('addVTMCode creates a new operational project and ignores invalid shorthand syntax', () => {
+    // Prepare active project with operational alphabet ['0', '1']
+    useTuringStore.getState().createProject('4-tuple', 'operational', 'Host VTM');
+    expect(useTuringStore.getState().addVTMCode('???bad', 'Invalid')).toBe(false);
+    expect(useTuringStore.getState().addVTMCode('r 1', 'FromCode')).toBe(true);
+    const active = useTuringStore.getState().getActiveProject();
+    expect(active.name).toBe('FromCode');
+    expect(active.subMode).toBe('operational');
+    expect(active.nodes).toHaveLength(2);
+  });
+
+  it('uiSlice manages modals, theme, inspector, cosmetic settings, and useActiveProject hook', () => {
+    const s = useTuringStore.getState();
+    s.setTheme('light');
+    expect(useTuringStore.getState().theme).toBe('light');
+    s.toggleTheme();
+    expect(useTuringStore.getState().theme).toBe('dark');
+
+    s.setActiveTab('tests');
+    s.setInspectorOpen(true);
+    s.setAlphabetModalOpen(true);
+    s.setExportModalOpen(true);
+    s.setSettingsModalOpen(true);
+    s.setSessionDrawerOpen(true);
+    s.setTapeError('Bad cell');
+    s.toggleKeyboardShortcuts();
+    s.toggleHideEdgeRules();
+    s.setShowMiniMap(false);
+    s.setShowCanvasControls(false);
+    s.setCanvasBackground('lines');
+    s.setExecutionSpeedMs(100);
+
+    const next = useTuringStore.getState();
+    expect(next.activeTab).toBe('tests');
+    expect(next.isInspectorOpen).toBe(true);
+    expect(next.isAlphabetModalOpen).toBe(true);
+    expect(next.isExportModalOpen).toBe(true);
+    expect(next.isSettingsModalOpen).toBe(true);
+    expect(next.isSessionDrawerOpen).toBe(true);
+    expect(next.keyboardShortcutsEnabled).toBe(false);
+    expect(next.hideEdgeRules).toBe(true);
+    expect(next.showMiniMap).toBe(false);
+    expect(next.showCanvasControls).toBe(false);
+    expect(next.canvasBackground).toBe('lines');
+    expect(next.executionSpeedMs).toBe(100);
+
+    s.resetCosmeticSettings();
+    expect(useTuringStore.getState().canvasBackground).toBe(DEFAULT_COSMETIC_SETTINGS.canvasBackground);
+    expect(useTuringStore.getState().showMiniMap).toBe(true);
+
+    const { result } = renderHook(() => useActiveProject());
+    expect(result.current.id).toBe(useTuringStore.getState().activeProjectId);
+  });
+
+  it('useTuringStore persist merge keeps operational 4-tuple projects and falls back to INITIAL_PROJECTS if empty', () => {
+    const merge = useTuringStore.persist.getOptions().merge!;
+    const current = useTuringStore.getState();
+
+    const vtmProj = INITIAL_PROJECTS[0];
+    const fiveTuple: ProjectSession = {
+      ...vtmProj,
+      id: 'fake-5-tuple',
+      mode: '5-tuple',
+      subMode: 'state-graph',
+    };
+
+    const mergedFiltered = merge(
+      { projects: [fiveTuple, vtmProj], activeProjectId: fiveTuple.id },
+      current
+    );
+    expect(mergedFiltered.projects.map((p) => p.id)).toEqual([vtmProj.id]);
+    expect(mergedFiltered.activeProjectId).toBe(vtmProj.id);
+
+    const mergedFallback = merge({ projects: [fiveTuple], activeProjectId: fiveTuple.id }, current);
+    expect(mergedFallback.projects.length).toBe(INITIAL_PROJECTS.length);
+  });
+});
+
+describe('rulesSlice — mode conversions, alphabet presets, refactorSymbol & rule CRUD', () => {
+  beforeEach(() => {
+    resetStoreToFresh(0);
+  });
+
+  it('converts between 5-tuple and 4-tuple and forces switch to/from VTM operational mode', () => {
+    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'ConvTest');
+    useTuringStore.getState().addFiveTupleRule({
+      fromState: 'q0',
+      readSymbol: '0',
+      writeSymbol: '1',
+      move: 'R',
+      toState: 'q_halt',
+    });
+
+    useTuringStore.getState().setMode('4-tuple');
+    let p = useTuringStore.getState().getActiveProject();
+    expect(p.mode).toBe('4-tuple');
+    expect(p.rules4.length).toBeGreaterThanOrEqual(2);
+
+    useTuringStore.getState().setMode('5-tuple');
+    p = useTuringStore.getState().getActiveProject();
+    expect(p.mode).toBe('5-tuple');
+    expect(p.rules5.length).toBeGreaterThanOrEqual(1);
+
+    // Force switch from 5-tuple into operational template then back into state-graph
+    useTuringStore.getState().switchMode('4-tuple', 'operational', true);
+    p = useTuringStore.getState().getActiveProject();
+    expect(p.subMode).toBe('operational');
+    expect(p.nodes.some((n) => n.type === 'operationNode')).toBe(true);
+
+    useTuringStore.getState().switchMode('4-tuple', 'state-graph', true);
+    p = useTuringStore.getState().getActiveProject();
+    expect(p.subMode).toBe('state-graph');
+    expect(p.nodes.every((n) => n.type === 'stateNode')).toBe(true);
+  });
+
+  it('refactors symbol cleanly across alphabet, WRITE_SYM labels, rules, edges, initialTape, testCases & subMachines', () => {
+    useTuringStore.getState().createProject('4-tuple', 'operational', 'RefactorProj');
+    useTuringStore.getState().setAlphabetSymbols(['a', 'b']);
+    useTuringStore.getState().setBlankSymbol('λ');
+    useTuringStore.getState().addOperationNode('WRITE_SYM', '[a]', 'a', { x: 260, y: 150 });
+    const writeNode = useTuringStore.getState().getActiveProject().nodes.find((n) => n.data.label === '[a]')!;
+
+    useTuringStore.getState().upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: writeNode.id,
+      readSymbol: 'a',
+      isWildcard: false,
+      isComplement: false,
+    });
+    useTuringStore.getState().setTapeString('ab');
+    useTuringStore.getState().saveTapeToInitialBuffer();
+    useTuringStore.getState().addTestCase({
+      name: 'tc_a',
+      inputTape: 'aba',
+      expectedTape: 'aab',
+    });
+
+    useTuringStore.getState().refactorSymbol('a', 'x');
+    const p = useTuringStore.getState().getActiveProject();
+    expect(p.alphabet.symbols).toEqual(['x', 'b']);
+    expect(p.nodes.find((n) => n.id === writeNode.id)?.data.label).toBe('[x]');
+    expect(p.nodes.find((n) => n.id === writeNode.id)?.data.symbolToWrite).toBe('x');
+    expect(p.edges[0].data?.rules[0].readSymbol).toBe('x');
+    expect(p.initialTape[0]).toBe('x');
+    expect(p.testCases[0].inputTape).toBe('xbx');
+    expect(p.testCases[0].expectedTape).toBe('xxb');
+
+    // Applying preset overwrites symbols & blankSymbol
+    useTuringStore.getState().applyAlphabetPreset('unary');
+    expect(useTuringStore.getState().getActiveProject().alphabet).toEqual({
+      symbols: ['1', '*', 'x', '='],
+      blankSymbol: '_',
+    });
+  });
+
+  it('performs CRUD on 5-tuple, 4-tuple state-graph, and VTM operational rules (including deleteEdgeRule & wildcard)', () => {
+    // 5-tuple CRUD
+    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'FiveCRUD');
+    useTuringStore.getState().addFiveTupleRule({
+      fromState: 'q0',
+      readSymbol: '0',
+      writeSymbol: '1',
+      move: 'R',
+      toState: 'q_halt',
+    });
+    const r5 = useTuringStore.getState().getActiveProject().rules5[0];
+    useTuringStore.getState().updateFiveTupleRule(r5.id, { move: 'L' });
+    expect(useTuringStore.getState().getActiveProject().rules5[0].move).toBe('L');
+    useTuringStore.getState().deleteFiveTupleRule(r5.id);
+    expect(useTuringStore.getState().getActiveProject().rules5).toHaveLength(0);
+
+    // 4-tuple state-graph CRUD
+    useTuringStore.getState().createProject('4-tuple', 'state-graph', 'FourCRUD');
+    useTuringStore.getState().addFourTupleRule({
+      fromState: 'q0',
+      readSymbol: '1',
+      command: 'R',
+      toState: 'q_halt',
+    });
+    const r4 = useTuringStore.getState().getActiveProject().rules4[0];
+    useTuringStore.getState().updateFourTupleRule(r4.id, { command: 'L' });
+    expect(useTuringStore.getState().getActiveProject().rules4[0].command).toBe('L');
+    useTuringStore.getState().deleteFourTupleRule(r4.id);
+    expect(useTuringStore.getState().getActiveProject().rules4).toHaveLength(0);
+
+    // Operational VTM edge rule upsert + wildcard dedup + deleteEdgeRule
+    useTuringStore.getState().createProject('4-tuple', 'operational', 'OpCRUD');
+    useTuringStore.getState().upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: 'op_finish',
+      readSymbol: '0',
+      isWildcard: false,
+      isComplement: false,
+    });
+    const edgeId = useTuringStore.getState().getActiveProject().edges[0].id;
+    const ruleId = useTuringStore.getState().getActiveProject().edges[0].data!.rules[0].id;
+
+    // Duplicate non-wildcard is rejected
+    useTuringStore.getState().upsertOperationalEdgeRule({
+      edgeId,
+      sourceNodeId: 'op_start',
+      targetNodeId: 'op_finish',
+      readSymbol: '0',
+      isWildcard: false,
+      isComplement: false,
+    });
+    expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules).toHaveLength(1);
+
+    useTuringStore.getState().deleteEdgeRule(edgeId, ruleId);
+    expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules).toHaveLength(0);
+  });
+});
+
+describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
+  beforeEach(() => {
+    resetStoreToFresh(0);
+  });
+
+  it('adds/updates/deletes nodes, copies/pastes, runs addProjectFunction with dependencies, reconnects, applies autoLayout & undo/redo', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_700_000_000_000);
+      // Source project for addProjectFunction
+      useTuringStore.getState().createProject('4-tuple', 'operational', 'SourceFn');
+      useTuringStore.getState().addOperationNode('SHIFT_R', 'r', undefined, { x: 250, y: 150 });
+      const srcFnProjId = useTuringStore.getState().activeProjectId;
+
+      vi.advanceTimersByTime(50);
+      // Host project with distinct project ID
+      useTuringStore.getState().createProject('4-tuple', 'operational', 'HostFn');
+    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(true);
+    // Duplicate function code 'M' or reserved 'R' rejected
+    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(false);
+    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'R')).toBe(false);
+
+    const fnNode = useTuringStore.getState().getActiveProject().nodes.find(
+      (n) => n.data.label === 'M'
+    )!;
+    expect(fnNode).toBeDefined();
+
+    // Update label & select for copy/paste
+    useTuringStore.getState().updateNodeData(fnNode.id, { label: 'M_edited' });
+    useTuringStore.getState().setSelectedNodeId(fnNode.id);
+    expect(useTuringStore.getState().copySelectedNodes()).toBe(true);
+    expect(useTuringStore.getState().pasteSelectedNodes()).toBe(true);
+    const pastedId = useTuringStore.getState().selectedNodeId!;
+    expect(pastedId).not.toBe(fnNode.id);
+
+    // onConnect opens RuleModal for valid connections, and sets portError for FINISH source
+    useTuringStore.getState().onConnect({
+      source: 'op_start',
+      target: pastedId,
+      sourceHandle: null,
+      targetHandle: null,
+    });
+    expect(useTuringStore.getState().isRuleModalOpen).toBe(true);
+    useTuringStore.getState().closeRuleModal();
+
+    useTuringStore.getState().upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: pastedId,
+      readSymbol: '*',
+      isWildcard: true,
+      isComplement: false,
+    });
+    expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
+    const edgeId = useTuringStore.getState().getActiveProject().edges[0].id;
+    useTuringStore.getState().updateEdgeLabelOffset(edgeId, { x: 12, y: -8 });
+    expect(useTuringStore.getState().getActiveProject().edges[0].data?.labelOffset).toEqual({
+      x: 12,
+      y: -8,
+    });
+
+    // Cannot start connection from FINISH terminal node
+    useTuringStore.getState().onConnect({
+      source: 'op_finish',
+      target: 'op_start',
+      sourceHandle: null,
+      targetHandle: null,
+    });
+    expect(useTuringStore.getState().portError).toBeTruthy();
+    expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
+
+    useTuringStore.getState().applyAutoLayout();
+    const countBeforeClear = useTuringStore.getState().getActiveProject().nodes.length;
+    useTuringStore.getState().clearCanvas();
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
+    useTuringStore.getState().undoEditor();
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(countBeforeClear);
+    useTuringStore.getState().redoEditor();
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runtimeSlice manipulates tape, fastRun, runtimeStats, and batch test cases', () => {
+    vi.useFakeTimers();
+    try {
+      const demo = INITIAL_PROJECTS.find((p) => p.mode === '4-tuple' && p.subMode === 'operational')!;
+      useTuringStore.getState().switchProject(demo.id);
+
+      useTuringStore.getState().setTapeString('101', -1);
+      expect(useTuringStore.getState().runtime.tape[-1]).toBe('1');
+      useTuringStore.getState().setHeadPosition(0);
+      useTuringStore.getState().setTapeCell(0, '1');
+      useTuringStore.getState().saveTapeToInitialBuffer();
+      useTuringStore.getState().clearTape();
+      expect(useTuringStore.getState().runtime.tape).toEqual({});
+      useTuringStore.getState().resetTapeFromInitialBuffer();
+      expect(useTuringStore.getState().runtime.tape[0]).toBe('1');
+
+      const stats = getRuntimeStats(
+        useTuringStore.getState().getActiveProject(),
+        useTuringStore.getState().runtime
+      );
+      expect(stats.currentSymbol).toBe('1');
+
+      // Run all / single test cases
+      const tcCountBefore = useTuringStore.getState().getActiveProject().testCases.length;
+      useTuringStore.getState().addTestCase({ name: 'NewTC', inputTape: '01' });
+      const newTc = useTuringStore.getState().getActiveProject().testCases[tcCountBefore];
+      useTuringStore.getState().updateTestCase(newTc.id, { name: 'EditedTC' });
+      useTuringStore.getState().runSingleTestCase(newTc.id);
+      useTuringStore.getState().runAllTestCases();
+      expect(useTuringStore.getState().getActiveProject().testCases[tcCountBefore].name).toBe('EditedTC');
+      useTuringStore.getState().deleteTestCase(newTc.id);
+      expect(useTuringStore.getState().getActiveProject().testCases).toHaveLength(tcCountBefore);
+
+      // fastRun executes asynchronously in batches
+      useTuringStore.getState().fastRun();
+      vi.runAllTimers();
+      expect(useTuringStore.getState().isFastRunning).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('handleDebuggerKeyboardShortcut & useKeyboardShortcuts handle execution, undo/redo, copy/paste, delete & blockers', () => {
+    // Prepare simple executable 5-tuple machine
+    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'ShortcutTest');
+    useTuringStore.getState().addFiveTupleRule({
+      fromState: 'q0',
+      readSymbol: '0',
+      writeSymbol: '1',
+      move: 'R',
+      toState: 'q_halt',
+    });
+    useTuringStore.getState().setTapeCell(0, '0');
+    useTuringStore.getState().saveTapeToInitialBuffer();
+    useTuringStore.getState().resetExecution();
+
+    const makeKey = (init: KeyboardEventInit & { target?: EventTarget }) => {
+      const ev = new KeyboardEvent('keydown', { cancelable: true, bubbles: true, ...init });
+      Object.defineProperty(ev, 'target', { value: init.target ?? document.body });
+      return ev;
+    };
+
+    // Direct tape write with alphabet symbol
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.tape[0]).toBe('1');
+    useTuringStore.getState().setTapeCell(0, '0');
+
+    // Space -> stepForward, Shift+Space -> stepBack
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', shiftKey: true }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(0);
+
+    // ArrowRight -> stepForward, ArrowLeft -> stepBack, KeyR -> toggleRunning, Escape -> reset
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowRight', code: 'ArrowRight' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(0);
+
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'r', code: 'KeyR' }))).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Escape', code: 'Escape' }))).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(false);
+
+    // Ctrl+C / Ctrl+V copies & pastes selected node; Delete deletes it
+    useTuringStore.getState().setSelectedNodeId('q0');
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'c', code: 'KeyC', ctrlKey: true }))).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'v', code: 'KeyV', ctrlKey: true }))).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
+
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Delete', code: 'Delete' }))).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
+
+    // Ctrl+Z undoes deletion, Ctrl+Y redoes it
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'z', code: 'KeyZ', ctrlKey: true }))).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'y', code: 'KeyY', ctrlKey: true }))).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
+
+    // Ignores events originating inside <input>
+    const inputEl = document.createElement('input');
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', target: inputEl }))).toBe(false);
+
+    // Mounts window keydown listener cleanly
+    const { unmount } = renderHook(() => useKeyboardShortcuts());
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
+    });
+    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    unmount();
+  });
+});

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProjectSession } from '../types/turing';
 import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
 import { initRuntimeState } from '../engine/simulator';
-import { createDebouncedStorage, createDeferredJSONStorage } from './storage';
+import { createDebouncedStorage, createDeferredJSONStorage, hasStoragePersistError, safeStorage, subscribeStoragePersistError } from './storage';
 import { useTuringStore } from './useTuringStore';
 import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 
@@ -473,5 +473,24 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(handleDebuggerKeyboardShortcut(del)).toBe(true);
     expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(edgesBefore - 1);
     expect(useTuringStore.getState().selectedEdgeId).toBeNull();
+  });
+
+  it('tracks localStorage write errors and clears the flag on subsequent success', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    });
+    const events: boolean[] = [];
+    const unsub = subscribeStoragePersistError((failed) => events.push(failed));
+    try {
+      safeStorage.setItem('quota_test_key', 'val');
+      expect(hasStoragePersistError()).toBe(true);
+      expect(safeStorage.getItem('quota_test_key')).toBe('val');
+      safeStorage.setItem('quota_test_key', 'val2');
+      expect(hasStoragePersistError()).toBe(false);
+      expect(events).toEqual([true, false]);
+    } finally {
+      unsub();
+      spy.mockRestore();
+    }
   });
 });

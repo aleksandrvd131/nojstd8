@@ -81,4 +81,25 @@ describe('optimized wire layout', () => {
       }
     }
   });
+
+  it('routes a 500-node hub graph cleanly with finite points and labels', () => {
+    const hubNodes: TuringNode[] = Array.from({ length: 500 }, (_, i) => ({
+      id: `h${i}`, type: 'operationNode',
+      position: { x: (i % 23) * 250, y: Math.floor(i / 23) * 150 },
+      measured: { width: 190, height: 52 },
+      data: { label: `h${i}`, opType: i === 0 ? 'START' : 'SHIFT_R' },
+    }));
+    const hubEdges: TuringEdge[] = Array.from({ length: 499 }, (_, i) => ({
+      id: `he${i}`, source: 'h0', target: `h${i + 1}`,
+      data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: `hr${i}`, readSymbol: '*', isWildcard: true }] },
+    }));
+    const resolved = resolvePorts(hubNodes, hubEdges).edges;
+    const wires = layoutWires(hubNodes, resolved);
+    expect(wires.size).toBe(499);
+    for (const wire of wires.values()) {
+      expect(wire.points.length).toBeGreaterThanOrEqual(2);
+      expect(wire.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+      expect(Number.isFinite(wire.label.x) && Number.isFinite(wire.label.y)).toBe(true);
+    }
+  });
 });
