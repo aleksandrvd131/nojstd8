@@ -1,27 +1,40 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ReactFlow,
   ConnectionMode,
   ConnectionLineType,
   Background,
+  ControlButton,
   Controls,
+  getViewportForBounds,
   MiniMap,
   MarkerType,
   BackgroundVariant,
   useReactFlow,
+  useStore,
+  useStoreApi,
+  useUpdateNodeInternals,
   ReactFlowProvider,
   Connection,
+  Position,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { useActiveProject, useTuringStore } from '../../store/useTuringStore';
-import { pinnedSide, resolvePorts, sides } from '../../engine/ports';
-import { layoutWires } from '../../engine/wireLayout';
-import { PortRoles } from './NodePorts';
+import { nodeBox, pinnedSide, sides } from '../../engine/ports';
+import type { Wire } from '../../engine/wireLayout';
+import { useDiagramRouting } from './useDiagramRouting';
+import { useCanvasDrag } from './useCanvasDrag';
+import { useCanvasMeasurements } from './useCanvasMeasurements';
+import { FIT_VIEW_PADDING, getCanvasBounds, getMinimumCanvasZoom, MAX_CANVAS_ZOOM } from './canvasZoom';
+import { DiagramOverview } from './DiagramOverview';
+import { createOverviewScene, hitOverview } from './overviewScene';
+import { PortInternalsUpdate, PortRoles } from './NodePorts';
 import { TuringNode, TuringEdge, StateNodeData } from '../../types/turing';
 import { StateNode } from './StateNode';
 import { OperationNode } from './OperationNode';
-import { CustomTransitionEdge } from './CustomTransitionEdge';
+import { CompactCanvas, CustomTransitionEdge } from './CustomTransitionEdge';
 import { RuleModal } from './RuleModal';
 import { NodeInspector } from './NodeInspector';
 import { VTMCodeInput } from '../inspector/VTMCodeInput';
@@ -41,6 +54,7 @@ import {
   Code2,
   MousePointer2,
   Trash2,
+  Maximize,
 } from 'lucide-react';
 
 const nodeTypes = {
@@ -64,7 +78,6 @@ const defaultEdgeOptions = {
 
 const EMPTY_NODES: TuringNode[] = [];
 const EMPTY_EDGES: TuringEdge[] = [];
-const defaultFitViewOptions = { padding: 0.2 };
 
 const miniMapNodeColor = (n: TuringNode) => {
   if (n.type === 'stateNode') {
@@ -88,6 +101,29 @@ const menuItemClass =
   'block w-full px-3 py-1.5 text-left text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800';
 
 const menuSeparator = 'my-1 h-px bg-zinc-200 dark:bg-zinc-800';
+
+function estimateFlowNode(node: TuringNode): TuringNode {
+  const { width, height } = nodeBox(node);
+  return {
+    ...node,
+    measured: { width, height },
+    // React Flow mounts even off-screen nodes until it has handle bounds.
+    // Seed those bounds on the view only; mounted nodes measure their real ports.
+    handles: node.handles ?? [
+      { id: 'left', type: 'source', position: Position.Left, x: 0, y: height / 2, width: 0, height: 0 },
+      { id: 'right', type: 'source', position: Position.Right, x: width, y: height / 2, width: 0, height: 0 },
+      { id: 'top', type: 'source', position: Position.Top, x: width / 2, y: 0, width: 0, height: 0 },
+      { id: 'bottom', type: 'source', position: Position.Bottom, x: width / 2, y: height, width: 0, height: 0 },
+    ],
+  };
+}
+
+function sameWire(previous: Wire | undefined, next: Wire | undefined) {
+  return previous === next || (previous && next &&
+    previous.label.x === next.label.x && previous.label.y === next.label.y &&
+    previous.points.length === next.points.length &&
+    previous.points.every((point, index) => point.x === next.points[index].x && point.y === next.points[index].y));
+}
 
 const TuringCanvasInner: React.FC = () => {
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
@@ -118,33 +154,62 @@ const TuringCanvasInner: React.FC = () => {
   const activeProject = useActiveProject();
   const nodes = activeProject.nodes ?? EMPTY_NODES;
   const edges = activeProject.edges ?? EMPTY_EDGES;
+  const { onNodesChange: applyCanvasNodeChanges, preview: dragPreview } = useCanvasDrag(activeProjectId, onNodesChange);
   // Selection and other presentation-only node updates should not reroute
   // the entire graph. The routing engines only inspect these box properties.
   const geometryRef = React.useRef(nodes);
   const previousGeometry = geometryRef.current;
-  if (nodes.length !== previousGeometry.length || nodes.some((node, index) => {
+  if (!dragPreview && (nodes.length !== previousGeometry.length || nodes.some((node, index) => {
     const old = previousGeometry[index];
-    return !old || node.id !== old.id || node.type !== old.type ||
+    return !old || node.id !== old.id || node.type !== old.type || node.hidden !== old.hidden ||
       node.position.x !== old.position.x || node.position.y !== old.position.y ||
       node.width !== old.width || node.height !== old.height ||
       node.measured?.width !== old.measured?.width || node.measured?.height !== old.measured?.height;
-  })) geometryRef.current = nodes;
+  }))) geometryRef.current = nodes;
   const geometryNodes = geometryRef.current;
-  const isDragging = nodes.some(node => node.dragging);
-  const view = useMemo(() => resolvePorts(geometryNodes, edges), [geometryNodes, edges]);
-  const displayEdges = useMemo(() => {
-    const wires = layoutWires(geometryNodes, view.edges, { interactive: isDragging });
-    return view.edges.map((edge) => ({
-      ...edge,
-      data: {
-        ...(edge.data ?? { rules: [], mode: '4-tuple' as const, subMode: 'operational' as const }),
-        wire: wires.get(edge.id),
-      },
-    }));
-  },
-    [geometryNodes, view, isDragging]
+  const viewportWidth = useStore(state => state.width);
+  const viewportHeight = useStore(state => state.height);
+  const minZoom = useMemo(
+    () => getMinimumCanvasZoom(geometryNodes, viewportWidth, viewportHeight),
+    [geometryNodes, viewportWidth, viewportHeight],
   );
+  const routingEdgesRef = React.useRef(edges);
+  const previousRoutingEdges = routingEdgesRef.current;
+  if (edges !== previousRoutingEdges && (edges.length !== previousRoutingEdges.length || edges.some((edge, index) => {
+    const prior = previousRoutingEdges[index];
+    return edge.id !== prior.id || edge.source !== prior.source || edge.target !== prior.target ||
+      edge.sourceHandle !== prior.sourceHandle || edge.targetHandle !== prior.targetHandle ||
+      edge.data?.sourcePortMode !== prior.data?.sourcePortMode || edge.data?.targetPortMode !== prior.data?.targetPortMode ||
+      edge.data?.subMode !== prior.data?.subMode || edge.data?.rules !== prior.data?.rules;
+  }))) routingEdgesRef.current = edges;
+  const { edges: routedEdges, roles, conflicts, wires, pending } = useDiagramRouting(
+    activeProjectId, geometryNodes, routingEdgesRef.current, false,
+  );
+  const edgeRenderCache = React.useRef(new WeakMap<TuringEdge, TuringEdge>());
+  const displayEdges = useMemo(() => {
+    return edges.map((edge, index) => {
+      const { sourceHandle, targetHandle } = routedEdges[index];
+      const wire = wires?.get(edge.id);
+      const cached = edgeRenderCache.current.get(edge);
+      if (cached && cached.sourceHandle === sourceHandle && cached.targetHandle === targetHandle &&
+          sameWire(cached.data?.wire as Wire | undefined, wire)) return cached;
+      const display = {
+        ...edge, sourceHandle, targetHandle,
+        data: { ...(edge.data ?? { rules: [], mode: '4-tuple' as const, subMode: 'operational' as const }), wire },
+      };
+      edgeRenderCache.current.set(edge, display);
+      return display;
+    });
+  }, [edges, routedEdges, wires]);
+  const draggedIds = dragPreview?.ids;
+  const previewEdges = useMemo(() => {
+    if (!draggedIds) return displayEdges;
+    return displayEdges.map(edge => edge.data?.wire && (draggedIds.has(edge.source) || draggedIds.has(edge.target))
+      ? { ...edge, data: { ...edge.data, wire: undefined } }
+      : edge);
+  }, [displayEdges, draggedIds]);
   const selectedEdgeId = useTuringStore(s => s.selectedEdgeId);
+  const selectedNodeId = useTuringStore(s => s.selectedNodeId);
   const chosenEdge = edges.find(e => e.id === selectedEdgeId);
   const portError = useTuringStore(s => s.portError);
   const clearPortError = useTuringStore(s => s.clearPortError);
@@ -153,8 +218,131 @@ const TuringCanvasInner: React.FC = () => {
   const subMode = activeProject.subMode;
   const firstAlphabetSymbol = activeProject.alphabet.symbols[0] || '1';
 
-  const { fitView, screenToFlowPosition, getNodes } = useReactFlow();
+  const { setViewport, screenToFlowPosition } = useReactFlow();
+  const updateNodeInternals = useUpdateNodeInternals();
+  const pendingPortUpdates = React.useRef(new Set<string>());
+  const enqueuePortUpdate = useCallback((id: string) => {
+    const queue = pendingPortUpdates.current;
+    if (queue.size === 0) {
+      queueMicrotask(() => {
+        const ids = [...queue];
+        queue.clear();
+        updateNodeInternals(ids);
+      });
+    }
+    queue.add(id);
+  }, [updateNodeInternals]);
   const canvasRef = React.useRef<HTMLDivElement>(null);
+  const largeDiagram = nodes.length >= 150 || edges.length >= 150;
+  const canDrawOverview = largeDiagram && typeof Path2D !== 'undefined';
+  const [showAllForExport, setShowAllForExport] = useState(false);
+  const [detail, setDetail] = useState<'full' | 'compact' | 'overview'>('full');
+  const flowStore = useStoreApi();
+  useEffect(() => {
+    if (!largeDiagram) {
+      setDetail('full');
+      return;
+    }
+    let level: typeof detail = 'full';
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+    const publish = (next: typeof detail) => {
+      if (level === next) return;
+      level = next;
+      setDetail(next);
+    };
+    const syncZoom = (zoom: number, previousZoom = zoom) => {
+      clearTimeout(restoreTimer);
+      const next = zoom < (level === 'overview' ? 0.58 : 0.48)
+        ? 'overview'
+        : zoom < (level === 'full' ? 0.5 : 0.62) ? 'compact' : 'full';
+      if (zoom < previousZoom && zoom < 1.25 && canDrawOverview) publish('overview');
+      if (level === 'overview' && next !== 'overview') {
+        // Restore detail at the destination, without mounting nodes while the
+        // wheel is still changing which parts of the diagram are visible.
+        restoreTimer = setTimeout(() => publish(next), 110);
+      } else {
+        publish(next);
+      }
+    };
+    syncZoom(flowStore.getState().transform[2]);
+    const unsubscribe = flowStore.subscribe((state, previous) => {
+      if (state.transform[2] !== previous.transform[2]) syncZoom(state.transform[2], previous.transform[2]);
+    });
+    return () => {
+      clearTimeout(restoreTimer);
+      unsubscribe();
+    };
+  }, [canDrawOverview, flowStore, largeDiagram]);
+  const compactCanvas = largeDiagram && detail !== 'full' && !showAllForExport;
+  const overview = compactCanvas && detail === 'overview' && canDrawOverview;
+  const { measuredIds, onNodesChange: handleNodesChange } = useCanvasMeasurements(
+    activeProjectId, largeDiagram && !showAllForExport, applyCanvasNodeChanges,
+  );
+  const lastOverview = React.useRef(false);
+  // React Flow drops the internal measurements of nodes removed from its DOM
+  // layer. Seed their known dimensions again when switching back to detail.
+  if (lastOverview.current && !overview) measuredIds.clear();
+  lastOverview.current = overview;
+  const estimates = useMemo(() => new WeakMap<TuringNode, TuringNode>(), [activeProjectId]);
+  const flowNodes = useMemo(() => {
+    if (!largeDiagram) return nodes;
+    return nodes.map((node) => {
+      if (!overview && measuredIds.has(node.id) && node.measured) return node;
+      const prior = estimates.get(node);
+      if (prior) return prior;
+      const estimated = estimateFlowNode(node);
+      estimates.set(node, estimated);
+      return estimated;
+    });
+  }, [nodes, largeDiagram, measuredIds, estimates, overview]);
+  const previewNodes = useMemo(() => {
+    if (!dragPreview) return flowNodes;
+    return flowNodes.map(node => {
+      const change = dragPreview.changes.get(node.id);
+      return change ? { ...node, position: change.position ?? node.position, dragging: true } : node;
+    });
+  }, [flowNodes, dragPreview]);
+  const scene = useMemo(() => overview ? createOverviewScene(nodes, displayEdges) : undefined,
+    [displayEdges, nodes, overview]);
+  const mapScene = useMemo(() => canDrawOverview && showMiniMap
+    ? createOverviewScene(nodes, EMPTY_EDGES) : undefined, [canDrawOverview, nodes, showMiniMap]);
+  const overviewDetails = useMemo(() => {
+    if (!overview) return undefined;
+    const nodeIds = new Set<string>();
+    const edgeIds = new Set<string>();
+    for (const node of nodes) {
+      if (!node.hidden && (node.selected || node.id === selectedNodeId || draggedIds?.has(node.id))) nodeIds.add(node.id);
+    }
+    for (const edge of edges) {
+      if (edge.hidden || !(edge.selected || edge.id === selectedEdgeId)) continue;
+      edgeIds.add(edge.id);
+      nodeIds.add(edge.source);
+      nodeIds.add(edge.target);
+    }
+    return { nodeIds, edgeIds };
+  }, [draggedIds, edges, nodes, overview, selectedEdgeId, selectedNodeId]);
+  const interactiveNodes = useMemo(() => overviewDetails
+    ? previewNodes.filter(node => overviewDetails.nodeIds.has(node.id)) : previewNodes, [overviewDetails, previewNodes]);
+  const interactiveEdges = useMemo(() => overviewDetails
+    ? previewEdges.filter(edge => overviewDetails.edgeIds.has(edge.id)) : previewEdges, [overviewDetails, previewEdges]);
+  const fitDiagram = useCallback((duration = 300) => {
+    const { width, height } = flowStore.getState();
+    const projectNodes = useTuringStore.getState().getActiveProject().nodes;
+    const bounds = getCanvasBounds(projectNodes);
+    if (!bounds || !width || !height) return;
+    const minimum = getMinimumCanvasZoom(projectNodes, width, height);
+    const viewport = getViewportForBounds(bounds, width, height, minimum, MAX_CANVAS_ZOOM, FIT_VIEW_PADDING);
+    void setViewport(viewport, { duration });
+  }, [flowStore, setViewport]);
+  const initializeViewport = useCallback(() => fitDiagram(0), [fitDiagram]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const setExportVisibility = (event: Event) => {
+      flushSync(() => setShowAllForExport((event as CustomEvent<boolean>).detail));
+    };
+    canvas?.addEventListener('diagram-export-visibility', setExportVisibility);
+    return () => canvas?.removeEventListener('diagram-export-visibility', setExportVisibility);
+  }, []);
   const selectionCleanup = React.useRef<(() => void) | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -169,15 +357,38 @@ const TuringCanvasInner: React.FC = () => {
     (event: React.MouseEvent | MouseEvent) => {
       event.preventDefault();
       const flow = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+      const hit = scene && hitOverview(scene, flow, flowStore.getState().transform[2]);
+      if (hit?.edgeId) return;
       setContextMenu({
         screenX: event.clientX,
         screenY: event.clientY,
         flowX: flow.x,
         flowY: flow.y,
+        nodeId: hit?.nodeId,
       });
     },
-    [screenToFlowPosition]
+    [flowStore, scene, screenToFlowPosition]
   );
+
+  const handlePaneClick = useCallback((event: React.MouseEvent) => {
+    const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    const hit = scene && hitOverview(scene, position, flowStore.getState().transform[2]);
+    setSelectedNodeId(hit?.nodeId ?? null);
+    setSelectedEdgeId(hit?.edgeId ?? null);
+    setContextMenu(null);
+    if (portError) clearPortError();
+    const nodeId = hit?.nodeId;
+    if (nodeId) {
+      const selected = (event.ctrlKey || event.metaKey)
+        ? nodes.filter(node => node.selected && node.id !== nodeId).map(node => node.id) : [];
+      // The pane clears React Flow's old selection after calling onPaneClick.
+      queueMicrotask(() => {
+        if (useTuringStore.getState().activeProjectId !== activeProjectId) return;
+        onNodesChange([...selected, nodeId].map(id => ({ id, type: 'select', selected: true })));
+      });
+    }
+  }, [activeProjectId, clearPortError, flowStore, nodes, onNodesChange, portError, scene,
+    screenToFlowPosition, setSelectedEdgeId, setSelectedNodeId]);
 
   const handleNodeContextMenu = useCallback(
     (event: React.MouseEvent, node: TuringNode) => {
@@ -225,10 +436,10 @@ const TuringCanvasInner: React.FC = () => {
     selectionCleanup.current?.();
     setSelectionRect(null);
     const timer = setTimeout(() => {
-      fitView({ duration: 300, padding: 0.2 });
+      fitDiagram();
     }, 50);
     return () => clearTimeout(timer);
-  }, [activeProjectId, fitView]);
+  }, [activeProjectId, fitDiagram]);
 
   useEffect(() => () => selectionCleanup.current?.(), []);
 
@@ -263,13 +474,14 @@ const TuringCanvasInner: React.FC = () => {
       const right = Math.max(a.x, b.x);
       const top = Math.min(a.y, b.y);
       const bottom = Math.max(a.y, b.y);
-      const changes = getNodes().map((node) => ({
-        type: 'select' as const,
-        id: node.id,
-        selected: Math.abs(up.clientX - start.x) >= 3 && Math.abs(up.clientY - start.y) >= 3 &&
-          node.position.x < right && node.position.x + (node.measured?.width ?? node.width ?? 0) > left &&
-          node.position.y < bottom && node.position.y + (node.measured?.height ?? node.height ?? 0) > top,
-      }));
+      const changes = previewNodes.map(node => {
+        const box = nodeBox(node);
+        return {
+          type: 'select' as const, id: node.id,
+          selected: !node.hidden && Math.abs(up.clientX - start.x) >= 3 && Math.abs(up.clientY - start.y) >= 3 &&
+            box.x < right && box.x + box.width > left && box.y < bottom && box.y + box.height > top,
+        };
+      });
       onNodesChange(changes);
       onEdgesChange(useTuringStore.getState().getActiveProject().edges.filter((edge) => edge.selected).map((edge) => ({
         type: 'select' as const, id: edge.id, selected: false,
@@ -288,9 +500,9 @@ const TuringCanvasInner: React.FC = () => {
   const handleAutoLayout = useCallback(() => {
     applyAutoLayout();
     setTimeout(() => {
-      fitView({ duration: 300, padding: 0.2 });
+      fitDiagram();
     }, 50);
-  }, [applyAutoLayout, fitView]);
+  }, [applyAutoLayout, fitDiagram]);
 
   const handleReconnect = useCallback(
     (edge: TuringEdge, connection: Connection) => {
@@ -307,7 +519,7 @@ const TuringCanvasInner: React.FC = () => {
   };
 
   return (
-    <div ref={canvasRef} onMouseDownCapture={startRectangleSelection} className="relative w-full h-full bg-zinc-100 dark:bg-black overflow-hidden">
+    <div ref={canvasRef} data-compact-canvas={compactCanvas || undefined} data-canvas-overview={overview || undefined} onMouseDownCapture={startRectangleSelection} className="relative w-full h-full bg-zinc-100 dark:bg-black overflow-hidden">
       {/* Precision Floating Action Bar */}
       <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap items-center gap-1 p-1 rounded-md bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-600 shadow-md text-xs">
         <button
@@ -520,7 +732,7 @@ const TuringCanvasInner: React.FC = () => {
           style={{ left: selectionRect.x, top: selectionRect.y, width: selectionRect.width, height: selectionRect.height }}
         />
       )}
-      {(portError || view.conflicts.size > 0) && (
+      {(portError || conflicts.size > 0) && (
         <div
           role="alert"
           className={`absolute bottom-4 left-14 z-20 flex items-center gap-2 rounded border px-3 py-2 text-xs shadow-md ${
@@ -530,7 +742,7 @@ const TuringCanvasInner: React.FC = () => {
           }`}
         >
           <span>
-            {portError ?? `Конфликт направлений (${[...view.conflicts].join(', ')}). Выберите переход и измените точку.`}
+            {portError ?? `Конфликт направлений (${[...conflicts].join(', ')}). Выберите переход и измените точку.`}
           </span>
           {portError && (
             <button
@@ -561,10 +773,13 @@ const TuringCanvasInner: React.FC = () => {
         </div>
       )}
 
-      <PortRoles.Provider value={view.roles}><ReactFlow
-        nodes={nodes}
-        edges={displayEdges}
-        onNodesChange={onNodesChange}
+      <CompactCanvas.Provider value={compactCanvas}><PortInternalsUpdate.Provider value={enqueuePortUpdate}><PortRoles.Provider value={roles}><ReactFlow
+        data-routing-pending={pending || undefined}
+        data-viewport-only={largeDiagram || undefined}
+        onlyRenderVisibleElements={largeDiagram && !showAllForExport}
+        nodes={interactiveNodes}
+        edges={interactiveEdges}
+        onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onReconnect={handleReconnect}
@@ -594,26 +809,24 @@ const TuringCanvasInner: React.FC = () => {
           setSelectedNodeId(null);
           setContextMenu(null);
         }}
-        onPaneClick={() => {
-          setSelectedNodeId(null);
-          setSelectedEdgeId(null);
-          setContextMenu(null);
-          if (portError) clearPortError();
-        }}
-        fitView
-        fitViewOptions={defaultFitViewOptions}
-        minZoom={0.2}
-        maxZoom={2.5}
+        onPaneClick={handlePaneClick}
+        onInit={initializeViewport}
+        minZoom={minZoom}
+        maxZoom={MAX_CANVAS_ZOOM}
         colorMode={theme}
       >
-        {canvasBackground !== 'none' && (
+        {scene && overviewDetails && (
+          <DiagramOverview scene={scene} dark={theme === 'dark'} detailedNodes={overviewDetails.nodeIds}
+            detailedEdges={overviewDetails.edgeIds} drag={dragPreview?.changes} />
+        )}
+        {canvasBackground !== 'none' && !overview && (
           <Background
             variant={
               canvasBackground === 'lines'
                 ? BackgroundVariant.Lines
                 : BackgroundVariant.Dots
             }
-            gap={16}
+            gap={compactCanvas ? 64 : 16}
             size={1.2}
             color={theme === 'dark' ? '#27272a' : '#d4d4d8'}
           />
@@ -621,17 +834,29 @@ const TuringCanvasInner: React.FC = () => {
         {showCanvasControls && (
           <Controls
             showInteractive={false}
+            showFitView={false}
             className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md overflow-hidden"
-          />
+          >
+            <ControlButton className="react-flow__controls-fitview" onClick={() => fitDiagram()}
+              title="Вписать схему в экран" aria-label="Вписать схему в экран">
+              <Maximize />
+            </ControlButton>
+          </Controls>
         )}
-        {showMiniMap && (
+        {mapScene && !showAllForExport && <DiagramOverview scene={mapScene} dark={theme === 'dark'} mini />}
+        {showMiniMap && !canDrawOverview && (
           <MiniMap
             nodeColor={miniMapNodeColor}
             maskColor={theme === 'dark' ? 'rgba(9, 9, 11, 0.75)' : 'rgba(244, 244, 245, 0.75)'}
             className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md overflow-hidden"
           />
         )}
-      </ReactFlow></PortRoles.Provider>
+      </ReactFlow></PortRoles.Provider></PortInternalsUpdate.Provider></CompactCanvas.Provider>
+      {pending && (
+        <div role="status" className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-zinc-100 px-2 py-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+          Расчёт переходов…
+        </div>
+      )}
 
       {contextMenu && (
         <>

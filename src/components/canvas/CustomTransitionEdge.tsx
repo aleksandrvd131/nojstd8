@@ -1,4 +1,4 @@
-import React, { memo, useState, useRef, useEffect } from 'react';
+import React, { createContext, memo, useContext, useState, useRef, useEffect } from 'react';
 import { roundedWire, type Wire } from '../../engine/wireLayout';
 import {
   BaseEdge,
@@ -9,8 +9,11 @@ import {
 } from '@xyflow/react';
 import { CustomEdgeData, EdgeRuleItem } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
+import { useShallow } from 'zustand/react/shallow';
 import { Plus, X, GripVertical } from 'lucide-react';
 import clsx from 'clsx';
+
+export const CompactCanvas = createContext(false);
 
 export const CustomTransitionEdge = memo(
   ({
@@ -28,19 +31,17 @@ export const CustomTransitionEdge = memo(
     markerEnd,
   }: EdgeProps) => {
     const edgeData = data as unknown as CustomEdgeData;
-    const isActive = useTuringStore((s) => s.runtime.activeEdgeId === id);
-    const isStoreSelected = useTuringStore((s) => s.selectedEdgeId === id);
-    const hideEdgeRules = useTuringStore((s) => s.hideEdgeRules);
-    const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
-    const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
-    const openRuleModal = useTuringStore((s) => s.openRuleModal);
-    const deleteFiveTupleRule = useTuringStore((s) => s.deleteFiveTupleRule);
-    const deleteFourTupleRule = useTuringStore((s) => s.deleteFourTupleRule);
-    const deleteEdgeRule = useTuringStore((s) => s.deleteEdgeRule);
-    const updateEdgeLabelOffset = useTuringStore((s) => s.updateEdgeLabelOffset);
+    const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(useShallow(s => [
+      s.runtime.activeEdgeId === id, s.selectedEdgeId === id, s.hideEdgeRules,
+    ]));
+    const {
+      setSelectedEdgeId, setSelectedNodeId, openRuleModal, deleteFiveTupleRule,
+      deleteFourTupleRule, deleteEdgeRule, updateEdgeLabelOffset,
+    } = useTuringStore.getState();
     const mode = edgeData?.mode || '5-tuple';
     const subMode = edgeData?.subMode;
     const isSelected = Boolean(selected || isStoreSelected);
+    const compact = useContext(CompactCanvas);
 
     const wire = edgeData?.wire as Wire | undefined;
     const isSelfLoop = source === target;
@@ -211,7 +212,7 @@ export const CustomTransitionEdge = memo(
     };
 
     const showActionWindow = !!(isSelected || isActive);
-    const showEdgeLabel = !hideEdgeRules || isSelected;
+    const showEdgeLabel = (!hideEdgeRules || isSelected) && (!compact || showActionWindow);
 
     return (
       <>

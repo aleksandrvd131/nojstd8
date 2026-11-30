@@ -14,6 +14,22 @@ export interface ExportImageOptions {
   highlightCurrentStep?: boolean;
 }
 
+function waitForDiagramRouting(canvas: HTMLElement): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const observer = new MutationObserver(() => {
+      if (canvas.hasAttribute('data-routing-pending')) return;
+      window.clearTimeout(timeout);
+      observer.disconnect();
+      resolve();
+    });
+    const timeout = window.setTimeout(() => {
+      observer.disconnect();
+      reject(new Error('Diagram routing did not finish before export'));
+    }, 15_000);
+    observer.observe(canvas, { attributes: true, attributeFilter: ['data-routing-pending'] });
+  });
+}
+
 /**
  * Captures and downloads the Turing Machine canvas diagram as high-resolution PNG, SVG, or JPEG.
  * When nodes are provided and `.react-flow__viewport` is mounted, automatically fits the full graph bounds.
@@ -38,6 +54,10 @@ export async function exportDiagramAsImage(
   }
 
   const bg = backgroundColor ?? (format === 'jpeg' ? '#ffffff' : 'transparent');
+  const canvas = typeof elementOrSelector === 'string'
+    ? document.querySelector<HTMLElement>(elementOrSelector)
+    : elementOrSelector;
+  if (canvas?.hasAttribute('data-routing-pending')) await waitForDiagramRouting(canvas);
 
   const viewportEl =
     typeof elementOrSelector === 'string' && nodes && nodes.length > 0

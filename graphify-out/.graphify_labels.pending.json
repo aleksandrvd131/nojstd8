@@ -1,5 +1,7 @@
 {
-  "3": "exporter.ts",
-  "4": "perf-graph.ts",
-  "8": "TuringCanvas.tsx"
+  "1": "turing.ts",
+  "3": "transpiler.ts",
+  "8": "TuringNode",
+  "10": "package.json",
+  "15": "TuringCanvas.tsx"
 }

@@ -450,6 +450,24 @@ export interface ParseVTMCodeResult {
   errors: string[];
 }
 
+export interface VTMCodePreview extends ParseVTMCodeResult {
+  code: string;
+  alphabet: AlphabetConfig;
+  functions: SubMachine[];
+}
+
+export function prepareVTMCode(code: string, alphabet: AlphabetConfig, functions: SubMachine[]): VTMCodePreview {
+  return { code, alphabet, functions, ...parseVTMCodeDetailed(code, alphabet, functions) };
+}
+
+export function resolveVTMCode(
+  code: string, alphabet: AlphabetConfig, functions?: SubMachine[], preview?: VTMCodePreview
+): ParseVTMCodeResult {
+  return preview && preview.code === code && preview.alphabet === alphabet && preview.functions === functions
+    ? preview
+    : parseVTMCodeDetailed(code, alphabet, functions);
+}
+
 /**
  * Human-readable label for one parsed operation.
  */
@@ -575,22 +593,25 @@ export function parseVTMCode(code: string, alphabet: AlphabetConfig): ParsedCode
  * START and FINISH are intentionally not created: the fragment can be
  * inserted into an existing diagram and connected manually.
  */
-export function compileVTMCodeToNodesAndEdges(
+export function buildVTMCodeFragment(
   parsedOps: ParsedCodeOp[],
-  alphabet: AlphabetConfig,
-  options: { idPrefix?: string; functions?: SubMachine[] } = {}
-): { nodes: TuringNode[]; edges: TuringEdge[]; rules4: FourTupleRule[] } {
+  prefix = 'vtm'
+): { nodes: TuringNode[]; edges: TuringEdge[] } {
   const nodes: TuringNode[] = [];
   const edges: TuringEdge[] = [];
-  const prefix = options.idPrefix ?? 'vtm';
+  const wrap = parsedOps.length >= 50;
+  const columns = wrap ? Math.ceil(Math.sqrt(parsedOps.length * 1.5)) : parsedOps.length || 1;
 
   parsedOps.forEach((op, index) => {
     const nodeId = `${prefix}_op_${index}`;
+    const row = Math.floor(index / columns);
+    const column = index % columns;
+    const x = row % 2 === 0 ? column : columns - 1 - column;
 
     nodes.push({
       id: nodeId,
       type: 'operationNode',
-      position: { x: 100 + index * 180, y: 150 },
+      position: { x: 100 + x * (wrap ? 250 : 180), y: 150 + row * 180 },
       data: {
         label: getVTMCodeOpLabel(op),
         opType: op.opType,
@@ -627,9 +648,16 @@ export function compileVTMCodeToNodesAndEdges(
     }
   });
 
-  const rules4 = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, options.functions);
+  return { nodes, edges };
+}
 
-  return { nodes, edges, rules4 };
+export function compileVTMCodeToNodesAndEdges(
+  parsedOps: ParsedCodeOp[],
+  alphabet: AlphabetConfig,
+  options: { idPrefix?: string; functions?: SubMachine[] } = {}
+): { nodes: TuringNode[]; edges: TuringEdge[]; rules4: FourTupleRule[] } {
+  const { nodes, edges } = buildVTMCodeFragment(parsedOps, options.idPrefix);
+  return { nodes, edges, rules4: compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, options.functions) };
 }
 
 /**
@@ -638,9 +666,9 @@ export function compileVTMCodeToNodesAndEdges(
 export function compileVTMCode(
   code: string,
   alphabet: AlphabetConfig,
-  options: { name?: string; idPrefix?: string; functions?: SubMachine[] } = {}
+  options: { name?: string; idPrefix?: string; functions?: SubMachine[]; preview?: VTMCodePreview } = {}
 ) {
-  const { ops, errors } = parseVTMCodeDetailed(code, alphabet, options.functions);
+  const { ops, errors } = resolveVTMCode(code, alphabet, options.functions, options.preview);
   const { nodes, edges, rules4 } = compileVTMCodeToNodesAndEdges(ops, alphabet, {
     idPrefix: options.idPrefix,
     functions: options.functions,

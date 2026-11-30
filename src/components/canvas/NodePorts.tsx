@@ -3,13 +3,15 @@ import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { sides, type Side, type Role } from '../../engine/ports';
 
 export const PortRoles = createContext(new Map<string, Partial<Record<Side, Role>>>());
+export const PortInternalsUpdate = createContext<((id: string) => void) | null>(null);
 const positions = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
 
 export function NodePorts({ id }: { id: string }) {
   const roles = useContext(PortRoles).get(id);
   const signature = sides.map(side => roles?.[side] ?? '-').join();
   const update = useUpdateNodeInternals();
-  useLayoutEffect(() => { update(id); }, [id, signature, update]);
+  const enqueueUpdate = useContext(PortInternalsUpdate) ?? update;
+  useLayoutEffect(() => { enqueueUpdate(id); }, [id, signature, enqueueUpdate]);
   return <>{sides.map(side => {
     const role = roles?.[side];
     return <Handle key={side} id={side} position={positions[side]}

@@ -16,6 +16,7 @@ import {
   SubMachine,
 } from '../types/turing';
 import { RuntimeState } from '../engine/simulator';
+import type { VTMCodePreview } from '../engine/transpiler';
 import { ExportImageOptions } from '../utils/exportImage';
 import { NodeChange, EdgeChange, Connection } from '@xyflow/react';
 
@@ -109,7 +110,7 @@ export interface ProjectSlice {
   updateProjectDescription: (id: string, description: string) => void;
   deleteProject: (id: string) => void;
   importProject: (project: ProjectSession) => void;
-  addVTMCode: (code: string, name?: string) => boolean;
+  addVTMCode: (code: string, name?: string, preview?: VTMCodePreview) => boolean;
   exportDiagramImage: (options?: ExportImageOptions) => Promise<string | null>;
 }
 
@@ -126,7 +127,7 @@ export interface GraphSlice {
   copySelectedNodes: () => boolean;
   pasteSelectedNodes: () => boolean;
 
-  onNodesChange: (changes: NodeChange<TuringNode>[]) => void;
+  onNodesChange: (changes: NodeChange<TuringNode>[], commitCanvasDrag?: boolean) => void;
   onEdgesChange: (changes: EdgeChange<TuringEdge>[]) => void;
   onConnect: (connection: Connection) => void;
   reconnectEdge: (edgeId: string, connection: Connection, moved?: 'source' | 'target') => void;
@@ -137,7 +138,7 @@ export interface GraphSlice {
     symbolToWrite?: string,
     position?: { x: number; y: number }
   ) => void;
-  insertVTMCode: (code: string) => boolean;
+  insertVTMCode: (code: string, preview?: VTMCodePreview) => boolean;
   addProjectFunction: (
     sourceProjectId: string,
     code: string,

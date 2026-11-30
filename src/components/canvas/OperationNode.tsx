@@ -99,6 +99,7 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
 
   return (
     <div
+      data-canvas-node-card=""
       data-export-current-node={isCurrent ? '' : undefined}
       className={clsx(
         'relative group w-[190px] rounded-md px-2.5 py-1.5 select-none transition-colors border cursor-grab active:cursor-grabbing',
@@ -111,7 +112,7 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
       )}
     >
       <NodePorts id={id} />
-      <div className="flex items-center gap-2">
+      <div data-canvas-node-content="" className="flex items-center gap-2">
         <div className="flex-shrink-0">{badge.icon}</div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-1">
@@ -129,7 +130,7 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
             </span>
           </div>
 
-          <div title={badge.label} className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+          <div data-canvas-node-detail="" title={badge.label} className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
             {badge.label}
           </div>
         </div>

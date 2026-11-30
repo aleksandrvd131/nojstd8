@@ -38,6 +38,20 @@ describe('diagram image export', () => {
     expect(vi.mocked(toJpeg).mock.lastCall?.[1]?.backgroundColor).toBe('#ffffff');
   });
 
+  it('waits for final wire routing before capturing the canvas', async () => {
+    const canvas = document.createElement('div');
+    canvas.setAttribute('data-routing-pending', 'true');
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const capture = vi.mocked(toPng);
+    const before = capture.mock.calls.length;
+    const exporting = exportDiagramAsImage(canvas);
+    await Promise.resolve();
+    expect(capture.mock.calls).toHaveLength(before);
+    canvas.removeAttribute('data-routing-pending');
+    await exporting;
+    expect(capture.mock.calls).toHaveLength(before + 1);
+  });
+
   it('applies the export theme temporarily and excludes editing controls and the current-step badge', async () => {
     const canvas = document.createElement('div');
     const control = document.createElement('button');

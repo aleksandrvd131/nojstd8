@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
-import { getVTMCodeOpLabel, parseVTMCodeDetailed } from '../../engine/transpiler';
+import { getVTMCodeOpLabel, prepareVTMCode } from '../../engine/transpiler';
 
 const EXAMPLES = ['r^3 R 0', 'R 0', 'l L 1'];
 
@@ -39,10 +39,11 @@ export const VTMCodeInput: React.FC = () => {
           ? 'Эта буква уже занята другой функцией.'
           : '';
 
-  const { ops, errors } = useMemo(
-    () => parseVTMCodeDetailed(code, project.alphabet, project.subMachines),
+  const parsed = useMemo(
+    () => prepareVTMCode(code.trim(), project.alphabet, project.subMachines),
     [code, project.alphabet, project.subMachines]
   );
+  const { ops, errors } = parsed;
 
   const canSubmit = ops.length > 0 && errors.length === 0;
   const canInsert = canSubmit && project.subMode === 'operational';
@@ -62,7 +63,7 @@ export const VTMCodeInput: React.FC = () => {
 
   const handleInsert = () => {
     if (!canInsert) return;
-    const ok = insertVTMCode(code.trim());
+    const ok = insertVTMCode(parsed.code, parsed);
     setMessage(
       ok
         ? { kind: 'ok', text: 'Цепочка вставлена. Соедините её с существующими узлами.' }
@@ -72,7 +73,7 @@ export const VTMCodeInput: React.FC = () => {
 
   const handleCreate = () => {
     if (!canSubmit) return;
-    const ok = addVTMCode(code.trim());
+    const ok = addVTMCode(parsed.code, undefined, parsed);
     setMessage(
       ok
         ? { kind: 'ok', text: 'Создан новый проект.' }

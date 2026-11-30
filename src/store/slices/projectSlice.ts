@@ -187,13 +187,14 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
     }));
   },
 
-  addVTMCode: (code: string, name?: string) => {
+  addVTMCode: (code, name, preview) => {
     const project = get().getActiveProject();
     const alphabet = project.alphabet;
 
     const result = compileVTMCode(code, alphabet, {
       name,
       functions: project.subMachines,
+      preview,
     });
 
     if (result.errors.length > 0 || result.parsedOps.length === 0) {
@@ -249,17 +250,26 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
   },
 
   exportDiagramImage: async (options?: ExportImageOptions) => {
+    const canvas = typeof document === 'undefined' ? null : document.querySelector('.react-flow[data-viewport-only]');
     try {
       const project = get().getActiveProject();
       const filename = options?.filename ?? `${project.name.replace(/\s+/g, '_')}_diagram`;
+      if (canvas) {
+        canvas.dispatchEvent(new CustomEvent('diagram-export-visibility', { bubbles: true, detail: true }));
+        // Let React Flow measure the nodes mounted specifically for capture.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        if (!canvas.isConnected || project.id !== get().activeProjectId) return null;
+      }
       return await exportDiagramAsImage('.react-flow', {
         ...options,
-        nodes: project.nodes,
+        nodes: get().getActiveProject().nodes,
         filename,
       });
     } catch (err) {
       console.error('Failed to export diagram image:', err);
       return null;
+    } finally {
+      canvas?.dispatchEvent(new CustomEvent('diagram-export-visibility', { bubbles: true, detail: false }));
     }
   },
 });

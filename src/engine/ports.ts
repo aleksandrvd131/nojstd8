@@ -119,12 +119,17 @@ export function resolvePorts(nodes: TuringNode[], edges: TuringEdge[]) {
         resolved[endpoint.index][`${endpoint.end}Handle`] !== side ||
         (endpoint.end === 'source' ? 'out' : 'in') === role);
     if (!roleAvailable(edge.source, sourceSide, 'out') || !roleAvailable(edge.target, targetSide, 'in')) return;
-    const blocked = [...boxes.entries()].some(([id, box]) => {
-      if (id === edge.source || id === edge.target) return false;
-      return sourceSide === 'left' || sourceSide === 'right'
-        ? sy > box.y && sy < box.y + box.height && box.x < Math.max(sx, tx) && box.x + box.width > Math.min(sx, tx)
-        : sx > box.x && sx < box.x + box.width && box.y < Math.max(sy, ty) && box.y + box.height > Math.min(sy, ty);
-    });
+    const horizontal = sourceSide === 'left' || sourceSide === 'right';
+    const low = horizontal ? Math.min(sx, tx) : Math.min(sy, ty);
+    const high = horizontal ? Math.max(sx, tx) : Math.max(sy, ty);
+    let blocked = false;
+    for (const [id, box] of boxes) {
+      if (id === edge.source || id === edge.target) continue;
+      blocked = horizontal
+        ? sy > box.y && sy < box.y + box.height && box.x < high && box.x + box.width > low
+        : sx > box.x && sx < box.x + box.width && box.y < high && box.y + box.height > low;
+      if (blocked) break;
+    }
     if (blocked) return;
     edge.sourceHandle = sourceSide;
     edge.targetHandle = targetSide;

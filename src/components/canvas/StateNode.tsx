@@ -18,6 +18,7 @@ export const StateNode = memo(({ id, data, selected }: NodeProps) => {
 
   return (
     <div
+      data-canvas-node-card=""
       data-export-current-node={isCurrent ? '' : undefined}
       className={clsx(
         'relative group min-w-[110px] rounded-md px-3 py-2 select-none transition-colors border cursor-grab active:cursor-grabbing',
@@ -33,7 +34,7 @@ export const StateNode = memo(({ id, data, selected }: NodeProps) => {
     >
       <NodePorts id={id} />
       {/* Header with state indicator */}
-      <div className="flex items-center justify-between gap-1.5">
+      <div data-canvas-node-content="" className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           {isInitial && (
             <span className="flex-shrink-0 text-emerald-600 dark:text-emerald-400" title="Начальное состояние">
@@ -84,7 +85,7 @@ export const StateNode = memo(({ id, data, selected }: NodeProps) => {
       </div>
 
       {nodeData.description && (
-        <div className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400 truncate font-sans">
+        <div data-canvas-node-detail="" className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400 truncate font-sans">
           {nodeData.description}
         </div>
       )}

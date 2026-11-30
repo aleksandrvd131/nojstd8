@@ -1,4 +1,4 @@
-import { applyNodeChanges, applyEdgeChanges, NodeChange, EdgeChange, Connection } from '@xyflow/react';
+import { applyNodeChanges, applyEdgeChanges, EdgeChange, Connection } from '@xyflow/react';
 import {
   ProjectSession,
   TuringNode,
@@ -11,7 +11,8 @@ import {
 } from '../../types/turing';
 import {
   compileOperationalDiagramTo4Tuples,
-  compileVTMCode,
+  buildVTMCodeFragment,
+  resolveVTMCode,
 } from '../../engine/transpiler';
 import { pinnedSide, resolvePorts } from '../../engine/ports';
 import { initRuntimeState } from '../../engine/simulator';
@@ -215,7 +216,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       });
     },
 
-    onNodesChange: (changes: NodeChange<TuringNode>[]) => {
+    onNodesChange: (changes, commitCanvasDrag = false) => {
       const hasRemove = changes.some((c) => c.type === 'remove');
       const isDragStart = changes.some((c) => c.type === 'position' && c.dragging === true);
       const isDragEnd = changes.some((c) => c.type === 'position' && c.dragging === false);
@@ -224,12 +225,12 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         get().pushEditorSnapshot();
       } else if (isDragStart && !pendingDragSnapshot) {
         pendingDragSnapshot = captureEditorSnapshot(get().getActiveProject());
-      } else if (isDragEnd && pendingDragSnapshot) {
+      } else if (isDragEnd && (pendingDragSnapshot || commitCanvasDrag)) {
         const dragIds = changes.filter((c) => c.type === 'position').map((c) => c.id);
         const isPastePlacement = pendingPasteDrag &&
           pendingPasteDrag.historyLength === get().editorUndoStack.length &&
           dragIds.length > 0 && dragIds.every((id) => pendingPasteDrag!.ids.has(id));
-        if (!isPastePlacement) get().pushEditorSnapshot(pendingDragSnapshot);
+        if (!isPastePlacement) get().pushEditorSnapshot(pendingDragSnapshot ?? undefined);
         pendingPasteDrag = null;
         pendingDragSnapshot = null;
       }
@@ -540,35 +541,33 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       }));
     },
 
-    insertVTMCode: (code: string) => {
+    insertVTMCode: (code, preview) => {
       const project = get().getActiveProject();
       if (project.subMode !== 'operational') {
         return false;
       }
 
-      const result = compileVTMCode(code, project.alphabet, {
-        idPrefix: `vtm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
-        functions: project.subMachines,
-      });
+      const { ops, errors } = resolveVTMCode(code, project.alphabet, project.subMachines, preview);
 
-      if (result.errors.length > 0 || result.parsedOps.length === 0) {
+      if (errors.length > 0 || ops.length === 0) {
         return false;
       }
 
-      get().pushEditorSnapshot();
+      const prefix = `vtm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      const fragment = buildVTMCodeFragment(ops, prefix);
       const existingNodes = project.nodes;
       const startX = existingNodes.length
-        ? Math.max(...existingNodes.map((n) => n.position.x)) + 220
+        ? existingNodes.reduce((max, node) => Math.max(max, node.position.x), -Infinity) + 220
         : 100;
       const shiftX = startX - 100;
 
-      const insertedNodes = result.nodes.map((node) => ({
+      const insertedNodes = fragment.nodes.map((node) => ({
         ...node,
         position: { x: node.position.x + shiftX, y: node.position.y },
       }));
 
       const nodes = [...existingNodes, ...insertedNodes];
-      const edges = [...project.edges, ...result.edges];
+      const edges = [...project.edges, ...fragment.edges];
       const rules4 = compileOperationalDiagramTo4Tuples(
         nodes,
         edges,
@@ -576,17 +575,17 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         project.subMachines
       );
 
-      get().updateActiveProject((prev) => ({
-        ...prev,
-        nodes,
-        edges,
-        rules4,
-      }));
-
-      set({
+      pendingPasteDrag = null;
+      const snapshot = captureEditorSnapshot(project);
+      set((state) => ({
+        projects: state.projects.map((item) => item.id === project.id
+          ? { ...item, nodes, edges, rules4, updatedAt: Date.now() }
+          : item),
+        editorUndoStack: [...state.editorUndoStack.slice(-(MAX_EDITOR_HISTORY - 1)), snapshot],
+        editorRedoStack: [],
         selectedNodeId: insertedNodes[0]?.id ?? null,
         selectedEdgeId: null,
-      });
+      }));
 
       return true;
     },

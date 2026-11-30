@@ -86,6 +86,37 @@
   stroke-linecap: round;
 }
 
+/* Keep card dimensions and port positions stable when overview detail changes. */
+[data-compact-canvas] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) {
+  box-shadow: none;
+}
+
+[data-compact-canvas] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) [data-canvas-node-detail] {
+  visibility: hidden;
+}
+
+[data-canvas-overview] .react-flow__edge-path {
+  vector-effect: non-scaling-stroke;
+}
+
+[data-canvas-overview] .react-flow__edge:not(.selected) .react-flow__edge-path:not(.export-active-edge) {
+  stroke-width: 1px !important;
+  marker-end: none;
+}
+
+[data-canvas-overview] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) [data-canvas-node-content] {
+  visibility: hidden;
+}
+
+[data-canvas-overview] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) .react-flow__handle:not(.connecting, .valid) {
+  opacity: 0;
+}
+
+[data-canvas-overview] .react-flow__edge-interaction {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 4px;
+}
+
 /* Clean text selection */
 ::selection {
   background: rgba(14, 165, 233, 0.25);

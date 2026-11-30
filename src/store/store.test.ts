@@ -28,6 +28,41 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     resetStore();
   });
 
+  it('records the pre-drag positions when the canvas commits a group move on release', () => {
+    const store = useTuringStore.getState();
+    const original = store.getActiveProject().nodes;
+    const moved = original.slice(0, 2);
+    store.onNodesChange(moved.map(node => ({
+      type: 'position', id: node.id, position: { x: node.position.x + 200, y: node.position.y }, dragging: false,
+    })), true);
+    expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
+    expect(store.getActiveProject().nodes[0].position.x).toBe(moved[0].position.x + 200);
+    expect(store.getActiveProject().nodes[1].position.x).toBe(moved[1].position.x + 200);
+    store.undoEditor();
+    expect(store.getActiveProject().nodes).toEqual(original);
+  });
+
+  it('inserts a wrapped 500-operation VTM fragment as one undoable edit', () => {
+    const store = useTuringStore.getState();
+    store.createProject(undefined, undefined, 'Large VTM');
+    const original = store.getActiveProject();
+    const code = Array(500).fill('r').join(' ');
+    expect(store.insertVTMCode(code)).toBe(true);
+    const inserted = store.getActiveProject();
+    expect(inserted.nodes).toHaveLength(original.nodes.length + 500);
+    expect(inserted.edges).toHaveLength(original.edges.length + 499);
+    expect(inserted.rules4.length).toBeGreaterThan(0);
+    const fragment = inserted.nodes.slice(original.nodes.length);
+    expect(new Set(fragment.map(node => node.position.y)).size).toBeGreaterThan(1);
+    expect(inserted.edges.slice(original.edges.length).every((edge, i) =>
+      edge.source === fragment[i].id && edge.target === fragment[i + 1].id)).toBe(true);
+    expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
+    store.undoEditor();
+    expect(store.getActiveProject().nodes).toEqual(original.nodes);
+    store.redoEditor();
+    expect(store.getActiveProject()).toMatchObject({ nodes: inserted.nodes, edges: inserted.edges, rules4: inserted.rules4 });
+  });
+
   it('defers serialization as well as storage writes and flushes the latest value', () => {
     vi.useFakeTimers();
     const setItem = vi.fn();
