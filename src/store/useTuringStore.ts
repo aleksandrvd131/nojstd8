@@ -9,20 +9,12 @@ import { createProjectSlice } from './slices/projectSlice';
 import { createGraphSlice } from './slices/graphSlice';
 import { createRulesSlice, ALPHABET_PRESETS } from './slices/rulesSlice';
 import { createRuntimeSlice, getRuntimeStats } from './slices/runtimeSlice';
-import { autoLayoutGraph } from '../utils/autoLayout';
-import {
-  handleDebuggerKeyboardShortcut,
-  useKeyboardShortcuts,
-} from '../hooks/useKeyboardShortcuts';
 
 export {
   ALPHABET_PRESETS,
-  autoLayoutGraph,
   safeStorage,
   debouncedPersistStorage,
   getRuntimeStats,
-  handleDebuggerKeyboardShortcut,
-  useKeyboardShortcuts,
 };
 export type { TuringStoreState } from './types';
 

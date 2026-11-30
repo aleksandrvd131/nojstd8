@@ -3,10 +3,8 @@ import { ProjectSession } from '../types/turing';
 import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
 import { initRuntimeState } from '../engine/simulator';
 import { createDebouncedStorage, createDeferredJSONStorage } from './storage';
-import {
-  useTuringStore,
-  handleDebuggerKeyboardShortcut,
-} from './useTuringStore';
+import { useTuringStore } from './useTuringStore';
+import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 
 function resetStore() {
   const freshProjects: ProjectSession[] = JSON.parse(JSON.stringify(INITIAL_PROJECTS));

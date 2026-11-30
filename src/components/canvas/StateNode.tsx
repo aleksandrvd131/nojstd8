@@ -8,8 +8,7 @@ import clsx from 'clsx';
 
 export const StateNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as StateNodeData;
-  const runtimeCurrentNodeId = useTuringStore((s) => s.runtime.currentNodeId);
-  const isCurrent = runtimeCurrentNodeId === id;
+  const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
 
   const isInitial = nodeData.stateType === 'initial';
   const isHalt = nodeData.stateType === 'halt';

@@ -1,6 +1,7 @@
-import { toPng, toSvg, toJpeg } from 'html-to-image';
 import { getNodesBounds, getViewportForBounds } from '@xyflow/react';
 import { TuringNode } from '../types/turing';
+
+type HtmlToImageOptions = Parameters<typeof import('html-to-image').toPng>[1];
 
 export interface ExportImageOptions {
   format?: 'png' | 'svg' | 'jpeg';
@@ -44,7 +45,7 @@ export async function exportDiagramAsImage(
       : null;
 
   let targetEl: HTMLElement | null = viewportEl;
-  let captureOptions: Parameters<typeof toPng>[1] = {
+  let captureOptions: HtmlToImageOptions = {
     backgroundColor: bg,
     quality,
     style: { backgroundColor: bg },
@@ -124,6 +125,7 @@ export async function exportDiagramAsImage(
   root.classList.toggle('dark', exportDark);
   let dataUrl = '';
   try {
+    const { toPng, toSvg, toJpeg } = await import('html-to-image');
     if (format === 'svg') {
       dataUrl = await toSvg(targetEl, captureOptions);
     } else if (format === 'jpeg') {

@@ -3,6 +3,7 @@ import {
   ValidationIssue,
   StateNodeData,
   OperationNodeData,
+  TuringEdge,
 } from '../types/turing';
 import { tokenizeTapeInput } from './simulator';
 
@@ -34,6 +35,17 @@ export function validateMachineCached(session: ProjectSession): ValidationIssue[
 export function validateMachine(session: ProjectSession): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const { mode, subMode, nodes, edges, rules5, rules4, alphabet, subMachines } = session;
+  const outgoingBySource = new Map<string, TuringEdge[]>();
+  const incomingTargets = new Set<string>();
+  for (const edge of edges) {
+    let list = outgoingBySource.get(edge.source);
+    if (!list) {
+      list = [];
+      outgoingBySource.set(edge.source, list);
+    }
+    list.push(edge);
+    incomingTargets.add(edge.target);
+  }
 
   // 1. Alphabet Validation
   const seenSymbols = new Set<string>();
@@ -127,11 +139,12 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
   // 2.5. Terminal Nodes Must Not Have Outgoing Transitions
   if (mode === '5-tuple' || (mode === '4-tuple' && subMode === 'state-graph')) {
     const outgoingRules = mode === '5-tuple' ? rules5 : rules4;
+    const ruleFromStates = new Set(outgoingRules.map((r) => r.fromState));
     for (const node of nodes) {
       const stateData = node.data as StateNodeData;
       if (!TERMINAL_STATE_TYPES.has(stateData.stateType)) continue;
-      const outgoingEdge = edges.find((e) => e.source === node.id);
-      const hasOutgoingRule = outgoingRules.some((r) => r.fromState === node.id);
+      const outgoingEdge = outgoingBySource.get(node.id)?.[0];
+      const hasOutgoingRule = ruleFromStates.has(node.id);
       if (outgoingEdge || hasOutgoingRule) {
         issues.push({
           id: `terminal_outgoing_${node.id}`,
@@ -146,7 +159,7 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
     for (const node of nodes) {
       const opData = node.data as OperationNodeData;
       if (opData.opType !== 'FINISH') continue;
-      const outgoing = edges.filter((e) => e.source === node.id);
+      const outgoing = outgoingBySource.get(node.id) ?? [];
       if (outgoing.length > 0) {
         issues.push({
           id: `finish_outgoing_${node.id}`,
@@ -201,7 +214,7 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
   } else {
     // Operational diagram determinism
     for (const node of nodes) {
-      const outgoing = edges.filter((e) => e.source === node.id);
+      const outgoing = outgoingBySource.get(node.id) ?? [];
       const conditionMap = new Map<string, number>();
       for (const e of outgoing) {
         for (const r of e.data?.rules || []) {
@@ -276,8 +289,8 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
       }
     }
 
-    while (queue.length > 0) {
-      const curr = queue.shift()!;
+    for (let head = 0; head < queue.length; head++) {
+      const curr = queue[head];
       const neighbors = adj.get(curr);
       if (neighbors) {
         for (const nextId of neighbors) {
@@ -296,8 +309,8 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
         ? (node.data as StateNodeData).stateType === 'initial'
         : (node.data as OperationNodeData).opType === 'START';
 
-    const incoming = edges.some((e) => e.target === node.id);
-    const outgoing = edges.some((e) => e.source === node.id);
+    const incoming = incomingTargets.has(node.id);
+    const outgoing = (outgoingBySource.get(node.id)?.length ?? 0) > 0;
 
     if (!incoming && !outgoing) {
       issues.push({

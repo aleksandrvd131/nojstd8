@@ -16,7 +16,7 @@ import {
   compileOperationalDiagramTo4Tuples,
   buildEdgesFromRules,
 } from '../../engine/transpiler';
-import { convertOperationNodesToStateNodes } from '../../utils/autoLayout';
+import { convertOperationNodesToStateNodes } from '../../utils/nodeLayoutHelpers';
 import { RulesSlice, SliceCreator } from '../types';
 
 export const ALPHABET_PRESETS: Record<string, { name: string; symbols: string[]; blank: BlankSymbolType }> = {

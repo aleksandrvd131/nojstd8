@@ -14,7 +14,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-import { useTuringStore } from '../../store/useTuringStore';
+import { useActiveProject, useTuringStore } from '../../store/useTuringStore';
 import { pinnedSide, resolvePorts, sides } from '../../engine/ports';
 import { layoutWires } from '../../engine/wireLayout';
 import { PortRoles } from './NodePorts';
@@ -115,14 +115,9 @@ const TuringCanvasInner: React.FC = () => {
   const canUndoEditor = useTuringStore((s) => s.editorUndoStack.length > 0);
   const canRedoEditor = useTuringStore((s) => s.editorRedoStack.length > 0);
 
-  const nodes = useTuringStore((s) => {
-    const p = s.projects.find((proj) => proj.id === s.activeProjectId);
-    return p ? p.nodes : EMPTY_NODES;
-  });
-  const edges = useTuringStore((s) => {
-    const p = s.projects.find((proj) => proj.id === s.activeProjectId);
-    return p ? p.edges : EMPTY_EDGES;
-  });
+  const activeProject = useActiveProject();
+  const nodes = activeProject.nodes ?? EMPTY_NODES;
+  const edges = activeProject.edges ?? EMPTY_EDGES;
   // Selection and other presentation-only node updates should not reroute
   // the entire graph. The routing engines only inspect these box properties.
   const geometryRef = React.useRef(nodes);
@@ -154,18 +149,9 @@ const TuringCanvasInner: React.FC = () => {
   const portError = useTuringStore(s => s.portError);
   const clearPortError = useTuringStore(s => s.clearPortError);
   const moved = React.useRef<'source' | 'target'>();
-  const mode = useTuringStore((s) => {
-    const p = s.projects.find((proj) => proj.id === s.activeProjectId);
-    return p ? p.mode : '4-tuple';
-  });
-  const subMode = useTuringStore((s) => {
-    const p = s.projects.find((proj) => proj.id === s.activeProjectId);
-    return p ? p.subMode : 'operational';
-  });
-  const firstAlphabetSymbol = useTuringStore((s) => {
-    const p = s.projects.find((proj) => proj.id === s.activeProjectId);
-    return p?.alphabet.symbols[0] || '1';
-  });
+  const mode = activeProject.mode;
+  const subMode = activeProject.subMode;
+  const firstAlphabetSymbol = activeProject.alphabet.symbols[0] || '1';
 
   const { fitView, screenToFlowPosition, getNodes } = useReactFlow();
   const canvasRef = React.useRef<HTMLDivElement>(null);

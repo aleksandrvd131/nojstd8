@@ -1,11 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ProjectSession, TuringNode, TuringEdge } from '../types/turing';
 import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3 } from '../store/demoProjects';
-import {
-  useTuringStore,
-  autoLayoutGraph,
-  handleDebuggerKeyboardShortcut,
-} from '../store/useTuringStore';
+import { useTuringStore } from '../store/useTuringStore';
+import { autoLayoutGraph } from '../utils/autoLayout';
+import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 import { runTestCase, initRuntimeState, stepMachine, stepBackMachine } from './simulator';
 import {
   convert5TupleTo4Tuple,

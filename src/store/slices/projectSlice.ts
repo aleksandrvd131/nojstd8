@@ -114,7 +114,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
     if (!target) return;
     const copyId = `project_copy_${Date.now()}`;
     const duplicated: ProjectSession = {
-      ...JSON.parse(JSON.stringify(target)),
+      ...structuredClone(target),
       id: copyId,
       name: `${target.name} (Копия)`,
       createdAt: Date.now(),

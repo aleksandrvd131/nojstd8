@@ -28,8 +28,8 @@ export const CustomTransitionEdge = memo(
     markerEnd,
   }: EdgeProps) => {
     const edgeData = data as unknown as CustomEdgeData;
-    const runtimeActiveEdgeId = useTuringStore((s) => s.runtime.activeEdgeId);
-    const selectedEdgeId = useTuringStore((s) => s.selectedEdgeId);
+    const isActive = useTuringStore((s) => s.runtime.activeEdgeId === id);
+    const isStoreSelected = useTuringStore((s) => s.selectedEdgeId === id);
     const hideEdgeRules = useTuringStore((s) => s.hideEdgeRules);
     const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
     const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
@@ -40,8 +40,7 @@ export const CustomTransitionEdge = memo(
     const updateEdgeLabelOffset = useTuringStore((s) => s.updateEdgeLabelOffset);
     const mode = edgeData?.mode || '5-tuple';
     const subMode = edgeData?.subMode;
-    const isActive = runtimeActiveEdgeId === id;
-    const isSelected = Boolean(selected || selectedEdgeId === id);
+    const isSelected = Boolean(selected || isStoreSelected);
 
     const wire = edgeData?.wire as Wire | undefined;
     const isSelfLoop = source === target;

@@ -7,10 +7,126 @@ export type Wire = { points: Point[]; label: Point };
 const dist = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && a.x + a.width > b.x &&
   a.y < b.y + b.height && a.y + a.height > b.y;
+const countOverlaps = (boxes: Box[], rect: Box) => {
+  let count = 0;
+  for (const box of boxes) {
+    if (overlaps(box, rect)) count++;
+  }
+  return count;
+};
+const pickNearestObstacles = (obstacles: Box[], a: Point, b: Point, limit: number) => {
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  const scored: { box: Box; d: number }[] = [];
+  for (const box of obstacles) {
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const d = Math.max(0, minX - cx, cx - maxX) + Math.max(0, minY - cy, cy - maxY);
+    scored.push({ box, d });
+  }
+  scored.sort((x, y) => x.d - y.d);
+  return scored.slice(0, limit).map((item) => item.box);
+};
 const segmentBox = (a: Point, b: Point, pad = 1): Box => ({
   x: Math.min(a.x, b.x) - pad, y: Math.min(a.y, b.y) - pad,
   width: Math.abs(a.x - b.x) + 2 * pad, height: Math.abs(a.y - b.y) + 2 * pad,
 });
+
+// A conservative broad-phase index. Results retain insertion order because
+// lane penalties are floating-point sums and their order affects tie breaks.
+class BoxIndex {
+  private readonly boxes: Box[] = [];
+  private readonly cells = new Map<string, number[]>();
+  private readonly overflow: number[] = [];
+  private readonly cellSize = 256;
+  private readonly maxCells = 4096;
+  private seen: number[] = [];
+  private stamp = 0;
+
+  private range(box: Box): [number, number, number, number] | undefined {
+    const x1 = Math.floor(box.x / this.cellSize), y1 = Math.floor(box.y / this.cellSize);
+    const x2 = Math.floor((box.x + box.width) / this.cellSize), y2 = Math.floor((box.y + box.height) / this.cellSize);
+    if (![x1, y1, x2, y2].every(Number.isSafeInteger) || x2 < x1 || y2 < y1 ||
+        (x2 - x1 + 1) * (y2 - y1 + 1) > this.maxCells) return undefined;
+    return [x1, y1, x2, y2];
+  }
+
+  add(box: Box) {
+    const id = this.boxes.push(box) - 1, range = this.range(box);
+    this.seen.push(0);
+    if (!range) { this.overflow.push(id); return; }
+    const [x1, y1, x2, y2] = range;
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      const key = `${x},${y}`, cell = this.cells.get(key);
+      if (cell) cell.push(id); else this.cells.set(key, [id]);
+    }
+  }
+
+  hasOverlap(rect: Box): boolean {
+    const range = this.range(rect);
+    if (!range) return this.boxes.some((b) => overlaps(rect, b));
+    for (const id of this.overflow) {
+      if (overlaps(rect, this.boxes[id])) return true;
+    }
+    const [x1, y1, x2, y2] = range;
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      const cell = this.cells.get(`${x},${y}`);
+      if (!cell) continue;
+      for (const id of cell) {
+        if (overlaps(rect, this.boxes[id])) return true;
+      }
+    }
+    return false;
+  }
+
+  countOverlaps(rect: Box): number {
+    const range = this.range(rect);
+    if (!range) return countOverlaps(this.boxes, rect);
+    const [x1, y1, x2, y2] = range;
+    if (x1 === x2 && y1 === y2 && this.overflow.length === 0) {
+      const cell = this.cells.get(`${x1},${y1}`);
+      if (!cell) return 0;
+      let count = 0;
+      for (const id of cell) {
+        if (overlaps(rect, this.boxes[id])) count++;
+      }
+      return count;
+    }
+    const mark = ++this.stamp;
+    let count = 0;
+    for (const id of this.overflow) {
+      this.seen[id] = mark;
+      if (overlaps(rect, this.boxes[id])) count++;
+    }
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      const cell = this.cells.get(`${x},${y}`);
+      if (!cell) continue;
+      for (const id of cell) {
+        if (this.seen[id] === mark) continue;
+        this.seen[id] = mark;
+        if (overlaps(rect, this.boxes[id])) count++;
+      }
+    }
+    return count;
+  }
+
+  candidates(box: Box): Box[] {
+    const range = this.range(box);
+    if (!range) return this.boxes;
+    const [x1, y1, x2, y2] = range;
+    if (x1 === x2 && y1 === y2 && this.overflow.length === 0) {
+      const cell = this.cells.get(`${x1},${y1}`);
+      return cell ? cell.map((id) => this.boxes[id]) : [];
+    }
+    const ids = new Set(this.overflow);
+    for (let x = x1; x <= x2; x++) for (let y = y1; y <= y2; y++) {
+      for (const id of this.cells.get(`${x},${y}`) ?? []) ids.add(id);
+    }
+    return [...ids].sort((a, b) => a - b).map((id) => this.boxes[id]);
+  }
+}
 const simplified = (points: Point[]) => {
   const result: Point[] = [];
   for (const p of points) {
@@ -30,7 +146,8 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
   const boxes = new Map(nodes.map(n => [n.id, nodeBox(n)]));
   const obstacles = [...boxes.values()];
   const wires = new Map<string, Wire>();
-  const lanes: Box[] = [], labels: Box[] = [];
+  const obstacleIndex = new BoxIndex(), laneIndex = new BoxIndex(), labelIndex = new BoxIndex();
+  for (const obstacle of obstacles) obstacleIndex.add(obstacle);
   for (const edge of edges) {
     const source = boxes.get(edge.source), target = boxes.get(edge.target);
     const s = edge.sourceHandle as Side, t = edge.targetHandle as Side;
@@ -38,15 +155,21 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
     const a = anchor(source, s, 20), b = anchor(target, t, 20);
     const start = anchor(source, s, 4), end = anchor(target, t, 4);
     const candidates: Point[][] = [];
-    const addX = (x: number) => candidates.push([{ x, y: a.y }, { x, y: b.y }]);
-    const addY = (y: number) => candidates.push([{ x: a.x, y }, { x: b.x, y }]);
+    const xs = new Set<string>(), ys = new Set<string>();
+    const key = (n: number) => Object.is(n, -0) ? '-0' : String(n);
+    const addX = (x: number) => {
+      if (!xs.has(key(x))) { xs.add(key(x)); candidates.push([{ x, y: a.y }, { x, y: b.y }]); }
+    };
+    const addY = (y: number) => {
+      if (!ys.has(key(y))) { ys.add(key(y)); candidates.push([{ x: a.x, y }, { x: b.x, y }]); }
+    };
     const facing = (s === 'right' && t === 'left' && a.x <= b.x && a.y === b.y) ||
       (s === 'left' && t === 'right' && a.x >= b.x && a.y === b.y) ||
       (s === 'bottom' && t === 'top' && a.y <= b.y && a.x === b.x) ||
       (s === 'top' && t === 'bottom' && a.y >= b.y && a.x === b.x);
     const directSpan = segmentBox(start, end);
-    const clearDirect = facing && !obstacles.some(o => overlaps(directSpan, o)) &&
-      !lanes.some(l => overlaps(directSpan, l)) && !labels.some(l => overlaps(directSpan, l));
+    const clearDirect = facing && !obstacleIndex.hasOverlap(directSpan) &&
+      !laneIndex.hasOverlap(directSpan) && !labelIndex.hasOverlap(directSpan);
     if (clearDirect) {
       candidates.push([]);
     } else {
@@ -54,16 +177,7 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
       addX((a.x + b.x) / 2); addY((a.y + b.y) / 2);
       // While dragging, keep the full collision checks but limit the number
       // of detour candidates. The normal router runs again on drag end.
-      const detours = options.interactive
-        ? [...obstacles].sort((x, y) => {
-          const distance = (o: Box) => {
-            const cx = o.x + o.width / 2, cy = o.y + o.height / 2;
-            return Math.max(0, Math.min(a.x, b.x) - cx, cx - Math.max(a.x, b.x)) +
-              Math.max(0, Math.min(a.y, b.y) - cy, cy - Math.max(a.y, b.y));
-          };
-          return distance(x) - distance(y);
-        }).slice(0, 8)
-        : obstacles;
+      const detours = options.interactive ? pickNearestObstacles(obstacles, a, b, 8) : obstacles;
       for (const o of detours) {
         addX(o.x - 32); addX(o.x + o.width + 32);
         addY(o.y - 32); addY(o.y + o.height + 32);
@@ -76,12 +190,13 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
       for (let i = 1; i < path.length; i++) {
         const p = path[i - 1], q = path[i], span = segmentBox(p, q);
         cost += dist(p, q);
-        for (const o of obstacles) if (overlaps(span, o)) cost += 1e6;
-        for (const lane of lanes) if (overlaps(span, lane)) {
+        cost += obstacleIndex.countOverlaps(span) * 1e6;
+        for (const lane of laneIndex.candidates(span)) if (overlaps(span, lane)) {
           // Long coincident runs are much harder to follow than single crossings.
           cost += 12 + Math.min(span.width, lane.width) * Math.min(span.height, lane.height) * 0.3;
         }
-        if (labels.some(l => overlaps(l, span))) cost += 200;
+        if (labelIndex.hasOverlap(span)) cost += 200;
+        if (cost >= best) break; // All remaining penalties and distances are nonnegative.
       }
       if (cost < best) { points = path; best = cost; }
     }
@@ -94,13 +209,13 @@ export function layoutWires(nodes: TuringNode[], edges: TuringEdge[], options: {
         const x = p.x + (q.x - p.x) * f + (horizontal ? 0 : side * (w / 2 + 4));
         const y = p.y + (q.y - p.y) * f + (horizontal ? side * 19 : 0);
         const rect = { x: x - w / 2, y: y - 16, width: w, height: 32 };
-        const cost = [...obstacles, ...labels].filter(o => overlaps(o, rect)).length * 1e5
-          + lanes.filter(l => overlaps(l, rect)).length * 500 - Math.min(300, dist(p, q)) + Math.abs(f - 0.5);
+        const cost = (obstacleIndex.countOverlaps(rect) + labelIndex.countOverlaps(rect)) * 1e5
+          + laneIndex.countOverlaps(rect) * 500 - Math.min(300, dist(p, q)) + Math.abs(f - 0.5);
         if (cost < score) { score = cost; label = { x, y }; }
       }
     }
-    labels.push({ x: label.x - w / 2, y: label.y - 16, width: w, height: 32 });
-    for (let i = 1; i < points.length; i++) lanes.push(segmentBox(points[i - 1], points[i]));
+    labelIndex.add({ x: label.x - w / 2, y: label.y - 16, width: w, height: 32 });
+    for (let i = 1; i < points.length; i++) laneIndex.add(segmentBox(points[i - 1], points[i]));
     wires.set(edge.id, { points, label });
   }
   return wires;

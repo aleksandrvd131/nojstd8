@@ -1,16 +1,38 @@
-import React, { useEffect } from 'react';
-import { useTuringStore, useKeyboardShortcuts } from './store/useTuringStore';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { useTuringStore } from './store/useTuringStore';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { HeaderNavbar } from './components/navbar/HeaderNavbar';
 import { TuringCanvas } from './components/canvas/TuringCanvas';
 import { DiagnosticsPanel } from './components/inspector/DiagnosticsPanel';
 import { BatchTestRunner } from './components/tape/BatchTestRunner';
 import { InfiniteTapeDock } from './components/tape/InfiniteTapeDock';
 import { DebuggerControls } from './components/tape/DebuggerControls';
-import { SessionManagerDrawer } from './components/sidebar/SessionManagerDrawer';
-import { AlphabetBuilder } from './components/sidebar/AlphabetBuilder';
-import { ExportModal } from './components/navbar/ExportModal';
-import { ConfirmModal } from './components/navbar/ConfirmModal';
-import { DiagramSettingsModal } from './components/navbar/DiagramSettingsModal';
+
+const SessionManagerDrawer = lazy(() =>
+  import('./components/sidebar/SessionManagerDrawer').then((m) => ({
+    default: m.SessionManagerDrawer,
+  }))
+);
+const AlphabetBuilder = lazy(() =>
+  import('./components/sidebar/AlphabetBuilder').then((m) => ({
+    default: m.AlphabetBuilder,
+  }))
+);
+const ExportModal = lazy(() =>
+  import('./components/navbar/ExportModal').then((m) => ({
+    default: m.ExportModal,
+  }))
+);
+const DiagramSettingsModal = lazy(() =>
+  import('./components/navbar/DiagramSettingsModal').then((m) => ({
+    default: m.DiagramSettingsModal,
+  }))
+);
+const ConfirmModal = lazy(() =>
+  import('./components/navbar/ConfirmModal').then((m) => ({
+    default: m.ConfirmModal,
+  }))
+);
 
 import {
   ShieldCheck,
@@ -27,6 +49,11 @@ export const App: React.FC = () => {
   const setActiveTab = useTuringStore((s) => s.setActiveTab);
   const isInspectorOpen = useTuringStore((s) => s.isInspectorOpen);
   const setInspectorOpen = useTuringStore((s) => s.setInspectorOpen);
+  const isSessionDrawerOpen = useTuringStore((s) => s.isSessionDrawerOpen);
+  const isAlphabetModalOpen = useTuringStore((s) => s.isAlphabetModalOpen);
+  const isExportModalOpen = useTuringStore((s) => s.isExportModalOpen);
+  const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
+  const hasConfirmModal = useTuringStore((s) => s.confirmModal !== null);
 
   // Sync dark mode class on root HTML element
   useEffect(() => {
@@ -119,11 +146,13 @@ export const App: React.FC = () => {
       </footer>
 
       {/* 5. Drawers and Modals */}
-      <SessionManagerDrawer />
-      <AlphabetBuilder />
-      <ExportModal />
-      <DiagramSettingsModal />
-      <ConfirmModal />
+      <Suspense fallback={null}>
+        {isSessionDrawerOpen && <SessionManagerDrawer />}
+        {isAlphabetModalOpen && <AlphabetBuilder />}
+        {isExportModalOpen && <ExportModal />}
+        {isSettingsModalOpen && <DiagramSettingsModal />}
+        {hasConfirmModal && <ConfirmModal />}
+      </Suspense>
     </div>
   );
 };

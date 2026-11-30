@@ -17,12 +17,13 @@ import clsx from 'clsx';
 
 export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as OperationNodeData;
-  const runtimeCurrentNodeId = useTuringStore((s) => s.runtime.currentNodeId);
-  const subMachine = useTuringStore((s) =>
-    s.projects.find((project) => project.id === s.activeProjectId)
-      ?.subMachines.find((machine) => machine.id === nodeData.subMachineId)
-  );
-  const isCurrent = runtimeCurrentNodeId === id;
+  const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
+  const subMachine = useTuringStore((s) => {
+    if (!nodeData.subMachineId) return undefined;
+    return s.projects
+      .find((project) => project.id === s.activeProjectId)
+      ?.subMachines.find((machine) => machine.id === nodeData.subMachineId);
+  });
 
   const isFinish = nodeData.opType === 'FINISH';
 

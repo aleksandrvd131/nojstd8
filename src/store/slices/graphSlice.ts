@@ -15,24 +15,23 @@ import {
 } from '../../engine/transpiler';
 import { pinnedSide, resolvePorts } from '../../engine/ports';
 import { initRuntimeState } from '../../engine/simulator';
-import { autoLayoutGraph, computeNonOverlappingPosition } from '../../utils/autoLayout';
+import { autoLayoutGraph } from '../../utils/autoLayout';
+import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
 import { EditorSnapshot, GraphSlice, SliceCreator } from '../types';
 
 const MAX_EDITOR_HISTORY = 50;
 
 function captureEditorSnapshot(project: ProjectSession): EditorSnapshot {
-  return JSON.parse(
-    JSON.stringify({
-      mode: project.mode,
-      subMode: project.subMode,
-      alphabet: project.alphabet,
-      nodes: project.nodes,
-      edges: project.edges,
-      rules5: project.rules5,
-      rules4: project.rules4,
-      subMachines: project.subMachines,
-    })
-  );
+  return structuredClone({
+    mode: project.mode,
+    subMode: project.subMode,
+    alphabet: project.alphabet,
+    nodes: project.nodes,
+    edges: project.edges,
+    rules5: project.rules5,
+    rules4: project.rules4,
+    subMachines: project.subMachines,
+  });
 }
 
 function applyEditorSnapshot(prev: ProjectSession, snapshot: EditorSnapshot): ProjectSession {
@@ -85,13 +84,13 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       const nodes = selected.length ? selected : project.nodes.filter((node) => node.id === get().selectedNodeId);
       if (!nodes.length) return false;
       const ids = new Set(nodes.map((node) => node.id));
-      clipboard = JSON.parse(JSON.stringify({
+      clipboard = structuredClone({
         projectId: project.id, nodes,
         edges: project.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
         rules5: project.rules5.filter((rule) => ids.has(rule.fromState) && ids.has(rule.toState)),
         rules4: project.rules4.filter((rule) => ids.has(rule.fromState) && ids.has(rule.toState)),
         pastes: 0,
-      }));
+      });
       return true;
     },
 

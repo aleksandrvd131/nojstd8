@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { tokenizeTapeInput } from '../../engine/simulator';
 import {
@@ -29,6 +29,7 @@ export const InfiniteTapeDock: React.FC = () => {
   const tapeStripRef = useRef<HTMLDivElement>(null);
 
   const head = runtime.headPosition;
+  const visitedSet = useMemo(() => new Set(runtime.visitedPositions), [runtime.visitedPositions]);
 
   // Auto-center view when head moves
   useEffect(() => {
@@ -216,7 +217,7 @@ export const InfiniteTapeDock: React.FC = () => {
       >
         {visibleCells.map((pos) => {
           const isHead = pos === head;
-          const isVisited = runtime.visitedPositions.includes(pos);
+          const isVisited = visitedSet.has(pos);
           const cellValue = runtime.tape[pos] ?? blankSymbol;
           const isBlank = cellValue === blankSymbol;
 

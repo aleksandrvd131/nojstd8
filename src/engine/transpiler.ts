@@ -175,13 +175,22 @@ export function compileOperationalDiagramTo4Tuples(
   const rules4: FourTupleRule[] = [];
   const allSymbols = [...alphabet.symbols, alphabet.blankSymbol];
   const prefixId = (id: string) => `${statePrefix}${id}`;
+  const outgoingBySource = new Map<string, TuringEdge[]>();
+  for (const edge of edges) {
+    let list = outgoingBySource.get(edge.source);
+    if (!list) {
+      list = [];
+      outgoingBySource.set(edge.source, list);
+    }
+    list.push(edge);
+  }
 
   for (const node of nodes) {
     const data = node.data as Partial<OperationNodeData>;
     if (!data.opType) continue;
 
     const fromId = prefixId(node.id);
-    const outgoing = edges.filter((e) => e.source === node.id);
+    const outgoing = outgoingBySource.get(node.id) ?? [];
 
     if (data.opType === 'FINISH') {
       if (returnTargetBySym) {

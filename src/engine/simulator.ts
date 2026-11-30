@@ -35,11 +35,16 @@ export function tokenizeTapeInput(word: string, alphabet: AlphabetConfig): strin
 const MAX_CYCLE_WINDOW = 256;
 
 export function getConfigurationKey(state: RuntimeState, blank: string): string {
-  const tapeEntries = Object.keys(state.tape)
-    .map(Number)
-    .filter((pos) => state.tape[pos] !== undefined && state.tape[pos] !== blank)
-    .sort((a, b) => a - b)
-    .map((pos) => `${pos}:${state.tape[pos]}`);
+  const positions: number[] = [];
+  for (const key in state.tape) {
+    const pos = Number(key);
+    const sym = state.tape[pos];
+    if (sym !== undefined && sym !== blank) {
+      positions.push(pos);
+    }
+  }
+  positions.sort((a, b) => a - b);
+  const tapeEntries = positions.map((pos) => `${pos}:${state.tape[pos]}`);
   const stackKey = state.callStack
     .map((f) => `${f.subMachineId}@${f.returnNodeId}:${f.repeatRemaining ?? 1}`)
     .join('>');
@@ -127,7 +132,7 @@ export function stepMachine(
   session: ProjectSession,
   state: RuntimeState
 ): RuntimeState {
-  const nextState = stepMachineCore(session, state);
+  const nextState = stepMachineCore(session, state, true);
   if (nextState.status !== 'running') {
     return nextState;
   }
@@ -155,7 +160,8 @@ export function stepMachine(
 
 function stepMachineCore(
   session: ProjectSession,
-  state: RuntimeState
+  state: RuntimeState,
+  recordHistory = true
 ): RuntimeState {
   if (state.status === 'halted' || state.status === 'error') {
     return state;
@@ -165,20 +171,21 @@ function stepMachineCore(
   const blank = alphabet.blankSymbol;
   const currentSymbol = state.tape[state.headPosition] ?? blank;
 
-  // Save snapshot for Undo (Step Back)
-  const snapshot: ExecutionSnapshot = {
-    currentNodeId: state.currentNodeId,
-    headPosition: state.headPosition,
-    tape: { ...state.tape },
-    stepCount: state.stepCount,
-    visitedPositions: [...state.visitedPositions],
-    callStack: [...state.callStack],
-  };
-
-  const nextHistory = [...state.history, snapshot];
-  // Limit history length to prevent memory leaks (e.g. 500 steps)
-  if (nextHistory.length > 500) {
-    nextHistory.shift();
+  // Save snapshot for Undo (Step Back). State fields are updated immutably,
+  // so referencing them directly avoids cloning the entire tape on every step.
+  let nextHistory = state.history;
+  if (recordHistory) {
+    const snapshot: ExecutionSnapshot = {
+      currentNodeId: state.currentNodeId,
+      headPosition: state.headPosition,
+      tape: state.tape,
+      stepCount: state.stepCount,
+      visitedPositions: state.visitedPositions,
+      callStack: state.callStack,
+    };
+    nextHistory = state.history.length >= 500
+      ? [...state.history.slice(state.history.length - 499), snapshot]
+      : [...state.history, snapshot];
   }
 
   // Resolve active scope (submachine if callStack is non-empty, otherwise session root)
@@ -317,7 +324,7 @@ function stepMachineCore(
       };
     }
 
-    const newTape = { ...state.tape };
+    let newTape = state.tape;
     let newHead = state.headPosition;
 
     if (rule.command === 'L') {
@@ -328,7 +335,7 @@ function stepMachineCore(
       // Do nothing to tape, stay on cell
     } else {
       // Command is write symbol
-      newTape[state.headPosition] = rule.command;
+      newTape = { ...state.tape, [state.headPosition]: rule.command };
     }
 
     const newVisited = state.visitedPositions.includes(newHead)
@@ -400,7 +407,7 @@ function stepMachineCore(
   }
 
   // B. Perform Node Operation
-  const newTape = { ...state.tape };
+  let newTape = state.tape;
   let newHead = state.headPosition;
   const scannedPositions: number[] = [];
   const repeat = opData.opType === 'START' ? 1 : operationRepeatCount(opData.repeatCount);
@@ -430,6 +437,9 @@ function stepMachineCore(
     }
   } else if (opData.opType === 'WRITE_SYM') {
     const symToWrite = opData.symbolToWrite ?? blank;
+    if (newTape === state.tape) {
+      newTape = { ...state.tape };
+    }
     newTape[newHead] = symToWrite;
   }
   }
@@ -498,11 +508,23 @@ function stepMachineCore(
 
   const nextTargetNodeId = chosenEdge?.target ?? null;
 
-  const visitedSet = new Set(state.visitedPositions);
-  for (const pos of scannedPositions) visitedSet.add(pos);
-  visitedSet.add(newHead);
-  const newVisited =
-    visitedSet.size === state.visitedPositions.length ? state.visitedPositions : Array.from(visitedSet);
+  let newVisited = state.visitedPositions;
+  if (scannedPositions.length === 0) {
+    if (!state.visitedPositions.includes(newHead)) {
+      newVisited = [...state.visitedPositions, newHead];
+    }
+  } else if (scannedPositions.length === 1 && scannedPositions[0] === newHead) {
+    if (!state.visitedPositions.includes(newHead)) {
+      newVisited = [...state.visitedPositions, newHead];
+    }
+  } else {
+    const visitedSet = new Set(state.visitedPositions);
+    for (const pos of scannedPositions) visitedSet.add(pos);
+    visitedSet.add(newHead);
+    if (visitedSet.size !== state.visitedPositions.length) {
+      newVisited = Array.from(visitedSet);
+    }
+  }
 
   if (!nextTargetNodeId) {
     return {
@@ -562,15 +584,36 @@ export function runTestCase(
   maxSteps = 10000
 ): TestCase {
   let state = initRuntimeState(session, testCase.inputTape, testCase.initialHeadPos ?? 0);
+  const blank = session.alphabet.blankSymbol;
+  const recentQueue: string[] = [...(state.recentConfigs ?? [])];
+  const recentSet = new Set<string>(recentQueue);
 
   let steps = 0;
   while (state.status !== 'halted' && state.status !== 'error' && steps < maxSteps) {
-    state = stepMachine(session, state);
+    state = stepMachineCore(session, state, false);
     steps++;
+    if (state.status !== 'running') break;
+
+    const nextKey = getConfigurationKey(state, blank);
+    if (recentSet.has(nextKey)) {
+      state = {
+        ...state,
+        status: 'error',
+        statusMessage: `Обнаружено зацикливание (повтор конфигурации на такте ${state.stepCount}).`,
+      };
+      break;
+    }
+    recentSet.add(nextKey);
+    recentQueue.push(nextKey);
+    if (recentQueue.length > MAX_CYCLE_WINDOW) {
+      const evicted = recentQueue.shift()!;
+      if (!recentQueue.includes(evicted)) {
+        recentSet.delete(evicted);
+      }
+    }
   }
 
   // Construct actual tape string from visited bounds
-  const blank = session.alphabet.blankSymbol;
   const positions = Object.keys(state.tape)
     .map(Number)
     .filter((pos) => state.tape[pos] !== blank);
