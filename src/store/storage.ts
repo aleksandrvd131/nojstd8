@@ -1,9 +1,12 @@
 import { PersistStorage, StateStorage, StorageValue } from 'zustand/middleware';
 
-const memoryStorage = new Map<string, string>();
+// Entries represent mutations that browser storage did not accept.
+// A null entry masks a stale browser value after an unsuccessful removal.
+const memoryStorage = new Map<string, string | null>();
 
 export const safeStorage: StateStorage = {
   getItem: (name: string): string | null => {
+    if (memoryStorage.has(name)) return memoryStorage.get(name) ?? null;
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         return window.localStorage.getItem(name);
@@ -11,12 +14,13 @@ export const safeStorage: StateStorage = {
     } catch {
       // Fallback to in-memory storage when localStorage is unavailable
     }
-    return memoryStorage.get(name) ?? null;
+    return null;
   },
   setItem: (name: string, value: string): void => {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(name, value);
+        memoryStorage.delete(name);
         return;
       }
     } catch {
@@ -28,12 +32,13 @@ export const safeStorage: StateStorage = {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(name);
+        memoryStorage.delete(name);
         return;
       }
     } catch {
       // Fallback to in-memory storage
     }
-    memoryStorage.delete(name);
+    memoryStorage.set(name, null);
   },
 };
 

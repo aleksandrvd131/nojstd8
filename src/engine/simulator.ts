@@ -44,11 +44,11 @@ export function getConfigurationKey(state: RuntimeState, blank: string): string 
     }
   }
   positions.sort((a, b) => a - b);
-  const tapeEntries = positions.map((pos) => `${pos}:${state.tape[pos]}`);
+  // Tuple encoding keeps arbitrary symbols and IDs from aliasing delimiters.
+  const tapeEntries = positions.map((pos) => [pos, state.tape[pos]]);
   const stackKey = state.callStack
-    .map((f) => `${f.subMachineId}@${f.returnNodeId}:${f.repeatRemaining ?? 1}`)
-    .join('>');
-  return `${state.currentNodeId}|${state.headPosition}|${stackKey}|${tapeEntries.join(',')}`;
+    .map((f) => [f.subMachineId, f.returnNodeId, f.repeatRemaining ?? 1]);
+  return JSON.stringify([state.currentNodeId, state.headPosition, stackKey, tapeEntries]);
 }
 
 export interface RuntimeState {
@@ -182,6 +182,7 @@ function stepMachineCore(
       stepCount: state.stepCount,
       visitedPositions: state.visitedPositions,
       callStack: state.callStack,
+      recentConfigs: state.recentConfigs,
     };
     nextHistory = state.history.length >= 500
       ? [...state.history.slice(state.history.length - 499), snapshot]
@@ -569,7 +570,7 @@ export function stepBackMachine(state: RuntimeState): RuntimeState {
     visitedPositions: previous.visitedPositions,
     callStack: previous.callStack,
     history: newHistory,
-    recentConfigs: (state.recentConfigs ?? []).slice(0, -1),
+    recentConfigs: previous.recentConfigs,
     status: 'paused',
     statusMessage: `Шаг назад: вернулись на такт ${previous.stepCount}.`,
   };

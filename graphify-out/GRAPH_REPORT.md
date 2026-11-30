@@ -1,24 +1,30 @@
 # Graph Report - nojstd8  (2026-11-30)
 
 ## Corpus Check
-- 6 files · ~71,582 words
+- 70 files · ~72,380 words
 - Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 2 file(s) not represented in the graph (top: (none) 1, .css 1)
 
 ## Summary
-- 571 nodes · 1349 edges · 27 communities (22 shown, 5 thin omitted)
+- 572 nodes · 1359 edges · 26 communities (21 shown, 5 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 14 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
+
+## Graph Freshness
+- Built from commit: `6b155e64`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - Store Slices & Inspector Sync
 - Domain Types & Batch Tests
 - Canvas Components & Layout
-- LaTeX, TikZ & Document Exporters
-- Wire Routing & Graph Benchmarks
+- exporter.ts
+- perf-graph.ts
 - GitHub Pages Deploy Workflow
 - Simulator Engine & Tape Dock
 - Component Architecture Docs
-- React Flow Ports & Wire Reference
+- TuringCanvas.tsx
 - CI Verification Pipeline
 - Dev Dependencies Config
 - Graph Freshness Check Script
@@ -30,7 +36,6 @@
 - Optimization Audit & App Overview
 - Vite & Vitest Configuration
 - Testing Setup & DOM Mocks
-- Diagram Image Export Pipeline
 - QA Roadmap & Turing Formalisms
 - Project Map & Graphify Docs
 - Prior Graphify Review Query
@@ -41,13 +46,15 @@
 3. `useActiveProject()` - 22 edges
 4. `TuringNode` - 20 edges
 5. `lucide-react` - 19 edges
-6. `initRuntimeState()` - 18 edges
-7. `layoutWires()` - 18 edges
+6. `layoutWires()` - 19 edges
+7. `initRuntimeState()` - 18 edges
 8. `TuringEdge` - 17 edges
 9. `useTuringStore (src/store/useTuringStore.ts)` - 17 edges
 10. `useTuringStore (Zustand Hub)` - 17 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `run()` --calls--> `layoutWires()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/wireLayout.ts
 - `Project Optimization Audit (2026-11-30)` --conceptually_related_to--> `Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest)`  [INFERRED]
   graphify-out/memory/query_20261130_141720_af128318_привет__я_хочу_оптимизировать_данный_проект__посмо.md → README.md
 - `Bundle Chunking Audit (Vite, dagre, html-to-image)` --conceptually_related_to--> `Project Persistence and Export Formats`  [INFERRED]
@@ -56,8 +63,6 @@
   graphify-out/memory/query_20261130_141720_af128318_привет__я_хочу_оптимизировать_данный_проект__посмо.md → README.md
 - `Simulator Tape Cloning and O(N) Cycle Check` --conceptually_related_to--> `Deterministic Sparse Tape Simulator`  [INFERRED]
   graphify-out/memory/query_20261130_141720_af128318_привет__я_хочу_оптимизировать_данный_проект__посмо.md → README.md
-- `run()` --calls--> `layoutWires()`  [EXTRACTED]
-  scripts/perf-graph.ts → src/engine/wireLayout.ts
 
 ## Import Cycles
 - None detected.
@@ -70,58 +75,58 @@
 - **Step-by-Step Simulation & Undo Loop** — docs_map_components_debuggercontrols, docs_map_components_infinitetapedock, docs_map_engine_stepmachine, docs_map_engine_stepbackmachine, docs_map_state_and_types_executionsnapshot [EXTRACTED 1.00]
 - **VTM Operational Diagram Compilation and Execution** — project_map_operation_node, project_map_custom_transition_edge, project_map_transpiler_engine, project_map_simulator_engine [EXTRACTED 1.00]
 
-## Communities (27 total, 5 thin omitted)
+## Communities (26 total, 5 thin omitted)
 
 ### Community 0 - "Store Slices & Inspector Sync"
 Cohesion: 0.08
-Nodes (55): DebuggerControls, MatrixEditor, SessionManagerDrawer, TupleTableEditor, Two-Way Canvas-Inspector Synchronization, lucide-react, react, AlphabetBuilder (+47 more)
+Nodes (56): BatchTestRunner, DebuggerControls, DiagnosticsPanel, MatrixEditor, SessionManagerDrawer, TupleTableEditor, validateMachine, TestCase (+48 more)
 
 ### Community 1 - "Domain Types & Batch Tests"
-Cohesion: 0.10
-Nodes (47): BatchTestRunner, AlphabetConfig, FiveTupleRule, FourTupleRule, ProjectSession, TestCase, TuringEdge, TuringNode (+39 more)
+Cohesion: 0.07
+Nodes (72): Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), AlphabetConfig, FiveTupleRule, FourTupleRule, ProjectSession, TuringEdge, TuringNode, html-to-image (+64 more)
 
 ### Community 2 - "Canvas Components & Layout"
 Cohesion: 0.05
 Nodes (34): AlphabetBuilder, CustomTransitionEdge, Dagre Auto-Layout, exportImage (src/utils/exportImage.ts), ExportModal, HeaderNavbar, NodeInspector, OperationNode (+26 more)
 
-### Community 3 - "LaTeX, TikZ & Document Exporters"
-Cohesion: 0.11
-Nodes (34): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), searchProject, subMachineProject (+26 more)
+### Community 3 - "exporter.ts"
+Cohesion: 0.22
+Nodes (14): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, cleanId(), escapeLatex(), exportToLaTeX() (+6 more)
 
-### Community 4 - "Wire Routing & Graph Benchmarks"
-Cohesion: 0.09
-Nodes (26): columns, durations, edges, nodes, [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'], project, run(), samples (+18 more)
+### Community 4 - "perf-graph.ts"
+Cohesion: 0.15
+Nodes (9): columns, durations, edges, nodes, [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'], project, samples, size (+1 more)
 
 ### Community 5 - "GitHub Pages Deploy Workflow"
 Cohesion: 0.06
 Nodes (35): concurrency, cancel-in-progress, group, environment, if, name, needs, runs-on (+27 more)
 
 ### Community 6 - "Simulator Engine & Tape Dock"
-Cohesion: 0.11
-Nodes (28): DiagnosticsPanel, InfiniteTapeDock, RuntimeState, validateMachine, resetStore(), resetStore(), getConfigurationKey(), initRuntimeState() (+20 more)
+Cohesion: 0.16
+Nodes (21): InfiniteTapeDock, RuntimeState, resetStore(), resetStore(), getConfigurationKey(), initRuntimeState(), runTestCase(), RuntimeState (+13 more)
 
 ### Community 7 - "Component Architecture Docs"
 Cohesion: 0.07
 Nodes (30): AlphabetBuilder Component, App() Root Workspace Layout, BatchTestRunner Component, CustomTransitionEdge Component, DebuggerControls Component, demoProjects.ts Reference Sessions, DiagnosticsPanel Component, engine.test.ts Integration Suite (+22 more)
 
-### Community 8 - "React Flow Ports & Wire Reference"
-Cohesion: 0.12
-Nodes (24): PortRoles, positions, anchor(), Box, dist(), layoutWires(), overlaps(), Point (+16 more)
+### Community 8 - "TuringCanvas.tsx"
+Cohesion: 0.06
+Nodes (47): clsx, @xyflow/react, CustomTransitionEdge, NodePorts(), PortRoles, positions, OperationNode, StateNode (+39 more)
 
 ### Community 9 - "CI Verification Pipeline"
 Cohesion: 0.08
 Nodes (24): concurrency, cancel-in-progress, group, jobs, verify, name, on, pull_request (+16 more)
 
 ### Community 10 - "Dev Dependencies Config"
-Cohesion: 0.13
-Nodes (21): devDependencies, autoprefixer@^10.4.20, jsdom@^25.0.1, postcss@^8.4.49, tailwindcss@^3.4.15, @types/dagre@^0.7.52, @types/react@^18.3.12, @types/react-dom@^18.3.1 (+13 more)
+Cohesion: 0.12
+Nodes (22): devDependencies, autoprefixer@^10.4.20, jsdom@^25.0.1, postcss@^8.4.49, tailwindcss@^3.4.15, @types/dagre@^0.7.52, @types/react@^18.3.12, @types/react-dom@^18.3.1 (+14 more)
 
 ### Community 11 - "Graph Freshness Check Script"
 Cohesion: 0.16
 Nodes (16): CODE_EXTENSIONS, DOC_EXTENSIONS, gitBytes(), gitText(), isStagedMode, isTrackedGraphifyInput(), listFilesFromDisk(), loadStagedCorpus() (+8 more)
 
 ### Community 12 - "Demo Projects & Storage"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (15): DEMO_PROJECT_1 (5-tuple symbol replacement), DEMO_PROJECT_2 (4-tuple binary increment), DEMO_PROJECT_3 (VTM word copy), DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3, INITIAL_PROJECTS, createDebouncedStorage() (+7 more)
 
 ### Community 13 - "TypeScript Compiler Config"
@@ -134,7 +139,7 @@ Nodes (11): Observed Linux x86-64 Baseline (Node 26.13.1), Deterministic Graph F
 
 ### Community 15 - "Runtime Package Dependencies"
 Cohesion: 0.17
-Nodes (12): dependencies, clsx@^2.1.1, dagre@^0.8.5, lucide-react@^0.460.0, react@^18.3.1, react-dom@^18.3.1, @xyflow/react@^12.3.6, zustand@^5.0.1 (+4 more)
+Nodes (12): dependencies, clsx@^2.1.1, dagre@^0.8.5, html-to-image@^1.11.11, lucide-react@^0.460.0, react@^18.3.1, react-dom@^18.3.1, @xyflow/react@^12.3.6 (+4 more)
 
 ### Community 16 - "NPM Scripts & Perf Runner"
 Cohesion: 0.18
@@ -145,40 +150,36 @@ Cohesion: 0.27
 Nodes (6): Project Optimization Audit (2026-11-30), index.html Root Shell, nojstd Turing Machine Diagram IDE, Project Persistence and Export Formats, Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest), VTM Code Diagram Representation
 
 ### Community 18 - "Vite & Vitest Configuration"
-Cohesion: 0.22
-Nodes (6): vite@^5.4.11, @vitejs/plugin-react@^4.3.3, vitest@^2.1.9, vite, @vitejs/plugin-react, vitest
+Cohesion: 0.29
+Nodes (4): vite@^5.4.11, @vitejs/plugin-react@^4.3.3, vite, @vitejs/plugin-react
 
 ### Community 19 - "Testing Setup & DOM Mocks"
 Cohesion: 0.25
 Nodes (4): @testing-library/jest-dom@^6.9.1, @testing-library/react@^16.3.3, @testing-library/jest-dom, @testing-library/react
-
-### Community 20 - "Diagram Image Export Pipeline"
-Cohesion: 0.50
-Nodes (4): html-to-image@^1.11.11, html-to-image, createProjectSlice(), exportDiagramAsImage()
 
 ### Community 21 - "QA Roadmap & Turing Formalisms"
 Cohesion: 0.50
 Nodes (4): 12-Step Manual QA Verification Route, Future Work & Out-of-Scope Features (Multi-tape, NTM BFS, Conditional Breakpoints), Turing Machine IDE Check Route & QA Roadmap (Verified e6d601a), Resolved P0/P1/P2 Fixes (Drag, Submachine, Load-to-Tape, Edge Delete, SEARCH_L/R, LaTeX, Wire Routing, BFS Reachability, NodeInspector)
 
 ## Knowledge Gaps
-- **48 isolated node(s):** `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `exportProjectToJSON`, `exportToLaTeX`, `exportToMarkdown` (+43 more)
+- **48 isolated node(s):** `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `DEMO_PROJECT_1 (5-tuple symbol replacement)`, `DEMO_PROJECT_2 (4-tuple binary increment)`, `DEMO_PROJECT_3 (VTM word copy)` (+43 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 198 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@xyflow/react` connect `Domain Types & Batch Tests` to `Store Slices & Inspector Sync`, `Wire Routing & Graph Benchmarks`, `React Flow Ports & Wire Reference`, `Dev Dependencies Config`, `Runtime Package Dependencies`?**
+- **Why does `vitest` connect `Domain Types & Batch Tests` to `Store Slices & Inspector Sync`, `Dev Dependencies Config`, `Demo Projects & Storage`, `Vite & Vitest Configuration`, `Testing Setup & DOM Mocks`?**
   _High betweenness centrality (0.032) - this node is a cross-community bridge._
-- **What connects `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `exportProjectToJSON` to the rest of the system?**
+- **What connects `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `DEMO_PROJECT_1 (5-tuple symbol replacement)` to the rest of the system?**
   _48 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Store Slices & Inspector Sync` be split into smaller, more focused modules?**
-  _Cohesion score 0.0824074074074074 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `Vite & Vitest Configuration` to `Store Slices & Inspector Sync`, `Domain Types & Batch Tests`, `LaTeX, TikZ & Document Exporters`, `React Flow Ports & Wire Reference`, `Dev Dependencies Config`, `Demo Projects & Storage`, `Testing Setup & DOM Mocks`, `Diagram Image Export Pipeline`?**
-  _High betweenness centrality (0.031) - this node is a cross-community bridge._
+  _Cohesion score 0.07689873417721518 - nodes in this community are weakly interconnected._
+- **Why does `@xyflow/react` connect `TuringCanvas.tsx` to `Store Slices & Inspector Sync`, `Domain Types & Batch Tests`, `Dev Dependencies Config`, `Runtime Package Dependencies`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
 - **Should `Domain Types & Batch Tests` be split into smaller, more focused modules?**
-  _Cohesion score 0.09837092731829573 - nodes in this community are weakly interconnected._
-- **Why does `useTuringStore` connect `Store Slices & Inspector Sync` to `Domain Types & Batch Tests`, `LaTeX, TikZ & Document Exporters`, `Wire Routing & Graph Benchmarks`, `Simulator Engine & Tape Dock`, `Demo Projects & Storage`, `Diagram Image Export Pipeline`?**
+  _Cohesion score 0.0681635926222935 - nodes in this community are weakly interconnected._
+- **Why does `useTuringStore` connect `Store Slices & Inspector Sync` to `Domain Types & Batch Tests`, `perf-graph.ts`, `Simulator Engine & Tape Dock`, `TuringCanvas.tsx`, `Demo Projects & Storage`?**
   _High betweenness centrality (0.026) - this node is a cross-community bridge._
 - **Should `Canvas Components & Layout` be split into smaller, more focused modules?**
-  _Cohesion score 0.05094130675526024 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05226480836236934 - nodes in this community are weakly interconnected._

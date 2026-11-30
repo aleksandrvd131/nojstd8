@@ -50,4 +50,35 @@ describe('optimized wire layout', () => {
       expect([...layoutWires(nodes, edges, { interactive })]).toEqual([...referenceLayoutWires(nodes, edges, { interactive })]);
     }
   });
+
+  it('matches the reference for fractional cell boundaries and long wires in either edge order', () => {
+    const nodes: TuringNode[] = [
+      { x: -1_100_000.25, y: -256.125 },
+      { x: 1_100_000.25, y: -256.125 },
+      { x: -256.125, y: -256.125 },
+      { x: 255.875, y: 255.875 },
+    ].map((position, i) => ({
+      id: `n${i}`, type: 'operationNode', position,
+      measured: { width: 132.25, height: 52.5 },
+      data: { label: `node${i}`, opType: 'SHIFT_R' },
+    }));
+    const edges: TuringEdge[] = [
+      { id: 'span', source: 'n0', target: 'n1', sourceHandle: 'right', targetHandle: 'left' },
+      { id: 'cross', source: 'n2', target: 'n3', sourceHandle: 'bottom', targetHandle: 'top' },
+      { id: 'return', source: 'n1', target: 'n0', sourceHandle: 'top', targetHandle: 'top' },
+    ];
+    for (const order of [edges, [...edges].reverse()]) {
+      for (const interactive of [false, true]) {
+        const options = { interactive };
+        const result = layoutWires(nodes, order, options);
+        expect([...result]).toEqual([...referenceLayoutWires(nodes, order, options)]);
+        expect(result.size).toBe(edges.length);
+        for (const { points } of result.values()) {
+          expect(points.length).toBeGreaterThan(1);
+          expect(points.every(({ x, y }, i) => Number.isFinite(x) && Number.isFinite(y)
+            && (i === 0 || x === points[i - 1].x || y === points[i - 1].y))).toBe(true);
+        }
+      }
+    }
+  });
 });

@@ -145,6 +145,7 @@ export interface ExecutionSnapshot {
   stepCount: number;
   visitedPositions: number[];
   callStack: CallStackFrame[];
+  recentConfigs?: string[];
 }
 
 export interface ValidationIssue {

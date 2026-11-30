@@ -419,11 +419,60 @@ describe('Simulator & Demo Projects', () => {
     const recovered = stepBackMachine(st1);
     expect(recovered.status).toBe('paused');
     expect(recovered.stepCount).toBe(0);
+    expect(recovered.recentConfigs).toEqual(st0.recentConfigs);
+    expect(stepMachine(loopProj, recovered).status).toBe('error');
 
     const tcRes = runTestCase(loopProj, { id: 'tc_loop', name: 'Loop', inputTape: '1' });
     expect(tcRes.status).toBe('failed');
     expect(tcRes.errorMessage).toContain('зацикливание');
     expect(tcRes.lastStepsCount).toBeLessThan(10);
+  });
+
+  it('does not report a cycle when a symbol contains tape-entry delimiters', () => {
+    const project: ProjectSession = {
+      ...DEMO_PROJECT_1,
+      alphabet: { symbols: ['a', 'b', 'a,1:b'], blankSymbol: '_' },
+      nodes: [
+        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
+        { id: 'q1', type: 'stateNode', position: { x: 200, y: 0 }, data: { label: 'q1', stateType: 'normal' } },
+      ],
+      initialTape: { 0: 'a,1:b' },
+      rules5: [
+        { id: 'r0', fromState: 'q0', readSymbol: 'a,1:b', writeSymbol: 'a', move: 'R', toState: 'q1' },
+        { id: 'r1', fromState: 'q1', readSymbol: '_', writeSymbol: 'b', move: 'L', toState: 'q0' },
+      ],
+    };
+    const initial = initRuntimeState(project, undefined, 0);
+    const next = stepMachine(project, stepMachine(project, initial));
+    expect(next.tape).toEqual({ 0: 'a', 1: 'b' });
+    expect(next.status).toBe('running');
+  });
+
+  it('restores the cycle window when rewinding across its limit and caps step history', () => {
+    const project: ProjectSession = {
+      ...DEMO_PROJECT_1,
+      initialTape: {},
+      nodes: [
+        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
+      ],
+      rules5: [
+        { id: 'r', fromState: 'q0', readSymbol: DEMO_PROJECT_1.alphabet.blankSymbol,
+          writeSymbol: DEMO_PROJECT_1.alphabet.blankSymbol, move: 'R', toState: 'q0' },
+      ],
+    };
+    let state = initRuntimeState(project, undefined, 0);
+    for (let i = 0; i < 520; i++) state = stepMachine(project, state);
+    expect(state.stepCount).toBe(520);
+    expect(state.history).toHaveLength(500);
+    expect(state.recentConfigs).toHaveLength(256);
+    const previous = stepBackMachine(state);
+    const replayed = stepMachine(project, previous);
+    expect(previous.recentConfigs).toHaveLength(256);
+    expect(replayed.recentConfigs).toEqual(state.recentConfigs);
+    expect(replayed.headPosition).toBe(state.headPosition);
+    for (let i = 0; i < 500; i++) state = stepBackMachine(state);
+    expect(state.stepCount).toBe(20);
+    expect(stepBackMachine(state)).toBe(state);
   });
 });
 
