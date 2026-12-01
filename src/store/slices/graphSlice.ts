@@ -18,6 +18,7 @@ import { pinnedSide, resolvePorts } from '../../engine/ports';
 import { initRuntimeState } from '../../engine/simulator';
 import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
+import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 import { EditorSnapshot, GraphSlice, SliceCreator } from '../types';
 
 const MAX_EDITOR_HISTORY = 50;
@@ -604,12 +605,9 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (
         !source ||
         source.id === activeProjectId ||
+        source.mode !== '4-tuple' ||
         source.subMode !== 'operational' ||
-        !/^[A-Z]$/.test(functionCode) ||
-        ['R', 'L'].includes(functionCode) ||
-        parent.alphabet.symbols.includes(functionCode) ||
-        parent.alphabet.blankSymbol === functionCode ||
-        parent.subMachines.some((machine) => machine.code === functionCode) ||
+        getProjectFunctionCodeError(parent, functionCode) ||
         source.nodes.length === 0
       ) {
         return false;

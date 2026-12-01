@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { getVTMCodeOpLabel, prepareVTMCode } from '../../engine/transpiler';
+import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 
 const EXAMPLES = ['r^3 R 0', 'R 0', 'l L 1'];
 
@@ -29,15 +30,7 @@ export const VTMCodeInput: React.FC = () => {
   );
   const selectedSourceId = availableProjects.some((candidate) => candidate.id === sourceId)
     ? sourceId : availableProjects[0]?.id ?? '';
-  const codeError = !/^[A-Z]$/.test(functionCode)
-    ? 'Введите одну латинскую букву.'
-    : ['L', 'R'].includes(functionCode)
-      ? 'L и R обозначают поиск и недоступны для функции.'
-      : [...project.alphabet.symbols, project.alphabet.blankSymbol].includes(functionCode)
-        ? 'Эта буква уже используется в алфавите.'
-        : project.subMachines.some((machine) => machine.code === functionCode)
-          ? 'Эта буква уже занята другой функцией.'
-          : '';
+  const codeError = getProjectFunctionCodeError(project, functionCode);
 
   const parsed = useMemo(
     () => prepareVTMCode(code.trim(), project.alphabet, project.subMachines),

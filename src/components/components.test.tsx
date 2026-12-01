@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { initRuntimeState } from '../engine/simulator';
@@ -19,6 +19,7 @@ import { HeaderNavbar } from './navbar/HeaderNavbar';
 import { App } from '../App';
 import { ReactFlow, ReactFlowProvider, Position } from '@xyflow/react';
 import { OperationNode } from './canvas/OperationNode';
+import { TuringCanvas } from './canvas/TuringCanvas';
 import { CustomTransitionEdge } from './canvas/CustomTransitionEdge';
 
 function resetStore(projectId = INITIAL_PROJECTS[0].id) {
@@ -72,6 +73,41 @@ describe('React UI Components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
     const project = useTuringStore.getState().getActiveProject();
     expect(project.nodes.some((node) => node.data.subMachineId === project.subMachines.find((sm) => sm.code === 'K')?.id)).toBe(true);
+  });
+
+  it('places an imported project function at the canvas menu position when K is taken', () => {
+    const source = { ...INITIAL_PROJECTS[0], id: 'canvas-source', name: 'Машина для схемы' };
+    const store = useTuringStore.getState();
+    useTuringStore.setState({ projects: [...store.projects, source] });
+    expect(store.addProjectFunction(source.id, 'K')).toBe(true);
+    const before = store.getActiveProject();
+    const { container } = render(<TuringCanvas />);
+
+    fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, { clientX: 410, clientY: 260 });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить функцию из проекта…' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Добавить функцию из проекта' }));
+    fireEvent.change(dialog.getByLabelText('Проект'), { target: { value: source.id } });
+    const code = dialog.getByLabelText('Буква функции');
+    const add = dialog.getByRole('button', { name: 'Добавить на схему' });
+    const suggestedCode = (code as HTMLInputElement).value;
+    expect(suggestedCode).toMatch(/^[A-JM-QS-Z]$/);
+    expect(add).toBeEnabled();
+
+    fireEvent.change(code, { target: { value: 'K' } });
+    expect(dialog.getByRole('alert')).toHaveTextContent('Эта буква уже занята');
+    expect(add).toBeDisabled();
+    fireEvent.change(code, { target: { value: suggestedCode } });
+    fireEvent.click(add);
+
+    expect(screen.queryByRole('dialog', { name: 'Добавить функцию из проекта' })).not.toBeInTheDocument();
+    const after = store.getActiveProject();
+    const imported = after.subMachines.find((machine) => machine.code === suggestedCode);
+    expect(imported?.name).toBe(source.name);
+    expect(after.nodes).toHaveLength(before.nodes.length + 1);
+    expect(after.nodes[after.nodes.length - 1]).toMatchObject({
+      position: { x: 410, y: 260 },
+      data: { label: suggestedCode, opType: 'COMPLEX_MACHINE', subMachineId: imported?.id },
+    });
   });
 
   it('DiagnosticsPanel reacts to store mutations via useActiveProject', () => {

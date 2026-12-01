@@ -32,6 +32,7 @@ import { DiagramOverview } from './DiagramOverview';
 import { createOverviewScene, hitOverview } from './overviewScene';
 import { createPortRolesStore, diffPortRoleMaps, PortInternalsUpdate, PortRoles, type PortRoleMap } from './NodePorts';
 import { TuringNode, TuringEdge, StateNodeData } from '../../types/turing';
+import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 import { StateNode } from './StateNode';
 import { OperationNode } from './OperationNode';
 import { CompactCanvas, CustomTransitionEdge } from './CustomTransitionEdge';
@@ -362,10 +363,21 @@ const TuringCanvasInner: React.FC = () => {
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [isVTMCodeOpen, setIsVTMCodeOpen] = useState(false);
-  const [functionDialogOpen, setFunctionDialogOpen] = useState(false);
   const [functionProjectId, setFunctionProjectId] = useState('');
-  const [functionCode, setFunctionCode] = useState('K');
-  const [functionPosition, setFunctionPosition] = useState<{ x: number; y: number } | undefined>();
+  const [functionCode, setFunctionCode] = useState('');
+  const [functionPosition, setFunctionPosition] = useState<{ x: number; y: number } | null>(null);
+  const [functionImportError, setFunctionImportError] = useState('');
+  const functionSources = useMemo(() => projects.filter((project) =>
+    project.id !== activeProjectId && project.mode === '4-tuple' &&
+    project.subMode === 'operational' && project.nodes.length > 0
+  ), [projects, activeProjectId]);
+  const selectedFunctionProjectId = functionSources.some((project) => project.id === functionProjectId)
+    ? functionProjectId : functionSources[0]?.id ?? '';
+  const suggestedFunctionCode = [...'KABCDEFGHIJLMNOPQRSTUVWXYZ']
+    .find((code) => !getProjectFunctionCodeError(activeProject, code));
+  const functionCodeError = suggestedFunctionCode
+    ? getProjectFunctionCodeError(activeProject, functionCode)
+    : 'Нет свободных букв для новой функции.';
 
   const handlePaneContextMenu = useCallback(
     (event: React.MouseEvent | MouseEvent) => {
@@ -447,6 +459,7 @@ const TuringCanvasInner: React.FC = () => {
   // Re-fit view when switching active project
   useEffect(() => {
     setContextMenu(null);
+    setFunctionPosition(null);
     selectionCleanup.current?.();
     setSelectionRect(null);
     const timer = setTimeout(() => {
@@ -525,10 +538,13 @@ const TuringCanvasInner: React.FC = () => {
     [reconnectEdge]
   );
 
-  const importProjectFunction = () => {
-    if (addProjectFunction(functionProjectId, functionCode, functionPosition)) {
-      setFunctionDialogOpen(false);
-      setFunctionPosition(undefined);
+  const importProjectFunction = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedFunctionProjectId || !functionPosition || functionCodeError) return;
+    if (addProjectFunction(selectedFunctionProjectId, functionCode, functionPosition)) {
+      setFunctionPosition(null);
+    } else {
+      setFunctionImportError('Не удалось добавить функцию на схему.');
     }
   };
 
@@ -973,16 +989,10 @@ const TuringCanvasInner: React.FC = () => {
                   type="button"
                   className={menuItemClass}
                   onClick={() => {
-                    const sources = projects.filter(
-                      (p) =>
-                        p.id !== activeProjectId &&
-                        p.subMode === 'operational' &&
-                        p.nodes.length > 0
-                    );
-                    setFunctionProjectId(sources[0]?.id ?? '');
-                    setFunctionCode('K');
+                    setFunctionProjectId(functionSources[0]?.id ?? '');
+                    setFunctionCode(suggestedFunctionCode ?? '');
+                    setFunctionImportError('');
                     setFunctionPosition({ x: contextMenu.flowX, y: contextMenu.flowY });
-                    setFunctionDialogOpen(true);
                     setContextMenu(null);
                   }}
                 >
@@ -1036,72 +1046,82 @@ const TuringCanvasInner: React.FC = () => {
         </>
       )}
 
-      {functionDialogOpen && (
+      {functionPosition && (
         <div
           className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setFunctionDialogOpen(false);
+            if (event.target === event.currentTarget) setFunctionPosition(null);
           }}
         >
-          <section className="w-full max-w-sm rounded-md border border-zinc-200 bg-white p-4 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
-            <h2 className="font-medium text-zinc-900 dark:text-zinc-100">
-              Создать функцию из проекта
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="project-function-dialog-title"
+            onSubmit={importProjectFunction}
+            className="w-full max-w-sm rounded-md border border-zinc-200 bg-white p-4 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            <h2 id="project-function-dialog-title" className="font-medium text-zinc-900 dark:text-zinc-100">
+              Добавить функцию из проекта
             </h2>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-              Выберите операционный проект. Если в схеме нет START или FINISH, они будут добавлены только в функцию.
+              На схеме появится блок вызова выбранного проекта. Если в проекте нет START или FINISH, они будут добавлены только в копию.
             </p>
             <label className="mt-4 block text-xs text-zinc-600 dark:text-zinc-300">
               Проект
               <select
-                value={functionProjectId}
-                onChange={(event) => setFunctionProjectId(event.target.value)}
+                value={selectedFunctionProjectId}
+                onChange={(event) => {
+                  setFunctionProjectId(event.target.value);
+                  setFunctionImportError('');
+                }}
                 className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
               >
-                {projects
-                  .filter(
-                    (p) =>
-                      p.id !== activeProjectId &&
-                      p.subMode === 'operational' &&
-                      p.nodes.length > 0
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                {functionSources.length === 0 && <option value="">Нет других операционных проектов</option>}
+                {functionSources.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="mt-3 block text-xs text-zinc-600 dark:text-zinc-300">
               Буква функции
               <input
                 value={functionCode}
-                onChange={(event) => setFunctionCode(event.target.value.toUpperCase().slice(0, 1))}
+                onChange={(event) => {
+                  setFunctionCode(event.target.value.toUpperCase().slice(0, 1));
+                  setFunctionImportError('');
+                }}
                 maxLength={1}
                 className="mt-1 w-20 rounded border border-zinc-300 bg-white px-2 py-1.5 font-mono text-sm uppercase dark:border-zinc-700 dark:bg-zinc-950"
                 aria-label="Буква функции"
               />
               <span className="ml-2 text-[11px] text-zinc-400">
-                Потом её можно вызвать в коде, например: K r^2
+                Эту же букву можно использовать для вызова функции в коде.
               </span>
             </label>
+            {(functionCodeError || functionImportError) && (
+              <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
+                {functionCodeError || functionImportError}
+              </p>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setFunctionDialogOpen(false)}
+                onClick={() => setFunctionPosition(null)}
                 className="rounded px-3 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
                 Отмена
               </button>
               <button
-                type="button"
-                onClick={importProjectFunction}
-                disabled={!functionProjectId || !/^[A-Z]$/.test(functionCode)}
+                type="submit"
+                disabled={!selectedFunctionProjectId || !!functionCodeError}
                 className="rounded bg-zinc-900 px-3 py-1.5 text-xs text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
               >
-                Добавить
+                Добавить на схему
               </button>
             </div>
-          </section>
+          </form>
         </div>
       )}
 
