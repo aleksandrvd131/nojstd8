@@ -11,8 +11,10 @@ export const normals: Record<Side, Point> = {
   top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 },
 };
 
+export const OPERATION_NODE_WIDTH = 108;
+
 export function nodeBox(node: TuringNode) {
-  const width = node.measured?.width ?? node.width ?? (node.type === 'operationNode' ? 132 : 120);
+  const width = node.measured?.width ?? node.width ?? (node.type === 'operationNode' ? OPERATION_NODE_WIDTH : 120);
   const height = node.measured?.height ?? node.height ?? (node.type === 'operationNode' ? 52 : 40);
   return { ...node.position, width, height };
 }

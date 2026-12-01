@@ -48,16 +48,16 @@
     "semantic_hash": "5e7c215aaf13d25986f8c8d468673073"
   },
   "src/components/canvas/TuringCanvas.tsx": {
-    "mtime": 1796149803.5963643,
-    "seen": 1796150221.5709605,
-    "ast_hash": "069e7f3accfd18146262d7731c353d95",
-    "semantic_hash": "069e7f3accfd18146262d7731c353d95"
+    "mtime": 1796154220.6450288,
+    "seen": 1796154350.74864,
+    "ast_hash": "c704b8b070e0947a5e7edfada1908cbf",
+    "semantic_hash": ""
   },
   "src/components/components.test.tsx": {
-    "mtime": 1795799345.541349,
-    "seen": 1796153473.0960007,
-    "ast_hash": "84638976f5ec106db06a22524e028f7b",
-    "semantic_hash": "84638976f5ec106db06a22524e028f7b"
+    "mtime": 1796154243.739027,
+    "seen": 1796154350.7486572,
+    "ast_hash": "e19789dd02fc36ee38fa7d955754d4f8",
+    "semantic_hash": ""
   },
   "src/components/inspector/DiagnosticsPanel.tsx": {
     "mtime": 1795869861.5226977,
@@ -162,10 +162,10 @@
     "semantic_hash": "ea131c5183a0e52ec3d267bd79d70432"
   },
   "src/store/slices/graphSlice.ts": {
-    "mtime": 1796053455.3863344,
-    "seen": 1796153473.0960329,
-    "ast_hash": "61369a4a96f771c9bf7b6a343d31f98e",
-    "semantic_hash": "61369a4a96f771c9bf7b6a343d31f98e"
+    "mtime": 1796154196.3740306,
+    "seen": 1796154350.7486928,
+    "ast_hash": "16f93c72610b9ac8c08e7444788103ca",
+    "semantic_hash": ""
   },
   "src/store/slices/projectSlice.ts": {
     "mtime": 1796052475.9524088,
@@ -336,10 +336,10 @@
     "semantic_hash": "689980b6398f9dcbf8235e5615b09b41"
   },
   "src/components/inspector/VTMCodeInput.tsx": {
-    "mtime": 1796149803.5963643,
-    "seen": 1796150221.57099,
-    "ast_hash": "0d2479d418cc5660f480a60fd7d859cd",
-    "semantic_hash": "0d2479d418cc5660f480a60fd7d859cd"
+    "mtime": 1796154196.3750305,
+    "seen": 1796154350.7486622,
+    "ast_hash": "28fde8eb3ea52d8c72aeede8914df8a8",
+    "semantic_hash": ""
   },
   "src/engine/ports.ts": {
     "mtime": 1796051696.975468,
@@ -604,6 +604,12 @@
     "seen": 1796153473.096052,
     "ast_hash": "2538fe4686644b5ed9fa31d9120bb3b7",
     "semantic_hash": "2538fe4686644b5ed9fa31d9120bb3b7"
+  },
+  "src/utils/projectFunctions.ts": {
+    "mtime": 1796154196.3370306,
+    "seen": 1796154350.7487123,
+    "ast_hash": "80472b073f394da38758f3a77b82bfca",
+    "semantic_hash": ""
   },
   "package-lock.json": {
     "mtime": 1795722462.632314,

@@ -67,6 +67,7 @@ export interface UiSlice {
   isRunning: boolean;
   keyboardShortcutsEnabled: boolean;
   hideEdgeRules: boolean;
+  hideNodeDescriptions: boolean;
   showMiniMap: boolean;
   showCanvasControls: boolean;
   canvasBackground: CanvasBackgroundVariant;
@@ -91,6 +92,7 @@ export interface UiSlice {
   setKeyboardShortcutsEnabled: (enabled: boolean) => void;
   toggleHideEdgeRules: () => void;
   setHideEdgeRules: (hide: boolean) => void;
+  setHideNodeDescriptions: (hide: boolean) => void;
   setShowMiniMap: (show: boolean) => void;
   setShowCanvasControls: (show: boolean) => void;
   setCanvasBackground: (variant: CanvasBackgroundVariant) => void;

@@ -37,6 +37,7 @@ export const useTuringStore = create<TuringStoreState>()(
         executionSpeedMs: state.executionSpeedMs,
         keyboardShortcutsEnabled: state.keyboardShortcutsEnabled,
         hideEdgeRules: state.hideEdgeRules,
+        hideNodeDescriptions: state.hideNodeDescriptions,
         showMiniMap: state.showMiniMap,
         showCanvasControls: state.showCanvasControls,
         canvasBackground: state.canvasBackground,

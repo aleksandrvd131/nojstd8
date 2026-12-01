@@ -9,6 +9,7 @@ import clsx from 'clsx';
 export const StateNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as StateNodeData;
   const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
+  const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
 
   const isInitial = nodeData.stateType === 'initial';
   const isHalt = nodeData.stateType === 'halt';
@@ -84,7 +85,7 @@ export const StateNode = memo(({ id, data, selected }: NodeProps) => {
         </span>
       </div>
 
-      {nodeData.description && (
+      {!hideNodeDescriptions && nodeData.description && (
         <div data-canvas-node-detail="" className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400 truncate font-sans">
           {nodeData.description}
         </div>

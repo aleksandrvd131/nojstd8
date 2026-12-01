@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
+import { OPERATION_NODE_WIDTH } from '../../engine/ports';
 import { OperationNodeData } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import {
@@ -18,6 +19,7 @@ import clsx from 'clsx';
 export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as OperationNodeData;
   const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
+  const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
   const subMachine = useTuringStore((s) => {
     if (!nodeData.subMachineId) return undefined;
     return s.projects
@@ -101,8 +103,9 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
     <div
       data-canvas-node-card=""
       data-export-current-node={isCurrent ? '' : undefined}
+      style={{ width: OPERATION_NODE_WIDTH }}
       className={clsx(
-        'relative group w-[190px] rounded-md px-2.5 py-1.5 select-none transition-colors border cursor-grab active:cursor-grabbing',
+        'relative group flex min-h-9 flex-col justify-center rounded-md px-1.5 py-1.5 select-none transition-colors border cursor-grab active:cursor-grabbing',
         isCurrent
           ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 dark:border-amber-400 shadow-sm ring-1 ring-amber-500/40'
           : selected
@@ -112,17 +115,17 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
       )}
     >
       <NodePorts id={id} />
-      <div data-canvas-node-content="" className="flex items-center gap-2">
+      <div data-canvas-node-content="" className="flex items-center gap-1">
         <div className="flex-shrink-0">{badge.icon}</div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-1">
-            <span className="font-mono text-xs font-bold truncate text-zinc-900 dark:text-zinc-100">
+          <div className="flex items-center justify-between gap-0.5">
+            <span title={nodeData.label || badge.label} className="font-mono text-xs font-bold truncate text-zinc-900 dark:text-zinc-100">
               {nodeData.label || badge.label}
               {nodeData.opType !== 'START' && nodeData.opType !== 'FINISH' && (nodeData.repeatCount ?? 1) > 1 && <sup>{nodeData.repeatCount}</sup>}
             </span>
             <span
               className={clsx(
-                'font-mono text-[10px] font-bold px-1 py-0.5 rounded border',
+                'shrink-0 font-mono text-[9px] leading-3 font-bold px-0.5 py-0.5 rounded border',
                 badge.color
               )}
             >
@@ -130,9 +133,11 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
             </span>
           </div>
 
-          <div data-canvas-node-detail="" title={badge.label} className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
-            {badge.label}
-          </div>
+          {!hideNodeDescriptions && (
+            <div data-canvas-node-detail="" title={badge.label} className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+              {badge.label}
+            </div>
+          )}
         </div>
       </div>
 

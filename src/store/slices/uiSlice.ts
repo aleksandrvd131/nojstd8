@@ -3,12 +3,14 @@ import { CanvasBackgroundVariant, SliceCreator, UiSlice } from '../types';
 export const DEFAULT_COSMETIC_SETTINGS: {
   theme: 'light' | 'dark';
   hideEdgeRules: boolean;
+  hideNodeDescriptions: boolean;
   showMiniMap: boolean;
   showCanvasControls: boolean;
   canvasBackground: CanvasBackgroundVariant;
 } = {
   theme: 'dark',
   hideEdgeRules: false,
+  hideNodeDescriptions: false,
   showMiniMap: true,
   showCanvasControls: true,
   canvasBackground: 'dots',
@@ -55,6 +57,7 @@ export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
   toggleHideEdgeRules: () =>
     set((state) => ({ hideEdgeRules: !state.hideEdgeRules })),
   setHideEdgeRules: (hide) => set({ hideEdgeRules: hide }),
+  setHideNodeDescriptions: (hide) => set({ hideNodeDescriptions: hide }),
   setShowMiniMap: (show) => set({ showMiniMap: show }),
   setShowCanvasControls: (show) => set({ showCanvasControls: show }),
   setCanvasBackground: (canvasBackground) => set({ canvasBackground }),

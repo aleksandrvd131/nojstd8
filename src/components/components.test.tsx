@@ -19,6 +19,7 @@ import { HeaderNavbar } from './navbar/HeaderNavbar';
 import { App } from '../App';
 import { ReactFlow, ReactFlowProvider, Position } from '@xyflow/react';
 import { OperationNode } from './canvas/OperationNode';
+import { StateNode } from './canvas/StateNode';
 import { TuringCanvas } from './canvas/TuringCanvas';
 import { CustomTransitionEdge } from './canvas/CustomTransitionEdge';
 
@@ -43,6 +44,7 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     keyboardShortcutsEnabled: true,
     theme: 'dark',
     hideEdgeRules: false,
+    hideNodeDescriptions: false,
     showMiniMap: true,
     showCanvasControls: true,
     canvasBackground: 'dots',
@@ -431,13 +433,20 @@ describe('React UI Components', () => {
     expect(useTuringStore.getState().projects.length).toBe(initialCount - 1);
   });
 
-  it('opens cosmetic settings popup from HeaderNavbar and updates theme, canvas, and edge rule visibility', () => {
+  it('opens cosmetic settings from HeaderNavbar and updates canvas appearance', () => {
     render(
       <>
         <HeaderNavbar />
         <DiagramSettingsModal />
         <ReactFlowProvider>
-          <ReactFlow nodes={[]} edges={[]} />
+          <ReactFlow
+            nodeTypes={{ operationNode: OperationNode, stateNode: StateNode }}
+            nodes={[
+              { id: 'a', type: 'operationNode', position: { x: 0, y: 0 }, data: { label: 'Move', opType: 'SHIFT_R' } },
+              { id: 'b', type: 'stateNode', position: { x: 300, y: 0 }, data: { label: 'Step', stateType: 'normal', description: 'State details' } },
+            ]}
+            edges={[]}
+          />
           <svg>
             <CustomTransitionEdge
               {...({
@@ -504,6 +513,17 @@ describe('React UI Components', () => {
     });
     expect(screen.queryByTitle('Нажмите для редактирования правила')).not.toBeInTheDocument();
 
+    const descriptionsToggle = screen.getByRole('switch', { name: 'Скрывать описания узлов' });
+    expect(descriptionsToggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Сдвиг вправо')).toBeInTheDocument();
+    expect(screen.getByText('State details')).toBeInTheDocument();
+    fireEvent.click(descriptionsToggle);
+    expect(descriptionsToggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText('Сдвиг вправо')).not.toBeInTheDocument();
+    expect(screen.queryByText('State details')).not.toBeInTheDocument();
+    expect(screen.getByText('Move')).toBeInTheDocument();
+    expect(screen.getByText('Step')).toBeInTheDocument();
+
     // Reset restores defaults
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
     expect(useTuringStore.getState().theme).toBe('dark');
@@ -511,6 +531,9 @@ describe('React UI Components', () => {
     expect(useTuringStore.getState().showMiniMap).toBe(true);
     expect(useTuringStore.getState().showCanvasControls).toBe(true);
     expect(useTuringStore.getState().hideEdgeRules).toBe(false);
+    expect(descriptionsToggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByText('Сдвиг вправо')).toBeInTheDocument();
+    expect(screen.getByText('State details')).toBeInTheDocument();
 
     // Escape closes the settings popup
     fireEvent.keyDown(window, { key: 'Escape' });

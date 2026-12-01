@@ -73,6 +73,8 @@ export const DiagramSettingsModal: React.FC = () => {
   const setTheme = useTuringStore((s) => s.setTheme);
   const hideEdgeRules = useTuringStore((s) => s.hideEdgeRules);
   const setHideEdgeRules = useTuringStore((s) => s.setHideEdgeRules);
+  const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
+  const setHideNodeDescriptions = useTuringStore((s) => s.setHideNodeDescriptions);
   const showMiniMap = useTuringStore((s) => s.showMiniMap);
   const setShowMiniMap = useTuringStore((s) => s.setShowMiniMap);
   const showCanvasControls = useTuringStore((s) => s.showCanvasControls);
@@ -200,6 +202,12 @@ export const DiagramSettingsModal: React.FC = () => {
               description="Показывать условия на рёбрах только при выборе перехода"
               checked={hideEdgeRules}
               onChange={setHideEdgeRules}
+            />
+            <SettingSwitchRow
+              label="Скрывать описания узлов"
+              description="Убирать поясняющий текст под названиями узлов на холсте"
+              checked={hideNodeDescriptions}
+              onChange={setHideNodeDescriptions}
             />
             <SettingSwitchRow
               label="Показывать миникарту"
