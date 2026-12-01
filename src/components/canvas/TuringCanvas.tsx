@@ -661,10 +661,10 @@ const TuringCanvasInner: React.FC = () => {
           type="button"
           onClick={() => setIsVTMCodeOpen((open) => !open)}
           className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          title="Создать или вставить цепочку VTM-кода"
+          title="Создать или вставить цепочку блоков из кода"
         >
           <Code2 className="h-3.5 w-3.5" />
-          <span>VTM-код</span>
+          <span>Код</span>
         </button>
 
         <button
@@ -773,12 +773,12 @@ const TuringCanvasInner: React.FC = () => {
       {isVTMCodeOpen && (
         <div className="absolute left-3 top-14 z-20 flex max-h-[calc(100%-4rem)] w-80 flex-col overflow-hidden rounded-md border border-zinc-300 bg-white shadow-lg dark:border-zinc-600 dark:bg-zinc-900">
           <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 text-xs font-medium dark:border-zinc-800">
-            <span>VTM-код</span>
+            <span>Код</span>
             <button
               type="button"
               onClick={() => setIsVTMCodeOpen(false)}
               className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-              aria-label="Закрыть VTM-код"
+              aria-label="Закрыть панель кода"
             >
               ×
             </button>
@@ -914,7 +914,7 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Ввести VTM-код…
+                  Ввести код…
                 </button>
               </>
             ) : (
@@ -930,7 +930,7 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Ввести VTM-код…
+                  Ввести код…
                 </button>
                 <div className={menuSeparator} />
               </>
@@ -1081,7 +1081,7 @@ const TuringCanvasInner: React.FC = () => {
                 aria-label="Буква функции"
               />
               <span className="ml-2 text-[11px] text-zinc-400">
-                Потом её можно вызвать в VTM-коде, например: K r^2
+                Потом её можно вызвать в коде, например: K r^2
               </span>
             </label>
             <div className="mt-4 flex justify-end gap-2">

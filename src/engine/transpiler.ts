@@ -679,7 +679,7 @@ export function compileVTMCode(
   const shortCode = normalizedCode.length > 60 ? `${normalizedCode.slice(0, 57)}…` : normalizedCode;
   const projectName =
     options.name?.trim() ||
-    `VTM: ${shortCode}`;
+    `Код: ${shortCode}`;
 
   return {
     nodes,

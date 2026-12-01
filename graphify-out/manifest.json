@@ -48,10 +48,10 @@
     "semantic_hash": "5e7c215aaf13d25986f8c8d468673073"
   },
   "src/components/canvas/TuringCanvas.tsx": {
-    "mtime": 1796070877.4659312,
-    "seen": 1796073139.0139499,
-    "ast_hash": "778df5d0d0f8f2032e91a77493ce2895",
-    "semantic_hash": "778df5d0d0f8f2032e91a77493ce2895"
+    "mtime": 1796149803.5963643,
+    "seen": 1796150221.5709605,
+    "ast_hash": "069e7f3accfd18146262d7731c353d95",
+    "semantic_hash": "069e7f3accfd18146262d7731c353d95"
   },
   "src/components/components.test.tsx": {
     "mtime": 1795798929.9072118,
@@ -132,10 +132,10 @@
     "semantic_hash": "971369176cc9d5d7fcfc199547690c1a"
   },
   "src/engine/transpiler.ts": {
-    "mtime": 1796070834.9467826,
-    "seen": 1796073139.0140283,
-    "ast_hash": "714b7734554638f49743d64216c4f7ce",
-    "semantic_hash": "714b7734554638f49743d64216c4f7ce"
+    "mtime": 1796149803.5963643,
+    "seen": 1796150221.5710254,
+    "ast_hash": "56f96e3d11ed1d3ee28d28a810852c81",
+    "semantic_hash": "56f96e3d11ed1d3ee28d28a810852c81"
   },
   "src/engine/validator.ts": {
     "mtime": 1796070778.0355797,
@@ -276,10 +276,10 @@
     "semantic_hash": "4aa4de357d2063ee20d18d42fc481306"
   },
   "README.md": {
-    "mtime": 1795874068.020439,
-    "seen": 1796071400.1406815,
-    "ast_hash": "78f2f4603d0df71a6137219f0fa9fcee",
-    "semantic_hash": "78f2f4603d0df71a6137219f0fa9fcee"
+    "mtime": 1796150672.0832982,
+    "seen": 1796150731.6801078,
+    "ast_hash": "2a75e7c8d67e8333a3db896a026880b0",
+    "semantic_hash": "2a75e7c8d67e8333a3db896a026880b0"
   },
   "docs/MAP_COMPONENTS.md": {
     "mtime": 1795721436.203169,
@@ -336,10 +336,10 @@
     "semantic_hash": "689980b6398f9dcbf8235e5615b09b41"
   },
   "src/components/inspector/VTMCodeInput.tsx": {
-    "mtime": 1796070756.7669804,
-    "seen": 1796073139.0139873,
-    "ast_hash": "0900bc535c7d2c807725efee99ee0e47",
-    "semantic_hash": "0900bc535c7d2c807725efee99ee0e47"
+    "mtime": 1796149803.5963643,
+    "seen": 1796150221.57099,
+    "ast_hash": "0d2479d418cc5660f480a60fd7d859cd",
+    "semantic_hash": "0d2479d418cc5660f480a60fd7d859cd"
   },
   "src/engine/ports.ts": {
     "mtime": 1796070756.7685027,
@@ -359,7 +359,7 @@
     "ast_hash": "36c66dbb1f1456040c84e2068ebff77b",
     "semantic_hash": "36c66dbb1f1456040c84e2068ebff77b"
   },
-  "graphify-out/memory/query_20261125_092734_709079ac_\u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0438_\u043f\u0440\u043e\u0435\u043a\u0442_\u0438_\u0440\u0430\u0441\u0441\u043a\u0430\u0436\u0438__\u0447\u0442\u043e_\u0432_\u043d\u0435\u043c_\u0445\u043e\u0440\u043e\u0448\u043e__\u0430_\u0447.md": {
+  "graphify-out/memory/query_20261125_092734_709079ac_просмотри_проект_и_расскажи__что_в_нем_хорошо__а_ч.md": {
     "mtime": 1795721651.3554227,
     "seen": 1796071400.1407073,
     "ast_hash": "1559535d41eba0aab565fc8bec7d4391",
@@ -389,7 +389,7 @@
     "ast_hash": "5d92c6d16a29fe2516b5c6c093512f91",
     "semantic_hash": "5d92c6d16a29fe2516b5c6c093512f91"
   },
-  "graphify-out/memory/query_20261130_141720_af128318_\u043f\u0440\u0438\u0432\u0435\u0442__\u044f_\u0445\u043e\u0447\u0443_\u043e\u043f\u0442\u0438\u043c\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u0442\u044c_\u0434\u0430\u043d\u043d\u044b\u0439_\u043f\u0440\u043e\u0435\u043a\u0442__\u043f\u043e\u0441\u043c\u043e.md": {
+  "graphify-out/memory/query_20261130_141720_af128318_привет__я_хочу_оптимизировать_данный_проект__посмо.md": {
     "mtime": 1796048240.7809663,
     "seen": 1796071400.1407104,
     "ast_hash": "0573c4e26832920408731919b00b777e",
@@ -498,10 +498,10 @@
     "semantic_hash": "302b4e730ed2738e0daf7664be417678"
   },
   "skills/browser/SKILL.md": {
-    "mtime": 1796070959.2812107,
-    "seen": 1796073139.0141037,
-    "ast_hash": "d49c8399a82f6710610e99993b08dc23",
-    "semantic_hash": "d49c8399a82f6710610e99993b08dc23"
+    "mtime": 1796149803.5963643,
+    "seen": 1796150221.5710547,
+    "ast_hash": "2c078372f7f6008f0c55e355d1df9434",
+    "semantic_hash": "2c078372f7f6008f0c55e355d1df9434"
   },
   "skills/graphify/SKILL.md": {
     "mtime": 1796070958.3472073,
@@ -564,10 +564,10 @@
     "semantic_hash": "ae88413d70a0b10438d8d67947c30214"
   },
   "docs/screenshots/app_main_scenario.png": {
-    "mtime": 1796071018.384367,
-    "seen": 1796073139.0141304,
-    "ast_hash": "910a1d37a8e410fe77a1c39442c32d9b",
-    "semantic_hash": "910a1d37a8e410fe77a1c39442c32d9b"
+    "mtime": 1796150220.9631867,
+    "seen": 1796150221.5715933,
+    "ast_hash": "9d0e613b985fc640ab504db8f5754a2f",
+    "semantic_hash": "9d0e613b985fc640ab504db8f5754a2f"
   },
   "docs/screenshots/graphify_viz.png": {
     "mtime": 1796071026.9616787,

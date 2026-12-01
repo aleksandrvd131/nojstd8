@@ -90,11 +90,11 @@ export const VTMCodeInput: React.FC = () => {
   return (
     <div className="min-h-0 overflow-y-auto p-4 text-xs">
       <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-        VTM-код
+        Код
       </h3>
       <p className="mt-1 text-[11px] leading-5 text-zinc-500 dark:text-zinc-400">
-        Последовательность операций. START и FINISH не добавляются: цепочку можно
-        вставить в существующую схему или создать отдельный проект.
+        Быстрая запись последовательности блоков. Цепочку можно вставить в схему
+        или создать из неё проект. Блоки START и FINISH добавляются вручную.
       </p>
 
       <div className="mt-4 space-y-1 font-mono text-[11px] leading-5 text-zinc-600 dark:text-zinc-300">
@@ -176,13 +176,13 @@ export const VTMCodeInput: React.FC = () => {
 
       <div className="mt-4">
         <label
-          htmlFor="vtm-code"
+          htmlFor="operation-code"
           className="block mb-1 text-[11px] text-zinc-500 dark:text-zinc-400"
         >
           Код
         </label>
         <input
-          id="vtm-code"
+          id="operation-code"
           type="text"
           value={code}
           onChange={(event) => changeCode(event.target.value)}

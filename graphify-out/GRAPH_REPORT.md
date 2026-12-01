@@ -213,7 +213,7 @@ Nodes (10): Addressing, Do not do the work, Keep it going, Shape it, Start it, T
 
 ### Community 27 - "Bundle & Cycle Optimization Audit"
 Cohesion: 0.27
-Nodes (6): Project Optimization Audit (2026-11-30), index.html Root Shell, nojstd Turing Machine Diagram IDE, Project Persistence and Export Formats, Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest), VTM Code Diagram Representation
+Nodes (6): Project Optimization Audit (2026-11-30), index.html Root Shell, nojstd Turing Diagram Editor, Project Persistence and Export Formats, Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest), Code Input for Diagram Blocks
 
 ### Community 28 - "Diagram Image Export Pipeline"
 Cohesion: 0.31
