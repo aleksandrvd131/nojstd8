@@ -571,9 +571,12 @@ describe('transpiler — 5<->4 conversion, operational compilation, edges, feedb
     expect(compiled.some((r) => r.fromState === 's' && r.readSymbol === '1' && r.toState === 'f')).toBe(true);
     expect(compiled.some((r) => r.fromState === 's' && r.readSymbol === 'λ' && r.toState === 'f')).toBe(true);
     expect(compiled.some((r) => r.fromState === 'r2' && r.command === 'R' && r.toState === 'r2__repeat_1')).toBe(true);
-    // SEARCH_R moves right on non-blank ('0'/'1') and exits to 'w' on blank 'λ'
-    expect(compiled.some((r) => r.fromState === 'sr' && r.readSymbol === '1' && r.command === 'R' && r.toState === 'sr')).toBe(true);
-    expect(compiled.some((r) => r.fromState === 'sr' && r.readSymbol === 'λ' && r.toState === 'w')).toBe(true);
+    // SEARCH_R leaves the starting cell, scans non-blanks, and exits on the next blank.
+    expect(compiled).toEqual(expect.arrayContaining([
+      expect.objectContaining({ fromState: 'sr', readSymbol: 'λ', command: 'R', toState: 'sr__scan' }),
+      expect.objectContaining({ fromState: 'sr__scan', readSymbol: '1', command: 'R', toState: 'sr__scan' }),
+      expect.objectContaining({ fromState: 'sr__scan', readSymbol: 'λ', command: 'N', toState: 'w' }),
+    ]));
   });
 
   it('builds edges preserving handles/offsets, assigns nearest handles, and detects DFS feedback cycles', () => {

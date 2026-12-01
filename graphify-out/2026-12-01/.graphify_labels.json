@@ -1,18 +1,1 @@
-{
-  "0": "Store Slices & Inspector Sync",
-  "2": "Canvas Components & Layout",
-  "5": "GitHub Pages Deploy Workflow",
-  "7": "Component Architecture Docs",
-  "9": "CI Verification Pipeline",
-  "11": "Graph Freshness Check Script",
-  "12": "Demo Projects & Storage",
-  "13": "TypeScript Compiler Config",
-  "14": "Performance Testing Docs",
-  "17": "Optimization Audit & App Overview",
-  "21": "QA Roadmap & Turing Formalisms",
-  "22": "Project Map & Graphify Docs",
-  "23": "Git Pre-Commit Hook",
-  "24": "Tailwind CSS Config",
-  "25": "Prior Graphify Review Query",
-  "26": "PostCSS Config"
-}
+{"0": "Debugger UI & Docs Map", "1": "Graph Routing Performance Benchmark", "2": "Canvas UI & Store Sync", "3": "GitHub Pages Deploy Workflow", "4": "Project Map Component Index", "5": "Turing Engine Core Tests", "6": "Demo Sessions & UI Suites", "7": "MCP Graphify Tool Snapshot", "8": "CI Verification Workflow", "9": "Graphify Skill Overview Sections", "10": "Canvas Zoom Bounds Calculation", "11": "Machine Simulator & Validator", "12": "VTM Transpiler & Store Slices", "13": "Tailwind & Test DevDependencies", "14": "Graph Freshness CLI Checker", "15": "TypeScript Compiler Configuration", "16": "App Main Workspace Screenshot", "17": "Graphify Export & Server Modes", "18": "Semantic Extraction Spec & Ingest", "19": "Project Format Exporters", "20": "Graph Visualization UI Screenshot", "21": "Tape Dock & Core Types", "22": "Performance Testing Methodology", "23": "Core Frontend Runtime Packages", "24": "Swarm Coordination & Channels", "25": "Package NPM Scripts", "26": "Swarm Coordinator Guidelines", "27": "Bundle & Cycle Optimization Audit", "28": "Diagram Image Export Pipeline", "29": "Graphify Export Reference Steps", "30": "Vite Bundle Chunk Configuration", "31": "Git Commit Hooks & Watcher", "32": "Graph Traversal & Memory Queries", "33": "Vitest Testing Library Setup", "34": "Canvas Drag Handling", "35": "Graph Query Step Workflow", "36": "Browser QA Scenarios", "37": "QA Verification Roadmap", "38": "Browser Skill Overview Docs", "39": "Add URL & Watch Docs", "40": "Incremental Update Docs", "41": "Project Architecture Invariants", "42": "GitHub Clone & Merge Docs", "43": "Media Transcription Reference Docs", "44": "Pre-Commit Git Hook Script", "45": "Extraction Spec Header Docs", "46": "Tailwind CSS Configuration", "47": "Prior Graphify Review Query", "48": "PostCSS Configuration"}

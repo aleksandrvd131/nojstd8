@@ -273,27 +273,38 @@ export function compileOperationalDiagramTo4Tuples(
       continue;
     }
 
-    // SEARCH_L and SEARCH_R: generate looping state until blank symbol, then branch to target
+    // SEARCH_L and SEARCH_R: first move off the starting cell, then scan to a blank.
     if (data.opType === 'SEARCH_L' || data.opType === 'SEARCH_R') {
       const moveCmd = data.opType === 'SEARCH_L' ? 'L' : 'R';
       const blank = alphabet.blankSymbol;
+      let scanId = `${node.id}__scan`;
+      while (usedIds.has(scanId)) scanId += '_';
+      usedIds.add(scanId);
+      const scanState = prefixId(scanId);
 
       for (const sym of allSymbols) {
-        if (sym === blank) continue;
         rules4.push({
-          id: `op_${fromId}_loop_${sym}`,
+          id: `op_${fromId}_enter_${sym}`,
           fromState: fromId,
           readSymbol: sym,
           command: moveCmd,
-          toState: fromId,
+          toState: scanState,
+        });
+        if (sym === blank) continue;
+        rules4.push({
+          id: `op_${scanState}_loop_${sym}`,
+          fromState: scanState,
+          readSymbol: sym,
+          command: moveCmd,
+          toState: scanState,
         });
       }
 
       const matchingEdge = findMatchingOperationalEdge(outgoing, blank);
       if (matchingEdge) {
         rules4.push({
-          id: `op_${fromId}_exit_${blank}`,
-          fromState: fromId,
+          id: `op_${scanState}_exit_${blank}`,
+          fromState: scanState,
           readSymbol: blank,
           command: 'N',
           toState: prefixId(matchingEdge.target),
@@ -497,8 +508,8 @@ export function getVTMCodeOpLabel(op: ParsedCodeOp): string {
  * Supported syntax (space separated):
  *   - r / r^n : shift right once / n times
  *   - l / l^n : shift left once / n times
- *   - R / R^n : search right until a blank cell (repeatable)
- *   - L / L^n : search left until a blank cell (repeatable)
+ *   - R / R^n : move right to the next blank cell (repeatable)
+ *   - L / L^n : move left to the next blank cell (repeatable)
  *   - <symbol> / <symbol>^n : write a symbol from the alphabet (repeatable)
  *
  * Example: "r^3 R 0" = shift right 3 times, then search right to the

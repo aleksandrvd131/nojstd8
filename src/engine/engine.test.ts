@@ -3,6 +3,7 @@ import { ProjectSession, TuringNode, TuringEdge } from '../types/turing';
 import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3 } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { autoLayoutGraph } from '../utils/autoLayout';
+import { convertOperationNodesToStateNodes } from '../utils/nodeLayoutHelpers';
 import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 import { runTestCase, initRuntimeState, stepMachine, stepBackMachine } from './simulator';
 import {
@@ -334,6 +335,41 @@ describe('Simulator & Demo Projects', () => {
     expect(state.status).toBe('halted');
     expect(state.headPosition).toBe(3);
     expect(state.visitedPositions.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([
+    ['SEARCH_R', '_10_01_', 0, 6],
+    ['SEARCH_L', '_10_01_', 6, 0],
+    ['SEARCH_R', '_10', 0, 4],
+  ] as const)('executes repeated %s on %s from %i to %i in both modes', (
+    opType, inputTape, initialHeadPos, expectedHeadPos,
+  ) => {
+    const project: ProjectSession = {
+      ...searchProject,
+      nodes: searchProject.nodes.map((node) => node.id === 'sr_search'
+        ? { ...node, data: { ...node.data, opType, repeatCount: 2 } }
+        : node),
+    };
+    const started = stepMachine(project, initRuntimeState(project, inputTape, initialHeadPos));
+    const searched = stepMachine(project, started);
+    expect(searched.currentNodeId).toBe('sr_finish');
+    expect(searched.headPosition).toBe(expectedHeadPos);
+    expect(searched.visitedPositions).toHaveLength(Math.abs(expectedHeadPos - initialHeadPos) + 1);
+    expect(stepBackMachine(searched).headPosition).toBe(initialHeadPos);
+
+    const rules4 = compileOperationalDiagramTo4Tuples(project.nodes, project.edges, project.alphabet);
+    const compiled: ProjectSession = {
+      ...project,
+      subMode: 'state-graph',
+      rules4,
+      nodes: convertOperationNodesToStateNodes(project.nodes, rules4),
+      edges: buildEdgesFromRules(rules4, '4-tuple', 'state-graph'),
+    };
+    let state = initRuntimeState(compiled, inputTape, initialHeadPos);
+    for (let step = 0; step < 20 && state.status !== 'halted' && state.status !== 'error'; step++) {
+      state = stepMachine(compiled, state);
+    }
+    expect(state).toMatchObject({ status: 'halted', currentNodeId: 'sr_finish', headPosition: expectedHeadPos });
   });
 
   it('prioritizes exact operational matches over wildcard edges regardless of edge order', () => {

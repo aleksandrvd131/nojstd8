@@ -142,10 +142,7 @@ export function exportToLaTeX(project: ProjectSession): string {
     }
     latex += `\\end{tabular}\n\\caption{Таблица переходов в 5-кортежах}\n\\end{table}\n`;
   } else if (subMode === 'operational') {
-    const compiled =
-      rules4.length > 0
-        ? rules4
-        : compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines);
+    const compiled = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines);
     latex += `\\begin{table}[h!]\n\\centering\n`;
     latex += `\\begin{tabular}{|c|c|c|}\n\\hline\n`;
     latex += `\\textbf{Узел} & \\textbf{Условие перехода} & \\textbf{След. узел} \\\\ \\hline\n`;
@@ -299,7 +296,7 @@ export function exportToMarkdown(project: ProjectSession): string {
     }
   } else {
     const effectiveRules4 =
-      subMode === 'operational' && rules4.length === 0
+      subMode === 'operational'
         ? compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines)
         : rules4;
     md += `| Состояние $q$ | Символ $a$ | Команда $C$ | След. сост. $q'$ |\n`;

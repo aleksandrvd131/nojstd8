@@ -86,7 +86,10 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
             )
           : project.rules4;
       const rules5 = convert4TupleTo5Tuple(sourceRules4);
-      const stateNodes = convertOperationNodesToStateNodes(project.nodes);
+      const stateNodes = convertOperationNodesToStateNodes(
+        project.nodes,
+        project.subMode === 'operational' ? sourceRules4 : [],
+      );
       const newEdges = buildEdgesFromRules(rules5, '5-tuple', 'state-graph', project.edges);
 
       updatedProject = {
@@ -211,7 +214,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
         project.subMachines
       );
       const edges = buildEdgesFromRules(compiledRules, '4-tuple', 'state-graph', project.edges);
-      const stateNodes = convertOperationNodesToStateNodes(project.nodes);
+      const stateNodes = convertOperationNodesToStateNodes(project.nodes, compiledRules);
 
       updatedProject = {
         ...project,

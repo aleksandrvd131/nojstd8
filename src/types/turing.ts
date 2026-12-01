@@ -19,8 +19,8 @@ export type OperationalNodeType =
   | 'FINISH'
   | 'SHIFT_L'    // l
   | 'SHIFT_R'    // r
-  | 'SEARCH_L'   // L (until blank)
-  | 'SEARCH_R'   // R (until blank)
+  | 'SEARCH_L'   // L (to the next blank)
+  | 'SEARCH_R'   // R (to the next blank)
   | 'WRITE_SYM'  // [a]
   | 'COMPLEX_MACHINE'; // Nested sub-machine call
 

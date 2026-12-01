@@ -425,35 +425,28 @@ function stepMachineCore(
   const repeat = opData.opType === 'START' ? 1 : operationRepeatCount(opData.repeatCount);
 
   for (let iteration = 0; iteration < repeat && opData.opType !== 'COMPLEX_MACHINE'; iteration++) {
-  if (opData.opType === 'SHIFT_L') {
-    newHead -= 1;
-    scannedPositions.push(newHead);
-  } else if (opData.opType === 'SHIFT_R') {
-    newHead += 1;
-    scannedPositions.push(newHead);
-  } else if (opData.opType === 'SEARCH_L') {
-    // Search left until blank
-    let guard = 0;
-    while ((newTape[newHead] ?? blank) !== blank && guard < 100000) {
-      scannedPositions.push(newHead);
+    if (opData.opType === 'SHIFT_L') {
       newHead -= 1;
-      guard++;
-    }
-  } else if (opData.opType === 'SEARCH_R') {
-    // Search right until blank
-    let guard = 0;
-    while ((newTape[newHead] ?? blank) !== blank && guard < 100000) {
       scannedPositions.push(newHead);
+    } else if (opData.opType === 'SHIFT_R') {
       newHead += 1;
-      guard++;
+      scannedPositions.push(newHead);
+    } else if (opData.opType === 'SEARCH_L' || opData.opType === 'SEARCH_R') {
+      const direction = opData.opType === 'SEARCH_L' ? -1 : 1;
+      // Leave the starting cell even if it is the blank found by a previous search.
+      let scanned = 0;
+      do {
+        newHead += direction;
+        scannedPositions.push(newHead);
+        scanned++;
+      } while ((newTape[newHead] ?? blank) !== blank && scanned < 100000);
+    } else if (opData.opType === 'WRITE_SYM') {
+      const symToWrite = opData.symbolToWrite ?? blank;
+      if (newTape === state.tape) {
+        newTape = { ...state.tape };
+      }
+      newTape[newHead] = symToWrite;
     }
-  } else if (opData.opType === 'WRITE_SYM') {
-    const symToWrite = opData.symbolToWrite ?? blank;
-    if (newTape === state.tape) {
-      newTape = { ...state.tape };
-    }
-    newTape[newHead] = symToWrite;
-  }
   }
   if (opData.opType === 'COMPLEX_MACHINE') {
     // Look up target submachine
