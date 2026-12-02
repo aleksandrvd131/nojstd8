@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
 import { OPERATION_NODE_WIDTH } from '../../engine/ports';
+import { getRootExecutionNodeId } from '../../engine/simulator';
 import { OperationNodeData } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import {
@@ -18,7 +19,7 @@ import clsx from 'clsx';
 
 export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as OperationNodeData;
-  const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
+  const isCurrent = useTuringStore((s) => getRootExecutionNodeId(s.runtime) === id);
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
   const subMachine = useTuringStore((s) => {
     if (!nodeData.subMachineId) return undefined;

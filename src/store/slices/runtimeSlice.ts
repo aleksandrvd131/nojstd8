@@ -33,11 +33,11 @@ export function getRuntimeStats(
   const maxTapeIndex =
     indices.length > 0 ? Math.max(...indices, runtime.headPosition) : runtime.headPosition;
 
-  let currentNode = project.nodes.find((n) => n.id === runtime.currentNodeId);
-  if (!currentNode && runtime.callStack.length > 0) {
-    const topFrame = runtime.callStack[runtime.callStack.length - 1];
-    const sm = project.subMachines?.find((m) => m.id === topFrame.subMachineId);
-    currentNode = sm?.nodes.find((n) => n.id === runtime.currentNodeId);
+  const topFrame = runtime.callStack[runtime.callStack.length - 1];
+  const activeSubMachine = project.subMachines?.find((m) => m.id === topFrame?.subMachineId);
+  let currentNode = (activeSubMachine?.nodes ?? project.nodes).find((n) => n.id === runtime.currentNodeId);
+  if (!currentNode && activeSubMachine) {
+    currentNode = project.nodes.find((n) => n.id === runtime.currentNodeId);
   }
   if (!currentNode && project.subMachines) {
     for (const sm of project.subMachines) {
@@ -159,9 +159,10 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   resetExecution: () => {
-    const active = get().getActiveProject();
+    const { getActiveProject, runtime } = get();
+    const { tape, headPosition } = runtime.executionStart ?? runtime;
     set({
-      runtime: initRuntimeState(active),
+      runtime: initRuntimeState({ ...getActiveProject(), initialTape: tape }, undefined, headPosition),
       isRunning: false,
       isFastRunning: false,
       tapeError: null,

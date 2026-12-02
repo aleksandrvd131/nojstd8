@@ -1,4 +1,5 @@
 import React, { createContext, memo, useContext, useState, useRef, useEffect } from 'react';
+import { getRootExecutionEdgeId } from '../../engine/simulator';
 import { roundedWire, type Wire } from '../../engine/wireLayout';
 import {
   BaseEdge,
@@ -32,7 +33,7 @@ export const CustomTransitionEdge = memo(
   }: EdgeProps) => {
     const edgeData = data as unknown as CustomEdgeData;
     const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(useShallow(s => [
-      s.runtime.activeEdgeId === id, s.selectedEdgeId === id, s.hideEdgeRules,
+      getRootExecutionEdgeId(s.runtime) === id, s.selectedEdgeId === id, s.hideEdgeRules,
     ]));
     const {
       setSelectedEdgeId, setSelectedNodeId, openRuleModal, deleteFiveTupleRule,

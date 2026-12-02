@@ -176,9 +176,17 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
       strip.dispatchEvent(event);
       return event;
     };
-    useTuringStore.getState().setHeadPosition(42);
+    const store = useTuringStore.getState();
+    store.switchProject(DEMO_PROJECT_3.id);
+    store.setTapeString('1#', -1);
+    const { tape, headPosition, currentNodeId } = useTuringStore.getState().runtime;
+    store.fastRun();
+    expect(useTuringStore.getState().runtime.tape).toEqual({ '-1': '1', 0: '#', 1: '1' });
     expect(handleDebuggerKeyboardShortcut(key())).toBe(true);
-    expect(useTuringStore.getState().runtime.headPosition).not.toBe(42);
+    expect(useTuringStore.getState().runtime).toMatchObject({
+      headPosition, currentNodeId, stepCount: 0, status: 'idle',
+    });
+    expect(useTuringStore.getState().runtime.tape).toEqual(tape);
     useTuringStore.getState().setHeadPosition(42);
     useTuringStore.setState({ isExportModalOpen: true });
     expect(handleDebuggerKeyboardShortcut(key())).toBe(false);

@@ -134,6 +134,7 @@ export type SparseTape = Record<number, string>;
 export interface CallStackFrame {
   subMachineId: string;
   subMachineName: string;
+  callerNodeId: string;
   returnNodeId: string;
   repeatRemaining?: number;
 }

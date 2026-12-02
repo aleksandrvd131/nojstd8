@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
+import { getRootExecutionNodeId } from '../../engine/simulator';
 import { StateNodeData } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import { Play, CheckCircle2, XCircle, CircleDot } from 'lucide-react';
@@ -8,7 +9,7 @@ import clsx from 'clsx';
 
 export const StateNode = memo(({ id, data, selected }: NodeProps) => {
   const nodeData = data as unknown as StateNodeData;
-  const isCurrent = useTuringStore((s) => s.runtime.currentNodeId === id);
+  const isCurrent = useTuringStore((s) => getRootExecutionNodeId(s.runtime) === id);
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
 
   const isInitial = nodeData.stateType === 'initial';

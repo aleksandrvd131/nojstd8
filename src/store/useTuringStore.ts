@@ -60,7 +60,7 @@ export const useTuringStore = create<TuringStoreState>()(
         };
       },
       onRehydrateStorage: () => (state) => {
-        state?.resetExecution();
+        state?.resetTapeFromInitialBuffer();
       },
     }
   )

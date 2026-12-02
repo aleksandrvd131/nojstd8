@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
-import { initRuntimeState } from '../engine/simulator';
+import { getRootExecutionEdgeId, initRuntimeState } from '../engine/simulator';
 import { ProjectSession } from '../types/turing';
 import { RuleModal } from './canvas/RuleModal';
 import { NodeInspector } from './canvas/NodeInspector';
@@ -110,6 +110,53 @@ describe('React UI Components', () => {
       position: { x: 410, y: 260 },
       data: { label: suggestedCode, opType: 'COMPLEX_MACHINE', subMachineId: imported?.id },
     });
+  });
+
+  it('highlights K on the main diagram while an imported function runs with overlapping IDs', () => {
+    const store = useTuringStore.getState();
+    const root = store.getActiveProject();
+    const start = root.nodes.find((node) => node.data.opType === 'START')!;
+    const finish = root.nodes.find((node) => node.data.opType === 'FINISH')!;
+    const entry = root.edges.find((edge) => edge.source === start.id)!;
+    const source = {
+      ...root,
+      id: 'overlapping-function',
+      name: 'Функция с общими ID',
+      nodes: [{ ...start, data: { ...start.data, label: 'Вход функции' } }, finish],
+      edges: [{ ...entry, target: finish.id }],
+    };
+    useTuringStore.setState({ projects: [...store.projects, source] });
+    expect(store.addProjectFunction(source.id, 'K')).toBe(true);
+    const caller = store.getActiveProject().nodes.find((node) => node.data.label === 'K')!;
+    store.updateActiveProject((project) => ({
+      ...project,
+      edges: [
+        ...project.edges.map((edge) => edge.id === entry.id ? { ...edge, target: caller.id } : edge),
+        { ...entry, id: 'return-from-k', source: caller.id },
+      ],
+    }));
+    store.setTapeString('1');
+    store.setHeadPosition(0);
+
+    const { container } = render(<TuringCanvas />);
+    const highlightedNode = () =>
+      container.querySelector('[data-export-current-node]')?.closest('.react-flow__node')?.getAttribute('data-id');
+    act(() => store.stepForward());
+    expect(highlightedNode()).toBe(caller.id);
+    expect(getRootExecutionEdgeId(useTuringStore.getState().runtime)).toBe(entry.id);
+
+    act(() => store.stepForward());
+    expect(store.getRuntimeStats().currentNodeLabel).toBe('Вход функции');
+    expect(highlightedNode()).toBe(caller.id);
+
+    act(() => store.stepForward());
+    const runtime = useTuringStore.getState().runtime;
+    expect(runtime.activeEdgeId).toBe(entry.id);
+    expect(getRootExecutionEdgeId(runtime)).toBeUndefined();
+    expect(highlightedNode()).toBe(caller.id);
+
+    act(() => store.stepForward());
+    expect(highlightedNode()).toBe(entry.target);
   });
 
   it('DiagnosticsPanel reacts to store mutations via useActiveProject', () => {

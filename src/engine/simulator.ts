@@ -70,6 +70,7 @@ export interface RuntimeState {
   currentNodeId: string;
   headPosition: number;
   tape: SparseTape;
+  executionStart?: Pick<RuntimeState, 'tape' | 'headPosition'>;
   stepCount: number;
   visitedPositions: number[];
   callStack: CallStackFrame[];
@@ -79,6 +80,14 @@ export interface RuntimeState {
   statusMessage?: string;
   activeEdgeId?: string;
   activeRuleId?: string;
+}
+
+export function getRootExecutionNodeId(state: RuntimeState): string {
+  return state.callStack.length ? state.callStack[0].callerNodeId : state.currentNodeId;
+}
+
+export function getRootExecutionEdgeId(state: RuntimeState): string | undefined {
+  return state.callStack.length ? undefined : state.activeEdgeId;
 }
 
 /**
@@ -147,7 +156,14 @@ export function stepMachine(
   session: ProjectSession,
   state: RuntimeState
 ): RuntimeState {
-  const nextState = stepMachineCore(session, state, true);
+  let nextState = stepMachineCore(session, state, true);
+  if (nextState !== state && !state.executionStart) {
+    // Keep the original tape and head even after the bounded undo history rolls over.
+    nextState = {
+      ...nextState,
+      executionStart: { tape: state.tape, headPosition: state.headPosition },
+    };
+  }
   if (nextState.status !== 'running') {
     return nextState;
   }
@@ -396,6 +412,7 @@ function stepMachineCore(
         if (!start) return { ...state, status: 'error', statusMessage: 'Не найден START подмашины.' };
         return {
           ...state, currentNodeId: start.id,
+          activeEdgeId: undefined,
           callStack: [...state.callStack.slice(0, -1), { ...topFrame, repeatRemaining: topFrame.repeatRemaining! - 1 }],
           stepCount: state.stepCount + 1, history: nextHistory, status: 'running',
         };
@@ -404,6 +421,7 @@ function stepMachineCore(
       return {
         ...state,
         currentNodeId: topFrame.returnNodeId,
+        activeEdgeId: undefined,
         callStack: remainingStack,
         stepCount: state.stepCount + 1,
         history: nextHistory,
@@ -478,6 +496,7 @@ function stepMachineCore(
       {
         subMachineId: subMachine.id,
         subMachineName: subMachine.name,
+        callerNodeId: currentNode.id,
         returnNodeId: returnTargetId,
         repeatRemaining: repeat,
       },
@@ -486,6 +505,7 @@ function stepMachineCore(
     return {
       ...state,
       currentNodeId: subStartNode.id,
+      activeEdgeId: undefined,
       callStack: newStack,
       stepCount: state.stepCount + 1,
       history: nextHistory,
@@ -562,8 +582,10 @@ export function stepBackMachine(state: RuntimeState): RuntimeState {
   return {
     ...state,
     currentNodeId: previous.currentNodeId,
+    activeEdgeId: undefined,
     headPosition: previous.headPosition,
     tape: previous.tape,
+    executionStart: previous.stepCount === 0 ? undefined : state.executionStart,
     stepCount: previous.stepCount,
     visitedPositions: previous.visitedPositions,
     callStack: previous.callStack,

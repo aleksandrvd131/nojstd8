@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef } from 'react';
 import { getViewportForBounds, useStoreApi, type NodePositionChange } from '@xyflow/react';
+import { getRootExecutionEdgeId, getRootExecutionNodeId } from '../../engine/simulator';
 import { useTuringStore } from '../../store/useTuringStore';
 import { centerOf, type OverviewScene } from './overviewScene';
 
@@ -120,9 +121,9 @@ export const DiagramOverview = memo(function DiagramOverview({
           }
           context.stroke(path);
         }
-        const runtime = useTuringStore.getState().runtime;
-        const activeWire = runtime.activeEdgeId && !detailedEdges?.has(runtime.activeEdgeId)
-          ? scene.wires.get(runtime.activeEdgeId) : undefined;
+        const activeEdgeId = getRootExecutionEdgeId(useTuringStore.getState().runtime);
+        const activeWire = activeEdgeId && !detailedEdges?.has(activeEdgeId)
+          ? scene.wires.get(activeEdgeId) : undefined;
         if (activeWire) {
           const highlight = new Path2D();
           addWire(highlight, activeWire.points);
@@ -142,7 +143,7 @@ export const DiagramOverview = memo(function DiagramOverview({
         context.lineWidth = 1.25 / mapViewport.zoom;
         context.strokeRect(viewX, viewY, viewWidth, viewHeight);
       } else {
-        const activeId = useTuringStore.getState().runtime.currentNodeId;
+        const activeId = getRootExecutionNodeId(useTuringStore.getState().runtime);
         const active = !detailedNodes?.has(activeId) && scene.cards.get(activeId);
         if (active) {
           context.fillStyle = '#f59e0b';
@@ -170,7 +171,10 @@ export const DiagramOverview = memo(function DiagramOverview({
       if (state.transform !== previous.transform || state.width !== previous.width || state.height !== previous.height) schedule();
     });
     const unsubscribeRuntime = mini ? undefined : useTuringStore.subscribe((state, previous) => {
-      if (state.runtime.currentNodeId !== previous.runtime.currentNodeId || state.runtime.activeEdgeId !== previous.runtime.activeEdgeId) schedule();
+      if (
+        getRootExecutionNodeId(state.runtime) !== getRootExecutionNodeId(previous.runtime) ||
+        getRootExecutionEdgeId(state.runtime) !== getRootExecutionEdgeId(previous.runtime)
+      ) schedule();
     });
     draw();
     return () => {
