@@ -1,0 +1,4 @@
+# Keep generated dependency lockfiles out of the Graphify freshness corpus.
+package-lock.json
+yarn.lock
+pnpm-lock.yaml

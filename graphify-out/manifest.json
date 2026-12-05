@@ -652,11 +652,5 @@
     "seen": 1796498013.813937,
     "ast_hash": "b7d4687bc1dd909fe63cf71d5fa79f96",
     "semantic_hash": ""
-  },
-  "package-lock.json": {
-    "mtime": 1795722462.632314,
-    "seen": 1796498309.1305459,
-    "ast_hash": "441802b3158f687049dbb89a523f24ef",
-    "semantic_hash": ""
   }
 }
