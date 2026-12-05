@@ -1,6 +1,8 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
+import { isPlaybackActive, useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { tokenizeTapeInput } from '../../engine/simulator';
+import { isEditorHistoryKey, isPlaybackNavigationKey } from '../../hooks/useKeyboardShortcuts';
 import {
   Save,
   ArrowRight,
@@ -11,7 +13,10 @@ import {
 } from 'lucide-react';
 
 export const InfiniteTapeDock: React.FC = () => {
+  const { t } = useTranslation();
   const runtime = useTuringStore((s) => s.runtime);
+  const tapeLocked = useTuringStore(isPlaybackActive);
+  const keyboardShortcutsEnabled = useTuringStore((s) => s.keyboardShortcutsEnabled);
   const setTapeCell = useTuringStore((s) => s.setTapeCell);
   const setTapeString = useTuringStore((s) => s.setTapeString);
   const clearTape = useTuringStore((s) => s.clearTape);
@@ -43,8 +48,9 @@ export const InfiniteTapeDock: React.FC = () => {
     visibleCells.push(i);
   }
 
-  const handleApplyInputWord = (e: React.FormEvent) => {
+  const handleApplyInputWord = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (tapeLocked) return;
     if (/^(?:hl\s*3|half[\s-]*life\s*3)$/i.test(inputWord.trim())) {
       setCrowbar((count) => count + 1);
     }
@@ -52,17 +58,21 @@ export const InfiniteTapeDock: React.FC = () => {
       const tokens = tokenizeTapeInput(inputWord, project.alphabet);
       const invalid = tokens.find((symbol) => !allSymbols.includes(symbol));
       if (invalid) {
-        setTapeError(`Символ «${invalid}» отсутствует в алфавите.`);
+        setTapeError(t("Символ «{0}» отсутствует в алфавите.", invalid));
         return;
       }
       setTapeString(inputWord, 0);
       setInputWord('');
       setTapeError(null);
-      tapeStripRef.current?.focus();
+      e.currentTarget.focus();
     }
   };
 
   const handleTapeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (tapeLocked || (keyboardShortcutsEnabled && (
+      isPlaybackNavigationKey(event.nativeEvent) ||
+      isEditorHistoryKey(event.nativeEvent)
+    ))) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       setHeadPosition(head + (event.key === 'ArrowLeft' ? -1 : 1));
@@ -79,15 +89,10 @@ export const InfiniteTapeDock: React.FC = () => {
       return;
     }
 
-    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && allSymbols.includes(event.key)) {
       event.preventDefault();
-      if (allSymbols.includes(event.key)) {
-        setTapeCell(head, event.key);
-        setTapeError(null);
-        tapeStripRef.current?.focus();
-      } else {
-        setTapeError(`Символ «${event.key}» отсутствует в алфавите.`);
-      }
+      setTapeCell(head, event.key);
+      setTapeError(null);
     }
   };
 
@@ -112,22 +117,25 @@ export const InfiniteTapeDock: React.FC = () => {
       {/* Tape Sub-toolbar */}
       <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50/60 dark:bg-zinc-950/60">
         {/* Quick word input */}
-        <form onSubmit={handleApplyInputWord} className="flex items-center gap-1.5 flex-1 max-w-sm">
+        <form onSubmit={handleApplyInputWord} tabIndex={-1} className="flex items-center gap-1.5 flex-1 max-w-sm">
           <input
             type="text"
-            placeholder="Входное слово на ленту (напр. 10110)..."
+            placeholder={t("Входное слово на ленту (напр. 10110)...")}
             value={inputWord}
+            data-empty-tape-input={inputWord === '' ? '' : undefined}
+            disabled={tapeLocked}
             onChange={(e) => {
               setInputWord(e.target.value);
               setTapeError(null);
             }}
-            className="flex-1 px-2.5 py-1 text-xs font-mono rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-sky-500"
+            className="flex-1 px-2.5 py-1 text-xs font-mono rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-sky-500 disabled:opacity-50"
           />
           <button
             type="submit"
-            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-zinc-800 dark:bg-zinc-200 hover:bg-zinc-700 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors"
+            disabled={tapeLocked}
+            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-zinc-800 dark:bg-zinc-200 hover:bg-zinc-700 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors disabled:opacity-50"
           >
-            <span>Загрузить</span>
+            <span>{t("Загрузить")}</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </form>
@@ -145,19 +153,21 @@ export const InfiniteTapeDock: React.FC = () => {
           <button
             type="button"
             onClick={saveTapeToInitialBuffer}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-colors"
-            title="Зафиксировать текущую ленту как начальное состояние (Save Buffer)"
+            disabled={tapeLocked}
+            className="flex items-center gap-1 px-2 py-1 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-colors disabled:opacity-50"
+            title={t("Зафиксировать текущую ленту как начальное состояние (Save Buffer)")}
           >
             <Save className="w-3 h-3 text-zinc-500" />
-            <span className="hidden sm:inline font-sans">В буфер</span>
+            <span className="hidden sm:inline font-sans">{t("В буфер")}</span>
           </button>
 
           <button
             type="button"
             onClick={clearTape}
-            className="p-1 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-500 hover:text-rose-500 border border-zinc-200 dark:border-zinc-700 transition-colors"
-            title="Очистить ленту"
-            aria-label="Очистить ленту"
+            disabled={tapeLocked}
+            className="p-1 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-500 hover:text-rose-500 border border-zinc-200 dark:border-zinc-700 transition-colors disabled:opacity-50"
+            title={t("Очистить ленту")}
+            aria-label={t("Очистить ленту")}
           >
             <Eraser className="w-3.5 h-3.5" />
           </button>
@@ -167,8 +177,8 @@ export const InfiniteTapeDock: React.FC = () => {
               type="button"
               onClick={() => setRangeOffset((r) => r - 5)}
               className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-l transition-colors"
-              title="Прокрутить ленту влево (−5 ячеек)"
-              aria-label="Прокрутить ленту влево"
+              title={t("Прокрутить ленту влево (−5 ячеек)")}
+              aria-label={t("Прокрутить ленту влево")}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -177,17 +187,17 @@ export const InfiniteTapeDock: React.FC = () => {
                 type="button"
                 onClick={() => setRangeOffset(0)}
                 className="px-1.5 py-0.5 text-[10px] font-sans hover:bg-zinc-200 dark:hover:bg-zinc-700 text-amber-600 dark:text-amber-400 border-x border-zinc-200 dark:border-zinc-700 transition-colors"
-                title="Вернуть вид к головке"
+                title={t("Вернуть вид к головке")}
               >
-                К головке
+                {t("К головке")}
               </button>
             )}
             <button
               type="button"
               onClick={() => setRangeOffset((r) => r + 5)}
               className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-r transition-colors"
-              title="Прокрутить ленту вправо (+5 ячеек)"
-              aria-label="Прокрутить ленту вправо"
+              title={t("Прокрутить ленту вправо (+5 ячеек)")}
+              aria-label={t("Прокрутить ленту вправо")}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -200,11 +210,6 @@ export const InfiniteTapeDock: React.FC = () => {
         ref={tapeStripRef}
         data-tape-strip
         tabIndex={0}
-        onMouseEnter={() => {
-          const active = document.activeElement as HTMLElement | null;
-          if (active && (active.matches('input, textarea, select') || active.isContentEditable)) return;
-          tapeStripRef.current?.focus({ preventScroll: true });
-        }}
         onKeyDown={handleTapeKeyDown}
         onWheel={(e) => {
           const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -212,7 +217,9 @@ export const InfiniteTapeDock: React.FC = () => {
             setRangeOffset((r) => r + (delta > 0 ? 1 : -1));
           }
         }}
-        aria-label="Лента Тьюринга. Стрелки перемещают головку, Backspace очищает ячейку, символ алфавита записывает его."
+        aria-label={tapeLocked
+          ? t("Лента Тьюринга. Редактирование недоступно во время выполнения.")
+          : t("Лента Тьюринга. Стрелки перемещают головку, Backspace очищает ячейку, символ алфавита записывает его.")}
         className="py-2.5 px-4 overflow-x-auto flex items-center justify-center gap-1 bg-zinc-100/60 dark:bg-zinc-950 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sky-500/50"
       >
         {visibleCells.map((pos) => {
@@ -232,19 +239,21 @@ export const InfiniteTapeDock: React.FC = () => {
 
               {/* Cell Box */}
               <div
-                onClick={() => {
+                onClick={tapeLocked ? undefined : () => {
                   setHeadPosition(pos);
                   setTapeError(null);
                   tapeStripRef.current?.focus();
                 }}
-                className={`relative w-9 h-11 rounded-sm flex items-center justify-center font-mono text-sm cursor-pointer transition-colors border select-none ${
+                className={`relative w-9 h-11 rounded-sm flex items-center justify-center font-mono text-sm transition-colors border select-none ${
+                  tapeLocked ? '' : 'cursor-pointer'
+                } ${
                   isHead
                     ? 'bg-amber-500/10 dark:bg-amber-400/10 border-amber-500 text-amber-700 dark:text-amber-300 font-extrabold shadow-sm'
                     : isVisited
                     ? 'bg-white dark:bg-zinc-900 border-zinc-300 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 font-bold hover:border-zinc-400 dark:hover:border-zinc-500'
                     : 'bg-zinc-50/50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-600 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
-                title={`Ячейка [${pos}]. Кликните и введите символ с клавиатуры (Backspace — очистить).`}
+                title={tapeLocked ? t("Ячейка [{0}]", pos) : t("Ячейка [{0}]. Кликните и введите символ с клавиатуры (Backspace — очистить).", pos)}
               >
                 <span className={isBlank ? 'text-zinc-400 dark:text-zinc-600 font-light' : 'font-bold'}>
                   {cellValue}

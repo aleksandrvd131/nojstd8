@@ -64,7 +64,6 @@ describe('diagram image export', () => {
       expect(document.documentElement).toHaveClass('dark', 'exporting-diagram');
       expect(options?.filter?.(control)).toBe(false);
       expect(options?.filter?.(badge)).toBe(false);
-      expect(document.head.textContent).toContain('[title="Добавить правило перехода"] { display: none !important; }');
       return 'data:image/png;base64,test';
     });
     await exportDiagramAsImage(canvas, { theme: 'dark' });

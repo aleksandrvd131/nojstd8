@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { useEffect, useRef } from 'react';
 import { useTuringStore } from '../../store/useTuringStore';
 import {
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 
 export const DebuggerControls: React.FC = () => {
+  const { t, message } = useTranslation();
   const runtime = useTuringStore((s) => s.runtime);
   const tapeError = useTuringStore((s) => s.tapeError);
   const isRunning = useTuringStore((s) => s.isRunning);
@@ -58,20 +60,24 @@ export const DebuggerControls: React.FC = () => {
 
   const isHaltedOrError = runtime.status === 'halted' || runtime.status === 'error';
   const displayStatus = tapeError ? 'error' : runtime.status;
-  const displayMessage = tapeError || runtime.statusMessage || 'Готов к исполнению';
+  const statusMessage = tapeError || runtime.statusMessage;
+  const displayMessage = statusMessage ? message(statusMessage) : t("Готов к исполнению");
   const isProblem = Boolean(tapeError) || runtime.status === 'error' ||
     (runtime.status === 'halted' && runtime.statusMessage?.includes('нет перехода'));
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 bg-white dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 text-xs">
       {/* Playback Controls & Shortcuts */}
-      <div className="flex items-center gap-1.5">
+      <div tabIndex={-1} className="flex items-center gap-1.5">
         {/* Reset Button */}
         <button
           type="button"
-          onClick={resetExecution}
+          onClick={(event) => {
+            resetExecution();
+            event.currentTarget.parentElement?.focus();
+          }}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-colors"
-          title="Сброс в начальное состояние [Esc]"
+          title={t("Сброс в начальное состояние [Esc]")}
         >
           <RotateCcw className="w-3.5 h-3.5 text-zinc-500" />
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
@@ -85,11 +91,11 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepBack}
           disabled={runtime.history.length === 0}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title="Шаг назад [←]"
+          title={t("Шаг назад [Q / ←]")}
         >
           <SkipBack className="w-3.5 h-3.5" />
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
-            ←
+            Q
           </span>
         </button>
 
@@ -99,11 +105,11 @@ export const DebuggerControls: React.FC = () => {
             type="button"
             onClick={pauseRunning}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-medium shadow-sm transition-colors"
-            title="Пауза [R]"
+            title={t("Пауза [Enter]")}
           >
             <Pause className="w-3.5 h-3.5 fill-current" />
-            <span>Пауза</span>
-            <span className="font-mono text-[10px] opacity-80">[R]</span>
+            <span>{t("Пауза")}</span>
+            <span className="font-mono text-[10px] opacity-80">[Enter]</span>
           </button>
         ) : (
           <button
@@ -111,11 +117,11 @@ export const DebuggerControls: React.FC = () => {
             onClick={startRunning}
             disabled={isHaltedOrError}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-medium shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            title="Непрерывное выполнение [R]"
+            title={t("Непрерывное выполнение [Enter]")}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Запуск</span>
-            <span className="font-mono text-[10px] opacity-80">[R]</span>
+            <span>{t("Запуск")}</span>
+            <span className="font-mono text-[10px] opacity-80">[Enter]</span>
           </button>
         )}
 
@@ -125,12 +131,12 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepForward}
           disabled={isHaltedOrError}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title="Один такт вперед [Space / →]"
+          title={t("Один такт вперед [E / →]")}
         >
           <SkipForward className="w-3.5 h-3.5" />
-          <span>Шаг</span>
+          <span>{t("Шаг")}</span>
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
-            Space
+            E
           </span>
         </button>
 
@@ -139,10 +145,10 @@ export const DebuggerControls: React.FC = () => {
           onClick={fastRun}
           disabled={isHaltedOrError || isFastRunning}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title="Выполнить до остановки или ошибки (не более 10000 шагов)"
+          title={t("Выполнить до остановки или ошибки (не более 10000 шагов)")}
         >
           <Zap className="w-3.5 h-3.5" />
-          <span>Быстрый запуск</span>
+          <span>{t("Быстрый запуск")}</span>
         </button>
 
         {/* Speed Slider */}
@@ -156,7 +162,7 @@ export const DebuggerControls: React.FC = () => {
             value={830 - executionSpeedMs}
             onChange={(e) => setExecutionSpeedMs(830 - Number(e.target.value))}
             className="w-16 accent-zinc-700 dark:accent-zinc-300 h-1 cursor-pointer"
-            title={`Интервал шага: ${executionSpeedMs} мс`}
+            title={t("Интервал шага: {0} мс", executionSpeedMs)}
           />
           <span className="font-mono text-[10px] text-zinc-500 w-10 text-right">
             {executionSpeedMs}ms

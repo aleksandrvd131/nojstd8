@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
@@ -8,6 +9,7 @@ import { Play, CheckCircle2, XCircle, CircleDot } from 'lucide-react';
 import clsx from 'clsx';
 
 export const StateNode = memo(({ id, data, selected }: NodeProps) => {
+  const { t } = useTranslation();
   const nodeData = data as unknown as StateNodeData;
   const isCurrent = useTuringStore((s) => getRootExecutionNodeId(s.runtime) === id);
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
@@ -39,22 +41,22 @@ export const StateNode = memo(({ id, data, selected }: NodeProps) => {
       <div data-canvas-node-content="" className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           {isInitial && (
-            <span className="flex-shrink-0 text-emerald-600 dark:text-emerald-400" title="Начальное состояние">
+            <span className="flex-shrink-0 text-emerald-600 dark:text-emerald-400" title={t("Начальное состояние")}>
               <Play className="w-3 h-3 fill-current" />
             </span>
           )}
           {isAccept && (
-            <span className="flex-shrink-0 text-teal-600 dark:text-teal-400" title="Допускающее состояние">
+            <span className="flex-shrink-0 text-teal-600 dark:text-teal-400" title={t("Допускающее состояние")}>
               <CheckCircle2 className="w-3 h-3" />
             </span>
           )}
           {isReject && (
-            <span className="flex-shrink-0 text-rose-600 dark:text-rose-400" title="Отвергающее состояние">
+            <span className="flex-shrink-0 text-rose-600 dark:text-rose-400" title={t("Отвергающее состояние")}>
               <XCircle className="w-3 h-3" />
             </span>
           )}
           {isHalt && !isAccept && !isReject && (
-            <span className="flex-shrink-0 text-amber-600 dark:text-amber-400" title="Состояние останова">
+            <span className="flex-shrink-0 text-amber-600 dark:text-amber-400" title={t("Состояние останова")}>
               <CircleDot className="w-3 h-3" />
             </span>
           )}

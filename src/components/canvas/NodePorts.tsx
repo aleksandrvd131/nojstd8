@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { sides, type Side, type Role } from '../../engine/ports';
@@ -66,6 +67,7 @@ export function createPortRolesStore(initial: PortRoleMap = new Map()) {
 }
 
 export function NodePorts({ id }: { id: string }) {
+  const { t } = useTranslation();
   const source = useContext(PortRoles);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -84,7 +86,7 @@ export function NodePorts({ id }: { id: string }) {
     const role = roles?.[side];
     return <Handle key={side} id={side} position={positions[side]}
       type={role === 'in' ? 'target' : 'source'}
-      title={role === 'in' ? 'Вход' : role === 'out' ? 'Выход' : 'Свободная точка'}
+      title={role === 'in' ? t("Вход") : role === 'out' ? t("Выход") : t("Свободная точка")}
       className={`!w-2.5 !h-2.5 !border-2 !border-white dark:!border-zinc-900 ${
         role === 'in' ? '!bg-sky-500 !rounded-full' : role === 'out' ? '!bg-amber-500 !rounded-sm' : '!bg-zinc-400 !rounded-full'
       }`} />;

@@ -1,17 +1,22 @@
-import React, { useState } from 'react';
-import { useTuringStore, useActiveProject, ALPHABET_PRESETS } from '../../store/useTuringStore';
+import { useTranslation } from '../../i18n/useTranslation';
+import React, { useCallback, useState } from 'react';
+import { isPlaybackActive, useTuringStore, useActiveProject, ALPHABET_PRESETS } from '../../store/useTuringStore';
 import { BlankSymbolType } from '../../types/turing';
 import { X, Plus, Trash2, Edit3, Check, BookOpen, AlertCircle } from 'lucide-react';
+import { RightDrawer } from './RightDrawer';
 
 const RESERVED_SYMBOLS = new Set(['L', 'R', 'N', '<', '>', '.']);
 
 export const AlphabetBuilder: React.FC = () => {
+  const { t } = useTranslation();
   const isAlphabetModalOpen = useTuringStore((s) => s.isAlphabetModalOpen);
   const setAlphabetModalOpen = useTuringStore((s) => s.setAlphabetModalOpen);
+  const closeAlphabet = useCallback(() => setAlphabetModalOpen(false), [setAlphabetModalOpen]);
   const setAlphabetSymbols = useTuringStore((s) => s.setAlphabetSymbols);
   const setBlankSymbol = useTuringStore((s) => s.setBlankSymbol);
   const applyAlphabetPreset = useTuringStore((s) => s.applyAlphabetPreset);
   const refactorSymbol = useTuringStore((s) => s.refactorSymbol);
+  const tapeLocked = useTuringStore(isPlaybackActive);
 
   const project = useActiveProject();
   const { symbols, blankSymbol } = project.alphabet;
@@ -32,17 +37,17 @@ export const AlphabetBuilder: React.FC = () => {
     if (!trimmed) return;
 
     if (RESERVED_SYMBOLS.has(trimmed)) {
-      setErrorMessage(`Символ '${trimmed}' зарезервирован для команд сдвига (L, R, N, <, >, .).`);
+      setErrorMessage(t("Символ '{0}' зарезервирован для команд сдвига (L, R, N, <, >, .).", trimmed));
       return;
     }
 
     if (trimmed === blankSymbol) {
-      setErrorMessage(`Символ '${trimmed}' уже используется как пустой символ.`);
+      setErrorMessage(t("Символ '{0}' уже используется как пустой символ.", trimmed));
       return;
     }
 
     if (symbols.includes(trimmed)) {
-      setErrorMessage(`Символ '${trimmed}' уже есть в алфавите.`);
+      setErrorMessage(t("Символ '{0}' уже есть в алфавите.", trimmed));
       return;
     }
 
@@ -52,7 +57,7 @@ export const AlphabetBuilder: React.FC = () => {
 
   const handleRemoveSymbol = (sym: string) => {
     if (symbols.length <= 1) {
-      setErrorMessage('В алфавите должен оставаться как минимум один рабочий символ.');
+      setErrorMessage(t("В алфавите должен оставаться как минимум один рабочий символ."));
       return;
     }
     setAlphabetSymbols(symbols.filter((s) => s !== sym));
@@ -72,12 +77,12 @@ export const AlphabetBuilder: React.FC = () => {
     }
 
     if (RESERVED_SYMBOLS.has(trimmed)) {
-      setErrorMessage(`Символ '${trimmed}' зарезервирован.`);
+      setErrorMessage(t("Символ '{0}' зарезервирован.", trimmed));
       return;
     }
 
     if (symbols.includes(trimmed) && trimmed !== oldSym) {
-      setErrorMessage(`Символ '${trimmed}' уже присутствует в алфавите.`);
+      setErrorMessage(t("Символ '{0}' уже присутствует в алфавите.", trimmed));
       return;
     }
 
@@ -86,31 +91,32 @@ export const AlphabetBuilder: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-2xl p-6">
+    <RightDrawer id="alphabet-drawer" label={t("Конструктор & Валидатор Алфавита")} onClose={closeAlphabet}>
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
-          <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 p-5 dark:border-zinc-800">
+          <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-                Конструктор & Валидатор Алфавита
-              </h3>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                {t("Конструктор & Валидатор Алфавита")}
+              </h2>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Внешний алфавит ленты с авторефакторингом правил
+                {t("Внешний алфавит ленты с авторефакторингом правил")}
               </p>
             </div>
           </div>
           <button
-            onClick={() => setAlphabetModalOpen(false)}
+            onClick={closeAlphabet}
+            aria-label={t("Закрыть алфавит")}
             className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {errorMessage && (
           <div className="mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -118,10 +124,11 @@ export const AlphabetBuilder: React.FC = () => {
           </div>
         )}
 
+        <fieldset disabled={tapeLocked} className="min-w-0 disabled:opacity-50">
         {/* Presets */}
         <div className="mt-4">
           <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
-            Готовые академические пресеты
+            {t("Готовые академические пресеты")}
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {Object.entries(ALPHABET_PRESETS).map(([key, preset]) => (
@@ -132,7 +139,7 @@ export const AlphabetBuilder: React.FC = () => {
                 className="p-2.5 text-left rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-sky-400 dark:hover:border-sky-600 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 transition-all group"
               >
                 <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200 group-hover:text-sky-600">
-                  {preset.name}
+                  {t(preset.name)}
                 </div>
                 <div className="text-[11px] font-mono text-zinc-400 mt-1 truncate">
                   {preset.symbols.join(', ')}
@@ -145,7 +152,7 @@ export const AlphabetBuilder: React.FC = () => {
         {/* Blank symbol configuration */}
         <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800">
           <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
-            Обозначение пустого символа (Blank Symbol)
+            {t("Обозначение пустого символа (Blank Symbol)")}
           </label>
           <div className="grid grid-cols-4 gap-2">
             {(['λ', '_', '␣', 'a0'] as BlankSymbolType[]).map((blank) => (
@@ -159,7 +166,7 @@ export const AlphabetBuilder: React.FC = () => {
                     : 'bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-sky-300'
                 }`}
               >
-                {blank === '_' ? '_ (подчерк)' : blank === 'λ' ? 'λ (лямбда)' : blank === '␣' ? '␣ (пробел)' : 'a0'}
+                {blank === '_' ? t("_ (подчерк)") : blank === 'λ' ? t("λ (лямбда)") : blank === '␣' ? t("␣ (пробел)") : 'a0'}
               </button>
             ))}
           </div>
@@ -168,7 +175,7 @@ export const AlphabetBuilder: React.FC = () => {
         {/* Active alphabet symbols */}
         <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800">
           <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
-            Рабочие символы ({symbols.length})
+            {t("Рабочие символы (")}{symbols.length})
           </label>
 
           <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-2 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl border border-zinc-200 dark:border-zinc-800">
@@ -214,7 +221,7 @@ export const AlphabetBuilder: React.FC = () => {
                         type="button"
                         onClick={() => handleStartRename(sym)}
                         className="text-zinc-400 hover:text-sky-500 transition-colors"
-                        title="Переименовать символ с авторефакторингом правил"
+                        title={t("Переименовать символ с авторефакторингом правил")}
                       >
                         <Edit3 className="w-3 h-3" />
                       </button>
@@ -222,7 +229,7 @@ export const AlphabetBuilder: React.FC = () => {
                         type="button"
                         onClick={() => handleRemoveSymbol(sym)}
                         className="text-zinc-400 hover:text-rose-500 transition-colors"
-                        title="Удалить символ"
+                        title={t("Удалить символ")}
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -237,7 +244,7 @@ export const AlphabetBuilder: React.FC = () => {
           <form onSubmit={handleAddSymbol} className="flex gap-2 mt-3">
             <input
               type="text"
-              placeholder="Добавить символ (букву, цифру, спецзнак)..."
+              placeholder={t("Добавить символ (букву, цифру, спецзнак)...")}
               value={newChar}
               onChange={(e) => setNewChar(e.target.value)}
               className="flex-1 px-3 py-2 text-xs font-mono rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:ring-2 focus:ring-sky-500"
@@ -247,22 +254,23 @@ export const AlphabetBuilder: React.FC = () => {
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-sky-600 hover:bg-sky-500 text-white shadow-sm"
             >
               <Plus className="w-4 h-4" />
-              Добавить
+              {t("Добавить")}
             </button>
           </form>
         </div>
+        </fieldset>
+        </div>
 
         {/* Footer */}
-        <div className="flex justify-end mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+        <div className="flex shrink-0 justify-end border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <button
             type="button"
-            onClick={() => setAlphabetModalOpen(false)}
+            onClick={closeAlphabet}
             className="px-5 py-2 text-xs font-semibold rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 transition-colors"
           >
-            Готово
+            {t("Готово")}
           </button>
         </div>
-      </div>
-    </div>
+    </RightDrawer>
   );
 };

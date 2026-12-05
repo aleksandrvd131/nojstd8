@@ -48,9 +48,11 @@ export interface ConfirmModalData {
 }
 
 export type CanvasBackgroundVariant = 'dots' | 'lines' | 'none';
+export type Language = 'ru' | 'en';
 
 export interface UiSlice {
   theme: 'light' | 'dark';
+  language: Language;
   activeTab: 'check' | 'tests';
   isInspectorOpen: boolean;
   tapeError: string | null;
@@ -73,6 +75,7 @@ export interface UiSlice {
   canvasBackground: CanvasBackgroundVariant;
 
   setTheme: (theme: 'light' | 'dark') => void;
+  setLanguage: (language: Language) => void;
   toggleTheme: () => void;
   setActiveTab: (tab: 'check' | 'tests') => void;
   setInspectorOpen: (open: boolean) => void;

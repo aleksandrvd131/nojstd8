@@ -9,6 +9,10 @@ import {
   operationRepeatCount,
 } from '../types/turing';
 import { compileOperationalDiagramTo4Tuples } from './transpiler';
+import type { Language } from '../store/types';
+
+const reportText = (language: Language) => (russian: string, english: string) =>
+  language === 'en' ? english : russian;
 
 function nodeLabel(node: TuringNode): string {
   const data = node.data as Partial<OperationNodeData>;
@@ -106,61 +110,66 @@ function formatRuleCondition(
 /**
  * Generate LaTeX code for university lab reports
  */
-export function exportToLaTeX(project: ProjectSession): string {
+export function exportToLaTeX(project: ProjectSession, language: Language = 'ru'): string {
+  const text = reportText(language);
   const { mode, subMode, alphabet, rules5, rules4, nodes, edges, subMachines } = project;
   const blank = escapeLatex(alphabet.blankSymbol);
   const symbols = alphabet.symbols.map(escapeLatex).join(', ');
   const states = nodes.map((n) => latexNodeLabel(n, true)).join(', ');
 
-  let latex = `% Отчет по Машине Тьюринга: ${project.name}\n`;
-  latex += `% Сгенерировано в nojstd\n\n`;
-  latex += `\\subsection*{Формальное определение машины Тьюринга}\n`;
-  latex += `Формально машина Тьюринга задается кортежем:\n`;
+  let latex = `% ${text('Отчет по Машине Тьюринга', 'Turing machine report')}: ${project.name}\n`;
+  latex += `% ${text('Сгенерировано в nojstd', 'Generated with nojstd')}\n\n`;
+  latex += `\\subsection*{${text('Формальное определение машины Тьюринга', 'Formal definition of the Turing machine')}}\n`;
+  latex += `${text('Формально машина Тьюринга задается кортежем:', 'The Turing machine is defined by the following tuple:')}\n`;
   latex += `\\[ M = \\langle Q, \\Sigma, \\Gamma, \\delta, q_0, B, F \\rangle \\]\n`;
   latex += `\\begin{itemize}\n`;
-  latex += `  \\item Множество состояний: $Q = \\{ ${states} \\}$\n`;
-  latex += `  \\item Входной алфавит: $\\Sigma = \\{ ${symbols} \\}$\n`;
-  latex += `  \\item Алфавит ленты: $\\Gamma = \\{ ${symbols}, ${blank} \\}$\n`;
-  latex += `  \\item Пустой символ: $B = '${blank}'$\n`;
-  latex += `  \\item Режим работы: ${
+  latex += `  \\item ${text('Множество состояний', 'Set of states')}: $Q = \\{ ${states} \\}$\n`;
+  latex += `  \\item ${text('Входной алфавит', 'Input alphabet')}: $\\Sigma = \\{ ${symbols} \\}$\n`;
+  latex += `  \\item ${text('Алфавит ленты', 'Tape alphabet')}: $\\Gamma = \\{ ${symbols}, ${blank} \\}$\n`;
+  latex += `  \\item ${text('Пустой символ', 'Blank symbol')}: $B = '${blank}'$\n`;
+  latex += `  \\item ${text('Режим работы', 'Operating mode')}: ${
     mode === '5-tuple'
-      ? "Пятёрки $(q, a, a', d, q')$"
+      ? text("Пятёрки $(q, a, a', d, q')$", "Five-tuples $(q, a, a', d, q')$")
       : subMode === 'operational'
-      ? 'Операционная диаграмма VTM (четвёрки)'
-      : "Четвёрки $(q, a, C, q')$"
+      ? text('Операционная диаграмма VTM (четвёрки)', 'Operational VTM diagram (four-tuples)')
+      : text("Четвёрки $(q, a, C, q')$", "Four-tuples $(q, a, C, q')$")
   }\n`;
   latex += `\\end{itemize}\n\n`;
 
-  latex += `\\subsection*{Таблица команд и переходов}\n`;
+  latex += `\\subsection*{${text('Таблица команд и переходов', 'Commands and transitions')}}\n`;
+  const tableHeader = (columns: string[]) => `${columns.map((column) => `\\textbf{${column}}`).join(' & ')} \\\\ \\hline\n`;
+  const currentState = text('Текущее сост.', 'Current state');
+  const symbol = text('Символ', 'Symbol');
+  const nextState = text('След. сост.', 'Next state');
 
   if (mode === '5-tuple') {
     latex += `\\begin{table}[h!]\n\\centering\n`;
     latex += `\\begin{tabular}{|c|c|c|c|c|}\n\\hline\n`;
-    latex += `\\textbf{Текущее сост.} & \\textbf{Символ} & \\textbf{Новый символ} & \\textbf{Сдвиг} & \\textbf{След. сост.} \\\\ \\hline\n`;
+    latex += tableHeader([currentState, symbol, text('Новый символ', 'New symbol'), text('Сдвиг', 'Move'), nextState]);
     for (const r of rules5) {
       latex += `$${escapeLatex(r.fromState)}$ & '$${escapeLatex(r.readSymbol)}$' & '$${escapeLatex(r.writeSymbol)}$' & $${escapeLatex(r.move)}$ & $${escapeLatex(r.toState)}$ \\\\ \\hline\n`;
     }
-    latex += `\\end{tabular}\n\\caption{Таблица переходов в 5-кортежах}\n\\end{table}\n`;
+    latex += `\\end{tabular}\n\\caption{${text('Таблица переходов в 5-кортежах', 'Five-tuple transition table')}}\n\\end{table}\n`;
   } else if (subMode === 'operational') {
     const compiled = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines);
     latex += `\\begin{table}[h!]\n\\centering\n`;
     latex += `\\begin{tabular}{|c|c|c|}\n\\hline\n`;
-    latex += `\\textbf{Узел} & \\textbf{Условие перехода} & \\textbf{След. узел} \\\\ \\hline\n`;
+    latex += tableHeader([text('Узел', 'Node'), text('Условие перехода', 'Transition condition'), text('След. узел', 'Next node')]);
     for (const e of edges) {
       const conds = (e.data?.rules || [])
         .map((r) => escapeLatex(formatRuleCondition(r, mode, subMode)).replace(/¬/g, '$\\neg$'))
         .join(', ');
       latex += `$${escapeLatex(e.source)}$ & ${conds || '$\\varepsilon$'} & $${escapeLatex(e.target)}$ \\\\ \\hline\n`;
     }
-    latex += `\\end{tabular}\n\\caption{Переходы операционной диаграммы VTM (${compiled.length} скомпилированных 4-кортежей)}\n\\end{table}\n`;
+    latex += `\\end{tabular}\n\\caption{${text('Переходы операционной диаграммы VTM', 'Operational VTM transitions')} (${compiled.length} ${text('скомпилированных 4-кортежей', 'compiled four-tuples')})}\n\\end{table}\n`;
   } else {
     latex += `\\begin{table}[h!]\n\\centering\n`;
     latex += `\\begin{tabular}{|c|c|c|c|}\n\\hline\n`;
-    latex += `\\textbf{Текущее сост.} & \\textbf{Символ} & \\textbf{Команда} & \\textbf{След. сост.} \\\\ \\hline\n`;
+    latex += tableHeader([currentState, symbol, text('Команда', 'Command'), nextState]);
     for (const r of rules4) {
       latex += `$${escapeLatex(r.fromState)}$ & '$${escapeLatex(r.readSymbol)}$' & '$${escapeLatex(r.command)}$' & $${escapeLatex(r.toState)}$ \\\\ \\hline\n`;
     }
-    latex += `\\end{tabular}\n\\caption{Таблица переходов в 4-кортежах}\n\\end{table}\n`;
+    latex += `\\end{tabular}\n\\caption{${text('Таблица переходов в 4-кортежах', 'Four-tuple transition table')}}\n\\end{table}\n`;
   }
 
   return latex;
@@ -169,10 +178,11 @@ export function exportToLaTeX(project: ProjectSession): string {
 /**
  * Generate LaTeX TikZ diagram for Overleaf / reports
  */
-export function exportToTikZ(project: ProjectSession): string {
+export function exportToTikZ(project: ProjectSession, language: Language = 'ru'): string {
+  const text = reportText(language);
   const { mode, subMode, nodes, edges } = project;
-  let tikz = `% TikZ диаграмма для Машины Тьюринга: ${project.name}\n`;
-  tikz += `% Требует: \\usepackage{tikz} и \\usetikzlibrary{automata, positioning, arrows.meta}\n\n`;
+  let tikz = `% ${text('TikZ диаграмма для Машины Тьюринга', 'TikZ diagram for the Turing machine')}: ${project.name}\n`;
+  tikz += `% ${text('Требует', 'Requires')}: \\usepackage{tikz} ${text('и', 'and')} \\usetikzlibrary{automata, positioning, arrows.meta}\n\n`;
   tikz += `\\begin{tikzpicture}[->, >=Stealth, shorten >=1pt, auto, semithick]\n`;
   tikz += `  \\tikzstyle{every state}=[fill=white, draw=black, text=black, minimum size=1.1cm]\n\n`;
 
@@ -284,12 +294,16 @@ export function exportToPlantUML(project: ProjectSession): string {
 /**
  * Generate Markdown Table
  */
-export function exportToMarkdown(project: ProjectSession): string {
+export function exportToMarkdown(project: ProjectSession, language: Language = 'ru'): string {
+  const text = reportText(language);
   const { mode, subMode, rules5, rules4, nodes, edges, alphabet, subMachines } = project;
-  let md = `### Таблица переходов машины Тьюринга: ${project.name}\n\n`;
+  let md = `### ${text('Таблица переходов машины Тьюринга', 'Turing machine transition table')}: ${project.name}\n\n`;
+  const state = text('Состояние', 'State');
+  const symbol = text('Символ', 'Symbol');
+  const nextState = text('След. сост.', 'Next state');
 
   if (mode === '5-tuple') {
-    md += `| Состояние $q$ | Символ $a$ | Запись $a'$ | Сдвиг $d$ | След. сост. $q'$ |\n`;
+    md += `| ${state} $q$ | ${symbol} $a$ | ${text('Запись', 'Write')} $a'$ | ${text('Сдвиг', 'Move')} $d$ | ${nextState} $q'$ |\n`;
     md += `| :---: | :---: | :---: | :---: | :---: |\n`;
     for (const r of rules5) {
       md += `| \`${r.fromState}\` | \`${r.readSymbol}\` | \`${r.writeSymbol}\` | \`${r.move}\` | \`${r.toState}\` |\n`;
@@ -299,7 +313,7 @@ export function exportToMarkdown(project: ProjectSession): string {
       subMode === 'operational'
         ? compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines)
         : rules4;
-    md += `| Состояние $q$ | Символ $a$ | Команда $C$ | След. сост. $q'$ |\n`;
+    md += `| ${state} $q$ | ${symbol} $a$ | ${text('Команда', 'Command')} $C$ | ${nextState} $q'$ |\n`;
     md += `| :---: | :---: | :---: | :---: |\n`;
     for (const r of effectiveRules4) {
       md += `| \`${r.fromState}\` | \`${r.readSymbol}\` | \`${r.command}\` | \`${r.toState}\` |\n`;

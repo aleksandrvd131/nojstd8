@@ -1,7 +1,8 @@
 {
-  "1": "ports.ts",
-  "5": "turing.ts",
+  "1": "wireLayout.ts",
+  "5": "wireLayoutReference.ts",
+  "6": "exportImage.ts",
   "10": "TuringCanvas.tsx",
-  "34": "exportImage.ts",
+  "11": "turing.ts",
   "49": "simulator.ts"
 }

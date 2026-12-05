@@ -380,10 +380,10 @@ describe('DebuggerControls, ExportModal, HeaderNavbar & SessionManagerDrawer', (
     try {
       render(<DebuggerControls />);
 
-      fireEvent.click(screen.getByTitle('Один такт вперед [Space / →]'));
+      fireEvent.click(screen.getByTitle('Один такт вперед [E / →]'));
       expect(useTuringStore.getState().runtime.stepCount).toBe(1);
 
-      fireEvent.click(screen.getByTitle('Шаг назад [←]'));
+      fireEvent.click(screen.getByTitle('Шаг назад [Q / ←]'));
       expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
       fireEvent.click(screen.getByRole('button', { name: /^Запуск/i }));

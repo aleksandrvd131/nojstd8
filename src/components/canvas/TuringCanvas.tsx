@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -21,7 +22,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-import { useActiveProject, useTuringStore } from '../../store/useTuringStore';
+import { isPlaybackActive, useActiveProject, useTuringStore } from '../../store/useTuringStore';
 import { nodeBox, pinnedSide, sides } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import { useDiagramRouting } from './useDiagramRouting';
@@ -127,7 +128,9 @@ function sameWire(previous: Wire | undefined, next: Wire | undefined) {
 }
 
 const TuringCanvasInner: React.FC = () => {
+  const { t, message } = useTranslation();
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
+  const playbackActive = useTuringStore(isPlaybackActive);
   const theme = useTuringStore((s) => s.theme);
   const canvasBackground = useTuringStore((s) => s.canvasBackground);
   const showMiniMap = useTuringStore((s) => s.showMiniMap);
@@ -377,7 +380,7 @@ const TuringCanvasInner: React.FC = () => {
     .find((code) => !getProjectFunctionCodeError(activeProject, code));
   const functionCodeError = suggestedFunctionCode
     ? getProjectFunctionCodeError(activeProject, functionCode)
-    : 'Нет свободных букв для новой функции.';
+    : t("Нет свободных букв для новой функции.");
 
   const handlePaneContextMenu = useCallback(
     (event: React.MouseEvent | MouseEvent) => {
@@ -544,7 +547,7 @@ const TuringCanvasInner: React.FC = () => {
     if (addProjectFunction(selectedFunctionProjectId, functionCode, functionPosition)) {
       setFunctionPosition(null);
     } else {
-      setFunctionImportError('Не удалось добавить функцию на схему.');
+      setFunctionImportError(t("Не удалось добавить функцию на схему."));
     }
   };
 
@@ -556,10 +559,10 @@ const TuringCanvasInner: React.FC = () => {
           type="button"
           aria-pressed={selectionMode}
           onClick={() => { setSelectionMode((value) => !value); setContextMenu(null); }}
-          title="Режим выделения: выделите узлы правой кнопкой мыши, затем перетащите левой"
+          title={t("Режим выделения: выделите узлы правой кнопкой мыши, затем перетащите левой")}
           className={`flex items-center gap-1 rounded border px-2 py-1 font-medium ${selectionMode ? 'border-sky-500 bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200' : 'border-zinc-200 bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'}`}
         >
-          <MousePointer2 className="h-3.5 w-3.5" /> Выделение
+          <MousePointer2 className="h-3.5 w-3.5" /> {t("Выделение")}
         </button>
         <button
           type="button"
@@ -567,18 +570,18 @@ const TuringCanvasInner: React.FC = () => {
           onClick={() => {
             const projectId = activeProjectId;
             openConfirmModal({
-              title: 'Очистить холст?',
-              message: 'Все узлы, связи и правила текущей схемы будут удалены. Проект, алфавит и тесты сохранятся. Действие можно отменить.',
-              confirmLabel: 'Очистить',
+              title: t("Очистить холст?"),
+              message: t("Все узлы, связи и правила текущей схемы будут удалены. Проект, алфавит и тесты сохранятся. Действие можно отменить."),
+              confirmLabel: t("Очистить"),
               onConfirm: () => {
                 if (useTuringStore.getState().activeProjectId === projectId) clearCanvas();
               },
             });
           }}
-          title="Очистить холст"
+          title={t("Очистить холст")}
           className="flex items-center gap-1 rounded border border-zinc-200 bg-zinc-100 px-2 py-1 font-medium text-zinc-700 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-rose-950 dark:hover:text-rose-300"
         >
-          <Trash2 className="h-3.5 w-3.5" /> Очистить
+          <Trash2 className="h-3.5 w-3.5" /> {t("Очистить")}
         </button>
         {mode === '5-tuple' || subMode === 'state-graph' ? (
           <>
@@ -586,16 +589,16 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addStateNode('normal')}
               className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Добавить промежуточное состояние (q)"
+              title={t("Добавить промежуточное состояние (q)")}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ Состояние</span>
+              <span>{t("+ Состояние")}</span>
             </button>
             <button
               type="button"
               onClick={() => addStateNode('halt')}
               className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-amber-700 dark:text-amber-400 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Добавить состояние останова (Halt)"
+              title={t("Добавить состояние останова (Halt)")}
             >
               <CircleDot className="w-3.5 h-3.5" />
               <span>+ Halt</span>
@@ -607,7 +610,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('START', 'START')}
               className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800 transition-colors"
-              title="Точка входа START"
+              title={t("Точка входа START")}
             >
               <Play className="w-3 h-3 fill-current" />
               <span>START</span>
@@ -616,7 +619,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('SHIFT_L', 'l')}
               className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Сдвиг влево на 1 ячейку (l)"
+              title={t("Сдвиг влево на 1 ячейку (l)")}
             >
               <ArrowLeft className="w-3 h-3" />
               <span>l</span>
@@ -625,7 +628,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('SHIFT_R', 'r')}
               className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Сдвиг вправо на 1 ячейку (r)"
+              title={t("Сдвиг вправо на 1 ячейку (r)")}
             >
               <ArrowRight className="w-3 h-3" />
               <span>r</span>
@@ -634,7 +637,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('SEARCH_L', 'L')}
               className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Поиск влево до пробела (L)"
+              title={t("Поиск влево до пробела (L)")}
             >
               <ChevronsLeft className="w-3 h-3" />
               <span>L</span>
@@ -643,7 +646,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('SEARCH_R', 'R')}
               className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Поиск вправо до пробела (R)"
+              title={t("Поиск вправо до пробела (R)")}
             >
               <ChevronsRight className="w-3 h-3" />
               <span>R</span>
@@ -654,7 +657,7 @@ const TuringCanvasInner: React.FC = () => {
                 addOperationNode('WRITE_SYM', `[${firstAlphabetSymbol}]`, firstAlphabetSymbol)
               }
               className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
-              title="Запись символа"
+              title={t("Запись символа")}
             >
               <PenTool className="w-3 h-3" />
               <span>[a]</span>
@@ -663,7 +666,7 @@ const TuringCanvasInner: React.FC = () => {
               type="button"
               onClick={() => addOperationNode('FINISH', 'FINISH')}
               className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-300 dark:border-rose-800 transition-colors"
-              title="Точка останова FINISH"
+              title={t("Точка останова FINISH")}
             >
               <Square className="w-3 h-3" />
               <span>FINISH</span>
@@ -677,20 +680,20 @@ const TuringCanvasInner: React.FC = () => {
           type="button"
           onClick={() => setIsVTMCodeOpen((open) => !open)}
           className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-          title="Создать или вставить цепочку блоков из кода"
+          title={t("Создать или вставить цепочку блоков из кода")}
         >
           <Code2 className="h-3.5 w-3.5" />
-          <span>Код</span>
+          <span>{t("Код")}</span>
         </button>
 
         <button
           type="button"
           onClick={handleAutoLayout}
           className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-colors"
-          title="Автоматически расположить узлы (Dagre)"
+          title={t("Автоматически расположить узлы (Dagre)")}
         >
           <LayoutGrid className="w-3.5 h-3.5 text-zinc-500" />
-          <span>Раскладка</span>
+          <span>{t("Раскладка")}</span>
         </button>
 
         <div className="w-[1px] h-4 bg-zinc-200 dark:bg-zinc-800 mx-0.5" />
@@ -700,8 +703,8 @@ const TuringCanvasInner: React.FC = () => {
           onClick={undoEditor}
           disabled={!canUndoEditor}
           className="p-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title="Отменить изменение графа (Ctrl+Z)"
-          aria-label="Отменить изменение графа"
+          title={t("Отменить изменение графа (U / Ctrl+Z)")}
+          aria-label={t("Отменить изменение графа")}
         >
           <Undo2 className="w-3.5 h-3.5" />
         </button>
@@ -710,8 +713,8 @@ const TuringCanvasInner: React.FC = () => {
           onClick={redoEditor}
           disabled={!canRedoEditor}
           className="p-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title="Повторить изменение графа (Ctrl+Shift+Z)"
-          aria-label="Повторить изменение графа"
+          title={t("Повторить изменение графа (R / Ctrl+Shift+Z)")}
+          aria-label={t("Повторить изменение графа")}
         >
           <Redo2 className="w-3.5 h-3.5" />
         </button>
@@ -721,7 +724,7 @@ const TuringCanvasInner: React.FC = () => {
             <div className="w-[1px] h-4 bg-zinc-200 dark:bg-zinc-800 mx-0.5" />
             {(['source', 'target'] as const).map((end) => (
               <label key={end} className="flex items-center gap-1 px-1 text-[11px] text-zinc-600 dark:text-zinc-300">
-                <span>{end === 'source' ? 'Выход' : 'Вход'}</span>
+                <span>{end === 'source' ? t("Выход") : t("Вход")}</span>
                 <select
                   value={pinnedSide(chosenEdge, end) ?? ''}
                   onChange={(event) => {
@@ -739,10 +742,10 @@ const TuringCanvasInner: React.FC = () => {
                   }}
                   className="rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-1 py-0.5 text-[11px]"
                 >
-                  <option value="">Авто</option>
+                  <option value="">{t("Авто")}</option>
                   {sides.map((side, i) => (
                     <option key={side} value={side}>
-                      {['Слева', 'Справа', 'Сверху', 'Снизу'][i]}
+                      {[t("Слева"), t("Справа"), t("Сверху"), t("Снизу")][i]}
                     </option>
                   ))}
                 </select>
@@ -753,7 +756,7 @@ const TuringCanvasInner: React.FC = () => {
       </div>
       {selectionMode && (
         <div className="pointer-events-none absolute bottom-3 left-14 z-10 rounded border border-zinc-300 bg-white/95 px-2 py-1 text-[11px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300">
-          ПКМ — выделить · ЛКМ — переместить · Delete — удалить
+          {t("ПКМ — выделить · ЛКМ — переместить · Delete — удалить")}
         </div>
       )}
       {selectionRect && (
@@ -772,13 +775,13 @@ const TuringCanvasInner: React.FC = () => {
           }`}
         >
           <span>
-            {portError ?? `Конфликт направлений (${[...conflicts].join(', ')}). Выберите переход и измените точку.`}
+            {portError ? message(portError) : t("Конфликт направлений ({0}). Выберите переход и измените точку.", [...conflicts].join(', '))}
           </span>
           {portError && (
             <button
               type="button"
               onClick={clearPortError}
-              aria-label="Закрыть сообщение об ошибке"
+              aria-label={t("Закрыть сообщение об ошибке")}
               className="rounded px-1 text-rose-700 hover:bg-rose-200/70 dark:text-rose-300 dark:hover:bg-rose-900/60"
             >
               ×
@@ -789,12 +792,12 @@ const TuringCanvasInner: React.FC = () => {
       {isVTMCodeOpen && (
         <div className="absolute left-3 top-14 z-20 flex max-h-[calc(100%-4rem)] w-80 flex-col overflow-hidden rounded-md border border-zinc-300 bg-white shadow-lg dark:border-zinc-600 dark:bg-zinc-900">
           <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 text-xs font-medium dark:border-zinc-800">
-            <span>Код</span>
+            <span>{t("Код")}</span>
             <button
               type="button"
               onClick={() => setIsVTMCodeOpen(false)}
               className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-              aria-label="Закрыть панель кода"
+              aria-label={t("Закрыть панель кода")}
             >
               ×
             </button>
@@ -825,6 +828,7 @@ const TuringCanvasInner: React.FC = () => {
         connectionLineType={ConnectionLineType.SmoothStep}
         connectionLineStyle={{ stroke: '#2563eb', strokeWidth: 2.5 }}
         deleteKeyCode={null}
+        disableKeyboardA11y={playbackActive}
         onPaneContextMenu={selectionMode ? (event) => event.preventDefault() : handlePaneContextMenu}
         onNodeContextMenu={handleNodeContextMenu}
         onEdgeContextMenu={(event) => event.preventDefault()}
@@ -868,7 +872,7 @@ const TuringCanvasInner: React.FC = () => {
             className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md overflow-hidden"
           >
             <ControlButton className="react-flow__controls-fitview" onClick={() => fitDiagram()}
-              title="Вписать схему в экран" aria-label="Вписать схему в экран">
+              title={t("Вписать схему в экран")} aria-label={t("Вписать схему в экран")}>
               <Maximize />
             </ControlButton>
           </Controls>
@@ -884,7 +888,7 @@ const TuringCanvasInner: React.FC = () => {
       </ReactFlow></PortRoles.Provider></PortInternalsUpdate.Provider></CompactCanvas.Provider>
       {pending && (
         <div role="status" className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-zinc-100 px-2 py-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-          Расчёт переходов…
+          {t("Расчёт переходов…")}
         </div>
       )}
 
@@ -908,7 +912,7 @@ const TuringCanvasInner: React.FC = () => {
             {contextMenu.nodeId ? (
               <>
                 <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
-                  Узел
+                  {t("Узел")}
                 </div>
                 <button
                   type="button"
@@ -919,7 +923,7 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Удалить узел
+                  {t("Удалить узел")}
                 </button>
                 <div className={menuSeparator} />
                 <button
@@ -930,13 +934,13 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Ввести код…
+                  {t("Ввести код…")}
                 </button>
               </>
             ) : (
               <>
                 <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
-                  Добавить
+                  {t("Добавить")}
                 </div>
                 <button
                   type="button"
@@ -946,7 +950,7 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Ввести код…
+                  {t("Ввести код…")}
                 </button>
                 <div className={menuSeparator} />
               </>
@@ -959,14 +963,14 @@ const TuringCanvasInner: React.FC = () => {
                   className={menuItemClass}
                   onClick={() => addStateAt('normal')}
                 >
-                  Состояние
+                  {t("Состояние")}
                 </button>
                 <button
                   type="button"
                   className={menuItemClass}
                   onClick={() => addStateAt('halt')}
                 >
-                  Состояние останова
+                  {t("Состояние останова")}
                 </button>
               </>
             ) : !contextMenu.nodeId ? (
@@ -996,7 +1000,7 @@ const TuringCanvasInner: React.FC = () => {
                     setContextMenu(null);
                   }}
                 >
-                  Добавить функцию из проекта…
+                  {t("Добавить функцию из проекта…")}
                 </button>
                 <div className={menuSeparator} />
                 <button
@@ -1004,28 +1008,28 @@ const TuringCanvasInner: React.FC = () => {
                   className={menuItemClass}
                   onClick={() => addOperationAt('SHIFT_L', 'l')}
                 >
-                  Сдвиг влево (l)
+                  {t("Сдвиг влево (l)")}
                 </button>
                 <button
                   type="button"
                   className={menuItemClass}
                   onClick={() => addOperationAt('SHIFT_R', 'r')}
                 >
-                  Сдвиг вправо (r)
+                  {t("Сдвиг вправо (r)")}
                 </button>
                 <button
                   type="button"
                   className={menuItemClass}
                   onClick={() => addOperationAt('SEARCH_L', 'L')}
                 >
-                  Поиск влево (L)
+                  {t("Поиск влево (L)")}
                 </button>
                 <button
                   type="button"
                   className={menuItemClass}
                   onClick={() => addOperationAt('SEARCH_R', 'R')}
                 >
-                  Поиск вправо (R)
+                  {t("Поиск вправо (R)")}
                 </button>
                 <button
                   type="button"
@@ -1038,7 +1042,7 @@ const TuringCanvasInner: React.FC = () => {
                     )
                   }
                 >
-                  Запись «{firstAlphabetSymbol}»
+                  {t("Запись «")}{firstAlphabetSymbol}»
                 </button>
               </>
             ) : null}
@@ -1061,13 +1065,13 @@ const TuringCanvasInner: React.FC = () => {
             className="w-full max-w-sm rounded-md border border-zinc-200 bg-white p-4 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
           >
             <h2 id="project-function-dialog-title" className="font-medium text-zinc-900 dark:text-zinc-100">
-              Добавить функцию из проекта
+              {t("Добавить функцию из проекта")}
             </h2>
             <p className="mt-1 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-              На схеме появится блок вызова выбранного проекта. Если в проекте нет START или FINISH, они будут добавлены только в копию.
+              {t("На схеме появится блок вызова выбранного проекта. Если в проекте нет START или FINISH, они будут добавлены только в копию.")}
             </p>
             <label className="mt-4 block text-xs text-zinc-600 dark:text-zinc-300">
-              Проект
+              {t("Проект")}
               <select
                 value={selectedFunctionProjectId}
                 onChange={(event) => {
@@ -1076,16 +1080,16 @@ const TuringCanvasInner: React.FC = () => {
                 }}
                 className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
               >
-                {functionSources.length === 0 && <option value="">Нет других операционных проектов</option>}
+                {functionSources.length === 0 && <option value="">{t("Нет других операционных проектов")}</option>}
                 {functionSources.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.name}
+                    {t(p.name)}
                   </option>
                 ))}
               </select>
             </label>
             <label className="mt-3 block text-xs text-zinc-600 dark:text-zinc-300">
-              Буква функции
+              {t("Буква функции")}
               <input
                 value={functionCode}
                 onChange={(event) => {
@@ -1094,15 +1098,15 @@ const TuringCanvasInner: React.FC = () => {
                 }}
                 maxLength={1}
                 className="mt-1 w-20 rounded border border-zinc-300 bg-white px-2 py-1.5 font-mono text-sm uppercase dark:border-zinc-700 dark:bg-zinc-950"
-                aria-label="Буква функции"
+                aria-label={t("Буква функции")}
               />
               <span className="ml-2 text-[11px] text-zinc-400">
-                Эту же букву можно использовать для вызова функции в коде.
+                {t("Эту же букву можно использовать для вызова функции в коде.")}
               </span>
             </label>
             {(functionCodeError || functionImportError) && (
               <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">
-                {functionCodeError || functionImportError}
+                {functionCodeError ? message(functionCodeError) : functionImportError}
               </p>
             )}
             <div className="mt-4 flex justify-end gap-2">
@@ -1111,14 +1115,14 @@ const TuringCanvasInner: React.FC = () => {
                 onClick={() => setFunctionPosition(null)}
                 className="rounded px-3 py-1.5 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               >
-                Отмена
+                {t("Отмена")}
               </button>
               <button
                 type="submit"
                 disabled={!selectedFunctionProjectId || !!functionCodeError}
                 className="rounded bg-zinc-900 px-3 py-1.5 text-xs text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
               >
-                Добавить на схему
+                {t("Добавить на схему")}
               </button>
             </div>
           </form>

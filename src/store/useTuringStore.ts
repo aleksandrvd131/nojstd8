@@ -1,20 +1,21 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ProjectSession, RuntimeStats } from '../types/turing';
-import { INITIAL_PROJECTS } from './demoProjects';
+import { EXAMPLE_PROJECTS } from './exampleProjects';
 import { debouncedPersistStorage, deferredProjectStorage, safeStorage } from './storage';
 import { TuringStoreState } from './types';
 import { createUiSlice } from './slices/uiSlice';
 import { createProjectSlice } from './slices/projectSlice';
 import { createGraphSlice } from './slices/graphSlice';
 import { createRulesSlice, ALPHABET_PRESETS } from './slices/rulesSlice';
-import { createRuntimeSlice, getRuntimeStats } from './slices/runtimeSlice';
+import { createRuntimeSlice, getRuntimeStats, isPlaybackActive } from './slices/runtimeSlice';
 
 export {
   ALPHABET_PRESETS,
   safeStorage,
   debouncedPersistStorage,
   getRuntimeStats,
+  isPlaybackActive,
 };
 export type { TuringStoreState } from './types';
 
@@ -34,6 +35,7 @@ export const useTuringStore = create<TuringStoreState>()(
         projects: state.projects,
         activeProjectId: state.activeProjectId,
         theme: state.theme,
+        language: state.language,
         executionSpeedMs: state.executionSpeedMs,
         keyboardShortcutsEnabled: state.keyboardShortcutsEnabled,
         hideEdgeRules: state.hideEdgeRules,
@@ -48,13 +50,14 @@ export const useTuringStore = create<TuringStoreState>()(
         const vtmProjects = rawProjects.filter(
           (p) => p.mode === '4-tuple' && p.subMode === 'operational'
         );
-        const projects = vtmProjects.length > 0 ? vtmProjects : INITIAL_PROJECTS;
+        const projects = vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS;
         const activeProjectId = projects.some((p) => p.id === persisted.activeProjectId)
           ? (persisted.activeProjectId as string)
           : projects[0].id;
         return {
           ...currentState,
           ...persisted,
+          language: persisted.language === 'en' ? 'en' : 'ru',
           projects,
           activeProjectId,
         };
@@ -71,7 +74,7 @@ export const useActiveProject = (): ProjectSession => {
     return (
       s.projects.find((p) => p.id === s.activeProjectId) ||
       s.projects[0] ||
-      INITIAL_PROJECTS[0]
+      EXAMPLE_PROJECTS[0]
     );
   });
 };
@@ -81,7 +84,7 @@ export const useRuntimeStats = (): RuntimeStats => {
     const project =
       state.projects.find((p) => p.id === state.activeProjectId) ||
       state.projects[0] ||
-      INITIAL_PROJECTS[0];
+      EXAMPLE_PROJECTS[0];
     return getRuntimeStats(project, state.runtime);
   });
 };

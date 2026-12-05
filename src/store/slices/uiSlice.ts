@@ -18,6 +18,7 @@ export const DEFAULT_COSMETIC_SETTINGS: {
 
 export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
   ...DEFAULT_COSMETIC_SETTINGS,
+  language: 'ru',
   activeTab: 'check',
   isInspectorOpen: false,
   tapeError: null,
@@ -35,6 +36,7 @@ export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
   keyboardShortcutsEnabled: true,
 
   setTheme: (theme) => set({ theme }),
+  setLanguage: (language) => set({ language }),
   toggleTheme: () =>
     set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' })),
   setActiveTab: (tab) => set({ activeTab: tab }),

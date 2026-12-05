@@ -1,9 +1,11 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { useState, useEffect } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { MoveDirection } from '../../types/turing';
 import { X, Trash2, Check } from 'lucide-react';
 
 export const RuleModal: React.FC = () => {
+  const { t } = useTranslation();
   const isRuleModalOpen = useTuringStore((s) => s.isRuleModalOpen);
   const ruleModalData = useTuringStore((s) => s.ruleModalData);
   const closeRuleModal = useTuringStore((s) => s.closeRuleModal);
@@ -181,7 +183,7 @@ export const RuleModal: React.FC = () => {
         <div className="flex items-center justify-between pb-3 border-b border-zinc-200 dark:border-zinc-800">
           <div>
             <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
-              {ruleModalData.ruleId ? 'Редактирование правила' : 'Новый переход'}
+              {ruleModalData.ruleId ? t("Редактирование правила") : t("Новый переход")}
             </h3>
             <p className="text-[11px] text-zinc-500 mt-0.5 font-mono">
               <span>{sourceLabel}</span> → <span>{targetLabel}</span>
@@ -200,7 +202,7 @@ export const RuleModal: React.FC = () => {
           {/* Read symbol */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
-              Считанный символ (Read Symbol)
+              {t("Считанный символ (Read Symbol)")}
             </label>
             {subMode === 'operational' ? (
               <div className="space-y-2.5">
@@ -214,7 +216,7 @@ export const RuleModal: React.FC = () => {
                         : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
                     }`}
                   >
-                    Символ (a)
+                    {t("Символ (a)")}
                   </button>
                   <button
                     type="button"
@@ -225,7 +227,7 @@ export const RuleModal: React.FC = () => {
                         : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
                     }`}
                   >
-                    Кроме (¬a)
+                    {t("Кроме (¬a)")}
                   </button>
                   <button
                     type="button"
@@ -236,7 +238,7 @@ export const RuleModal: React.FC = () => {
                         : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
                     }`}
                   >
-                    Любой (*)
+                    {t("Любой (*)")}
                   </button>
                 </div>
                 {opConditionType !== 'wildcard' && (
@@ -262,7 +264,7 @@ export const RuleModal: React.FC = () => {
               >
                 {allSymbols.map((sym) => (
                   <option key={sym} value={sym}>
-                    {sym === alphabet.blankSymbol ? `${sym} (пустой / blank)` : sym}
+                    {sym === alphabet.blankSymbol ? t("{0} (пустой / blank)", sym) : sym}
                   </option>
                 ))}
               </select>
@@ -274,7 +276,7 @@ export const RuleModal: React.FC = () => {
             <>
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
-                  Записываемый символ (Write Symbol)
+                  {t("Записываемый символ (Write Symbol)")}
                 </label>
                 <select
                   value={writeSymbol}
@@ -283,7 +285,7 @@ export const RuleModal: React.FC = () => {
                 >
                   {allSymbols.map((sym) => (
                     <option key={sym} value={sym}>
-                      {sym === alphabet.blankSymbol ? `${sym} (пустой / blank)` : sym}
+                      {sym === alphabet.blankSymbol ? t("{0} (пустой / blank)", sym) : sym}
                     </option>
                   ))}
                 </select>
@@ -291,7 +293,7 @@ export const RuleModal: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
-                  Сдвиг головки (Move)
+                  {t("Сдвиг головки (Move)")}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['L', 'N', 'R'] as MoveDirection[]).map((dir) => (
@@ -305,7 +307,7 @@ export const RuleModal: React.FC = () => {
                           : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-sky-300'
                       }`}
                     >
-                      {dir === 'L' ? '← L (Влево)' : dir === 'R' ? '→ R (Вправо)' : '• N (Стоять)'}
+                      {dir === 'L' ? t("← L (Влево)") : dir === 'R' ? t("→ R (Вправо)") : t("• N (Стоять)")}
                     </button>
                   ))}
                 </div>
@@ -317,7 +319,7 @@ export const RuleModal: React.FC = () => {
           {mode === '4-tuple' && subMode === 'state-graph' && (
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-1.5">
-                Команда (Command: Сдвиг или Запись)
+                {t("Команда (Command: Сдвиг или Запись)")}
               </label>
 
               <div className="flex rounded-lg p-1 bg-zinc-100 dark:bg-zinc-800 mb-3">
@@ -330,7 +332,7 @@ export const RuleModal: React.FC = () => {
                       : 'text-zinc-500 hover:text-zinc-700'
                   }`}
                 >
-                  Сдвиг головки (L / R / N)
+                  {t("Сдвиг головки (L / R / N)")}
                 </button>
                 <button
                   type="button"
@@ -341,7 +343,7 @@ export const RuleModal: React.FC = () => {
                       : 'text-zinc-500 hover:text-zinc-700'
                   }`}
                 >
-                  Запись символа
+                  {t("Запись символа")}
                 </button>
               </div>
 
@@ -370,7 +372,7 @@ export const RuleModal: React.FC = () => {
                 >
                   {allSymbols.map((sym) => (
                     <option key={sym} value={sym}>
-                      {sym === alphabet.blankSymbol ? `${sym} (пустой / blank)` : sym}
+                      {sym === alphabet.blankSymbol ? t("{0} (пустой / blank)", sym) : sym}
                     </option>
                   ))}
                 </select>
@@ -388,7 +390,7 @@ export const RuleModal: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-colors"
             >
               <Trash2 className="w-4 h-4" />
-              Удалить
+              {t("Удалить")}
             </button>
           ) : (
             <div />
@@ -400,7 +402,7 @@ export const RuleModal: React.FC = () => {
               onClick={closeRuleModal}
               className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
             >
-              Отмена
+              {t("Отмена")}
             </button>
             <button
               type="button"
@@ -408,7 +410,7 @@ export const RuleModal: React.FC = () => {
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm transition-colors"
             >
               <Check className="w-4 h-4" />
-              Сохранить
+              {t("Сохранить")}
             </button>
           </div>
         </div>

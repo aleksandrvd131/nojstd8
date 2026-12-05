@@ -18,6 +18,7 @@ import {
 } from '../../engine/transpiler';
 import { convertOperationNodesToStateNodes } from '../../utils/nodeLayoutHelpers';
 import { RulesSlice, SliceCreator } from '../types';
+import { isPlaybackActive } from './runtimeSlice';
 
 export const ALPHABET_PRESETS: Record<string, { name: string; symbols: string[]; blank: BlankSymbolType }> = {
   binary: {
@@ -268,6 +269,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   },
 
   setAlphabetSymbols: (symbols: string[]) => {
+    if (isPlaybackActive(get())) return;
     get().pushEditorSnapshot();
     get().updateActiveProject((prev) => ({
       ...prev,
@@ -276,6 +278,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   },
 
   setBlankSymbol: (blankSymbol: BlankSymbolType) => {
+    if (isPlaybackActive(get())) return;
     get().pushEditorSnapshot();
     get().updateActiveProject((prev) => ({
       ...prev,
@@ -284,6 +287,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   },
 
   applyAlphabetPreset: (presetKey: string) => {
+    if (isPlaybackActive(get())) return;
     const preset = ALPHABET_PRESETS[presetKey];
     if (!preset) return;
     get().pushEditorSnapshot();
@@ -297,6 +301,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   },
 
   refactorSymbol: (oldSymbol: string, newSymbol: string) => {
+    if (isPlaybackActive(get())) return;
     if (!oldSymbol || !newSymbol || oldSymbol === newSymbol) return;
     const current = get().getActiveProject();
     if (

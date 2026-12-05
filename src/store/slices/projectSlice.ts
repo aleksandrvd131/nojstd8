@@ -2,16 +2,16 @@ import { ProjectSession, TuringMode, FourTupleSubMode } from '../../types/turing
 import { initRuntimeState } from '../../engine/simulator';
 import { compileVTMCode } from '../../engine/transpiler';
 import { exportDiagramAsImage, ExportImageOptions } from '../../utils/exportImage';
-import { INITIAL_PROJECTS } from '../demoProjects';
+import { EXAMPLE_PROJECTS } from '../exampleProjects';
 import { ProjectSlice, SliceCreator } from '../types';
 
 export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
-  projects: INITIAL_PROJECTS,
-  activeProjectId: INITIAL_PROJECTS[0].id,
+  projects: EXAMPLE_PROJECTS,
+  activeProjectId: EXAMPLE_PROJECTS[0].id,
 
   getActiveProject: () => {
     const { projects, activeProjectId } = get();
-    return projects.find((p) => p.id === activeProjectId) || projects[0] || INITIAL_PROJECTS[0];
+    return projects.find((p) => p.id === activeProjectId) || projects[0] || EXAMPLE_PROJECTS[0];
   },
 
   updateActiveProject: (updater) => {

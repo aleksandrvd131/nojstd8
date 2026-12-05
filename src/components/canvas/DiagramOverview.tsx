@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { memo, useLayoutEffect, useRef } from 'react';
 import { getViewportForBounds, useStoreApi, type NodePositionChange } from '@xyflow/react';
 import { getRootExecutionEdgeId, getRootExecutionNodeId } from '../../engine/simulator';
@@ -36,6 +37,7 @@ const addArrow = (path: Path2D, points: readonly { x: number; y: number }[]) => 
 export const DiagramOverview = memo(function DiagramOverview({
   scene, dark, detailedNodes, detailedEdges, drag, mini = false,
 }: Props) {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flow = useStoreApi();
   const requestDraw = useRef<() => void>();
@@ -186,7 +188,7 @@ export const DiagramOverview = memo(function DiagramOverview({
   }, [dark, detailedEdges, detailedNodes, flow, mini, scene]);
 
   return mini
-    ? <canvas ref={canvasRef} role="img" aria-label="Мини-карта" style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
+    ? <canvas ref={canvasRef} role="img" aria-label={t("Мини-карта")} style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
         className="react-flow__minimap pointer-events-none absolute bottom-4 right-4 z-[5] rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95" />
     : <canvas ref={canvasRef} aria-hidden="true" data-diagram-overview=""
         className="pointer-events-none absolute inset-0 z-[1] h-full w-full" />;

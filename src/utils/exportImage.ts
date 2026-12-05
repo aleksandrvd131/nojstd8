@@ -116,8 +116,7 @@ export async function exportDiagramAsImage(
   const exportStyle = document.createElement('style');
   exportStyle.textContent = `
     html.exporting-diagram .react-flow * { transition: none !important; }
-    html.exporting-diagram [data-export-control],
-    html.exporting-diagram [title="Добавить правило перехода"] { display: none !important; }
+    html.exporting-diagram [data-export-control] { display: none !important; }
     ${!highlightCurrentStep ? `
       html.exporting-diagram [data-export-current-node] {
         background: ${exportDark ? '#18181b' : '#fff'} !important;

@@ -7,6 +7,7 @@ import {
 } from '../hooks/useKeyboardShortcuts';
 import type { ProjectSession } from '../types/turing';
 import { INITIAL_PROJECTS } from './demoProjects';
+import { EXAMPLE_PROJECTS } from './exampleProjects';
 import { DEFAULT_COSMETIC_SETTINGS } from './slices/uiSlice';
 import { getRuntimeStats } from './slices/runtimeSlice';
 import { useActiveProject, useTuringStore } from './useTuringStore';
@@ -142,7 +143,7 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     expect(result.current.id).toBe(useTuringStore.getState().activeProjectId);
   });
 
-  it('useTuringStore persist merge keeps operational 4-tuple projects and falls back to INITIAL_PROJECTS if empty', () => {
+  it('keeps saved operational projects and falls back to the bundled examples if empty', () => {
     const merge = useTuringStore.persist.getOptions().merge!;
     const current = useTuringStore.getState();
 
@@ -162,7 +163,12 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     expect(mergedFiltered.activeProjectId).toBe(vtmProj.id);
 
     const mergedFallback = merge({ projects: [fiveTuple], activeProjectId: fiveTuple.id }, current);
-    expect(mergedFallback.projects.length).toBe(INITIAL_PROJECTS.length);
+    expect(mergedFallback.projects).toEqual(EXAMPLE_PROJECTS);
+    expect(merge(undefined, current).projects.map((p) => p.name)).toEqual([
+      'Копирование двоичного слова',
+      'Инкремент нормированный',
+    ]);
+    expect(merge({ language: 'en', projects: [vtmProj] }, current).language).toBe('en');
   });
 });
 
@@ -446,10 +452,9 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
       return ev;
     };
 
-    // Direct tape write with alphabet symbol
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(true);
-    expect(useTuringStore.getState().runtime.tape[0]).toBe('1');
-    useTuringStore.getState().setTapeCell(0, '0');
+    // Typing outside the tape editor does not write to the tape.
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(false);
+    expect(useTuringStore.getState().runtime.tape[0]).toBe('0');
 
     // Space -> stepForward, Shift+Space -> stepBack
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space' }))).toBe(true);
@@ -457,16 +462,33 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', shiftKey: true }))).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
-    // ArrowRight -> stepForward, ArrowLeft -> stepBack, KeyR -> toggleRunning, Escape -> reset
+    // Q/E step on the physical keys, including on the Russian layout.
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'у', code: 'KeyE' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'й', code: 'KeyQ' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(0);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', ctrlKey: true }))).toBe(false);
+
+    // ArrowRight -> stepForward, ArrowLeft -> stepBack, Enter -> toggleRunning, Escape -> reset
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowRight', code: 'ArrowRight' }))).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(1);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'r', code: 'KeyR' }))).toBe(true);
-    expect(useTuringStore.getState().isRunning).toBe(true);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Escape', code: 'Escape' }))).toBe(true);
     expect(useTuringStore.getState().isRunning).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter' }))).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(false);
+    expect(useTuringStore.getState().runtime.tape[0]).toBe('0');
+    useTuringStore.getState().setSelectedNodeId('q0');
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Delete', code: 'Delete' }))).toBe(false);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', repeat: true }))).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'NumpadEnter' }))).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Escape', code: 'Escape' }))).toBe(true);
 
     // Ctrl+C / Ctrl+V copies & pastes selected node; Delete deletes it
     useTuringStore.getState().setSelectedNodeId('q0');
@@ -477,15 +499,18 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Delete', code: 'Delete' }))).toBe(true);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
 
-    // Ctrl+Z undoes deletion, Ctrl+Y redoes it
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'z', code: 'KeyZ', ctrlKey: true }))).toBe(true);
+    // U undoes deletion and R redoes it, independent of keyboard layout.
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'г', code: 'KeyU' }))).toBe(true);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'y', code: 'KeyY', ctrlKey: true }))).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'к', code: 'KeyR' }))).toBe(true);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
 
     // Ignores events originating inside <input>
     const inputEl = document.createElement('input');
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', target: inputEl }))).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', target: inputEl }))).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', target: inputEl }))).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'u', code: 'KeyU', target: inputEl }))).toBe(false);
 
     // Mounts window keydown listener cleanly
     const { unmount } = renderHook(() => useKeyboardShortcuts());

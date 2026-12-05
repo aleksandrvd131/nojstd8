@@ -13,10 +13,14 @@ import {
   runTestCase,
   tokenizeTapeInput,
 } from '../../engine/simulator';
-import { INITIAL_PROJECTS } from '../demoProjects';
-import { RuntimeSlice, SliceCreator } from '../types';
+import { EXAMPLE_PROJECTS } from '../exampleProjects';
+import { RuntimeSlice, SliceCreator, TuringStoreState } from '../types';
 
 let fastRunGeneration = 0;
+
+export function isPlaybackActive(state: Pick<TuringStoreState, 'isRunning' | 'isFastRunning'>): boolean {
+  return state.isRunning || state.isFastRunning;
+}
 
 export function getRuntimeStats(
   project: ProjectSession,
@@ -74,10 +78,11 @@ export function getRuntimeStats(
 }
 
 export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
-  runtime: initRuntimeState(INITIAL_PROJECTS[0]),
+  runtime: initRuntimeState(EXAMPLE_PROJECTS[0]),
   isFastRunning: false,
 
   setTapeCell: (pos: number, sym: string) => {
+    if (isPlaybackActive(get())) return;
     set((state) => ({
       runtime: {
         ...state.runtime,
@@ -89,6 +94,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   setTapeString: (word: string, startPos = 0) => {
+    if (isPlaybackActive(get())) return;
     const active = get().getActiveProject();
     const tokens = tokenizeTapeInput(word, active.alphabet);
     const newTape: Record<number, string> = {};
@@ -111,6 +117,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   clearTape: () => {
+    if (isPlaybackActive(get())) return;
     const active = get().getActiveProject();
     const baseRuntime = initRuntimeState(active);
     set({
@@ -127,6 +134,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   setHeadPosition: (pos: number) => {
+    if (isPlaybackActive(get())) return;
     set((state) => ({
       runtime: {
         ...state.runtime,
@@ -138,6 +146,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   saveTapeToInitialBuffer: () => {
+    if (isPlaybackActive(get())) return;
     const currentTape = { ...get().runtime.tape };
     const currentHead = get().runtime.headPosition;
     get().updateActiveProject((prev) => ({
@@ -149,6 +158,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   resetTapeFromInitialBuffer: () => {
+    if (isPlaybackActive(get())) return;
     const active = get().getActiveProject();
     set({
       runtime: initRuntimeState(active),

@@ -82,15 +82,15 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     vi.useRealTimers();
   });
 
-  it('writes 1 to the current tape cell without requiring tape focus', () => {
+  it('does not write digits to the tape without explicit tape focus', () => {
     const store = useTuringStore.getState();
     store.setHeadPosition(4);
     store.setTapeCell(4, '0');
     const key = new KeyboardEvent('keydown', { key: '1', code: 'Digit1', cancelable: true });
 
-    expect(handleDebuggerKeyboardShortcut(key)).toBe(true);
-    expect(key.defaultPrevented).toBe(true);
-    expect(useTuringStore.getState().runtime.tape[4]).toBe('1');
+    expect(handleDebuggerKeyboardShortcut(key)).toBe(false);
+    expect(key.defaultPrevented).toBe(false);
+    expect(useTuringStore.getState().runtime.tape[4]).toBe('0');
   });
 
   it('does not write to the tape when typing in an input', () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { getRootExecutionEdgeId, initRuntimeState } from '../engine/simulator';
@@ -18,6 +18,7 @@ import { SessionManagerDrawer } from './sidebar/SessionManagerDrawer';
 import { VTMCodeInput } from './inspector/VTMCodeInput';
 import { HeaderNavbar } from './navbar/HeaderNavbar';
 import { App } from '../App';
+import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ReactFlow, ReactFlowProvider, Position } from '@xyflow/react';
 import { OperationNode } from './canvas/OperationNode';
 import { StateNode } from './canvas/StateNode';
@@ -32,6 +33,8 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     activeProjectId: active.id,
     runtime: initRuntimeState(active),
     isRunning: false,
+    isFastRunning: false,
+    language: 'ru',
     isInspectorOpen: false,
     activeTab: 'check',
     selectedNodeId: null,
@@ -379,6 +382,56 @@ describe('React UI Components', () => {
     expect(screen.getByRole('button', { name: /Тесты/i })).toBeInTheDocument();
   });
 
+  it('opens Export and Appearance as full-height right drawers', async () => {
+    useTuringStore.getState().updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
+    render(<App />);
+    const exportButton = screen.getByRole('button', { name: 'Экспорт' });
+    const settingsButton = screen.getByRole('button', { name: 'Настройки оформления диаграммера' });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Check\./ }));
+    fireEvent.click(exportButton);
+    const exportDrawer = await screen.findByRole('dialog', { name: 'Экспорт проекта и отчётов' });
+    expect(exportDrawer).toHaveClass('h-full', 'max-w-xl');
+    expect(exportDrawer.parentElement).toHaveClass('fixed', 'justify-end', 'backdrop-blur-sm');
+    expect(exportButton).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('dialog', { name: 'Check и Тесты' })).not.toBeInTheDocument();
+    fireEvent.click(within(exportDrawer).getByRole('button', { name: 'Закрыть экспорт' }));
+
+    fireEvent.click(settingsButton);
+    const settingsDrawer = await screen.findByRole('dialog', { name: 'Настройки оформления диаграммера' });
+    expect(settingsDrawer).toHaveClass('h-full', 'max-w-xl');
+    expect(settingsDrawer.parentElement).toHaveClass('fixed', 'justify-end', 'backdrop-blur-sm');
+    fireEvent.mouseDown(settingsDrawer.parentElement!);
+    expect(settingsDrawer).not.toBeInTheDocument();
+
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole('dialog', { name: 'Экспорт проекта и отчётов' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Экспорт проекта и отчётов' })).not.toBeInTheDocument();
+    expect(exportButton).toHaveFocus();
+  });
+
+  it('switches the interface to English and opens the alphabet as a right drawer', async () => {
+    useTuringStore.getState().updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки оформления диаграммера' }));
+    const settings = await screen.findByRole('dialog', { name: 'Настройки оформления диаграммера' });
+    fireEvent.change(within(settings).getByLabelText('Язык интерфейса'), { target: { value: 'en' } });
+
+    expect(document.documentElement.lang).toBe('en');
+    expect(screen.getByRole('button', { name: 'Run [Enter]' })).toBeInTheDocument();
+    expect(screen.getByText('Ready to run')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close appearance settings' }));
+    fireEvent.click(screen.getByTitle('Machine alphabet settings'));
+    const alphabet = await screen.findByRole('dialog', { name: 'Alphabet editor and validator' });
+    expect(alphabet).toHaveClass('h-full', 'max-w-xl');
+    expect(alphabet.parentElement).toHaveClass('justify-end');
+    expect(within(alphabet).getByText('Blank symbol')).toBeInTheDocument();
+    fireEvent.click(within(alphabet).getByRole('button', { name: 'Done' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Check\. Errors:/ }));
+    expect(screen.getByText('The operational diagram has no START node.')).toBeInTheDocument();
+  });
+
   it('shows separate Check badges for errors, warnings, and info', () => {
     const store = useTuringStore.getState();
     const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }]);
@@ -415,7 +468,7 @@ describe('React UI Components', () => {
     }));
     render(<DebuggerControls />);
     expect(screen.getByRole('alert')).toHaveClass('text-rose-700');
-    const step = screen.getByRole('button', { name: /Шаг Space/ });
+    const step = screen.getByRole('button', { name: 'Шаг E' });
     const fast = screen.getByRole('button', { name: /Быстрый запуск/ });
     expect(step.compareDocumentPosition(fast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -429,6 +482,50 @@ describe('React UI Components', () => {
     expect(useTuringStore.getState().tapeError).toBeTruthy();
     fireEvent.animationEnd(screen.getByTestId('falling-crowbar'));
     expect(screen.queryByTestId('falling-crowbar')).not.toBeInTheDocument();
+  });
+
+  it.each(['isRunning', 'isFastRunning'] as const)('locks tape editing while %s is active', (runFlag) => {
+    const store = useTuringStore.getState();
+    store.setTapeString('10');
+    const before = useTuringStore.getState().runtime;
+    const project = store.getActiveProject();
+    useTuringStore.setState({ [runFlag]: true });
+    const { container } = render(
+      <>
+        <InfiniteTapeDock />
+        <BatchTestRunner />
+      </>
+    );
+
+    expect(screen.getByPlaceholderText(/Входное слово на ленту/)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Загрузить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'В буфер' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'На ленту' }).every((button) => button.hasAttribute('disabled'))).toBe(true);
+
+    const strip = container.querySelector('[data-tape-strip]')!;
+    fireEvent.keyDown(strip, { key: '0' });
+    fireEvent.keyDown(strip, { key: 'Backspace' });
+    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
+    fireEvent.click(screen.getByTitle('Ячейка [0]'));
+    act(() => {
+      store.setTapeCell(0, '0');
+      store.setTapeString('11');
+      store.clearTape();
+      store.setHeadPosition(0);
+      store.saveTapeToInitialBuffer();
+      store.resetTapeFromInitialBuffer();
+      store.refactorSymbol('1', 'a');
+    });
+    expect(useTuringStore.getState().runtime).toBe(before);
+    expect(store.getActiveProject()).toBe(project);
+
+    act(() => store.pauseRunning());
+    expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeEnabled();
+    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
+    fireEvent.keyDown(strip, { key: '1' });
+    expect(useTuringStore.getState().runtime.headPosition).toBe(1);
+    expect(useTuringStore.getState().runtime.tape[1]).toBe('1');
   });
 
   it('InfiniteTapeDock sets head after word, supports keyboard-only cell editing, routes errors to DebuggerControls, and hides Reset Tape', () => {
@@ -451,14 +548,16 @@ describe('React UI Components', () => {
     expect(rt.tape[2]).toBe('0');
     expect(rt.headPosition).toBe(3);
 
-    // Typing a valid symbol immediately updates the highlighted head cell without an extra click
+    // The tape accepts valid symbols when explicitly focused for editing.
     const strip = screen.getByLabelText(/Лента Тьюринга/i);
+    strip.focus();
     fireEvent.keyDown(strip, { key: '1' });
     expect(useTuringStore.getState().runtime.tape[3]).toBe('1');
 
-    // Typing an invalid symbol puts the error into DebuggerControls status bar
+    // An unrelated key does not edit the cell or report an input error.
     fireEvent.keyDown(strip, { key: 'Z' });
-    expect(screen.getByRole('alert')).toHaveTextContent('Символ «Z» отсутствует в алфавите.');
+    expect(useTuringStore.getState().runtime.tape[3]).toBe('1');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     // Single click on a cell selects it without opening any popup menu and allows immediate keyboard edit
     fireEvent.click(screen.getByTitle(/Ячейка \[0\]/));
@@ -477,18 +576,75 @@ describe('React UI Components', () => {
     expect(Object.keys(useTuringStore.getState().runtime.tape)).toHaveLength(0);
   });
 
-  it('focuses the tape on pointer entry without stealing focus from text input', () => {
+  it('ignores incidental keys and keeps Enter, Q, and E working when the tape is focused', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    store.updateActiveProject((project) => ({ ...project, nodes, edges }));
+    store.setTapeString('1');
+    renderHook(() => useKeyboardShortcuts());
     render(<InfiniteTapeDock />);
     const strip = screen.getByLabelText(/Лента Тьюринга/i);
     const input = screen.getByPlaceholderText(/Входное слово на ленту/i);
-    fireEvent.mouseEnter(strip);
-    expect(strip).toHaveFocus();
-    const head = useTuringStore.getState().runtime.headPosition;
-    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
-    expect(useTuringStore.getState().runtime.headPosition).toBe(head - 1);
     input.focus();
     fireEvent.mouseEnter(strip);
     expect(input).toHaveFocus();
+
+    strip.focus();
+    fireEvent.keyDown(strip, { key: 'Enter', code: 'Enter' });
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    const before = useTuringStore.getState().runtime;
+    fireEvent.keyDown(strip, { key: '0', code: 'Digit0' });
+    fireEvent.keyDown(strip, { key: 'ArrowLeft', code: 'ArrowLeft' });
+    fireEvent.keyDown(strip, { key: 'r', code: 'KeyR' });
+    expect(useTuringStore.getState().runtime).toBe(before);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+
+    fireEvent.keyDown(strip, { key: 'e', code: 'KeyE' });
+    expect(useTuringStore.getState().isRunning).toBe(false);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    fireEvent.keyDown(strip, { key: 'Enter', code: 'Enter' });
+    fireEvent.keyDown(strip, { key: 'q', code: 'KeyQ' });
+    expect(useTuringStore.getState().isRunning).toBe(false);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(0);
+  });
+
+  it('starts playback with Enter after loading the tape or clicking Reset', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    store.updateActiveProject((project) => ({ ...project, nodes, edges }));
+    renderHook(() => useKeyboardShortcuts());
+    render(
+      <>
+        <InfiniteTapeDock />
+        <DebuggerControls />
+      </>
+    );
+
+    const enter = { key: 'Enter', code: 'Enter' };
+    const input = screen.getByPlaceholderText(/Входное слово на ленту/i);
+    const form = input.closest('form')!;
+    input.focus();
+    fireEvent.change(input, { target: { value: '10' } });
+    expect(fireEvent.keyDown(input, enter)).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(false);
+    fireEvent.submit(form);
+    expect(form).toHaveFocus();
+    expect(useTuringStore.getState().runtime.tape).toEqual({ 0: '1', 1: '0' });
+
+    fireEvent.keyDown(form, enter);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    const resetButton = screen.getByRole('button', { name: 'Esc' });
+    resetButton.focus();
+    fireEvent.click(resetButton);
+    expect(useTuringStore.getState().isRunning).toBe(false);
+    expect(resetButton.parentElement).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, enter);
+    expect(useTuringStore.getState().isRunning).toBe(true);
+
+    fireEvent.keyDown(document.activeElement!, enter);
+    input.focus();
+    fireEvent.keyDown(input, enter);
+    expect(useTuringStore.getState().isRunning).toBe(true);
   });
 
   it('fast-runs until the first execution error and shows the failing node', () => {

@@ -1,11 +1,31 @@
 import { useEffect } from 'react';
-import { useTuringStore } from '../store/useTuringStore';
+import { isPlaybackActive, useTuringStore } from '../store/useTuringStore';
+
+function isEnterKey(event: KeyboardEvent): boolean {
+  return event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+}
+
+function isUnmodified(event: KeyboardEvent): boolean {
+  return !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
+
+export function isPlaybackNavigationKey(event: KeyboardEvent): boolean {
+  return isUnmodified(event) && (event.code === 'KeyQ' || event.code === 'KeyE' || isEnterKey(event));
+}
+
+export function isEditorHistoryKey(event: KeyboardEvent): boolean {
+  return isUnmodified(event) && (event.code === 'KeyU' || event.code === 'KeyR');
+}
 
 export function handleDebuggerKeyboardShortcut(
   e: KeyboardEvent,
   store = useTuringStore.getState()
 ): boolean {
+  if (e.defaultPrevented) return false;
   const target = e.target as HTMLElement | null;
+  if ((store.isExportModalOpen || store.isSettingsModalOpen) && target?.closest?.('[aria-modal="true"]')) {
+    return false;
+  }
   const hasBlockingOverlay =
     store.isRuleModalOpen ||
     store.isAlphabetModalOpen ||
@@ -14,15 +34,55 @@ export function handleDebuggerKeyboardShortcut(
     store.isSessionDrawerOpen ||
     store.confirmModal !== null;
 
+  const inTapeStrip = Boolean(target?.closest?.('[data-tape-strip]'));
+  const inInspectorDropdown = Boolean(target?.closest?.('[data-inspector-dropdown]'));
+  const isEditingText = Boolean(target?.closest?.('input, textarea, select') || target?.isContentEditable);
+  const enterOnEmptyTapeInput = isEnterKey(e) && Boolean(target?.closest?.('[data-empty-tape-input]'));
+  const playbackActive = isPlaybackActive(store);
+
+  if (
+    store.keyboardShortcutsEnabled && !hasBlockingOverlay && !inInspectorDropdown &&
+    (!isEditingText || enterOnEmptyTapeInput) && isPlaybackNavigationKey(e)
+  ) {
+    if (e.code === 'KeyQ') {
+      e.preventDefault();
+      store.stepBack();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (playbackActive) store.pauseRunning();
+      store.stepForward();
+    } else {
+      // When paused, preserve Enter activation for focused buttons and links.
+      if (!playbackActive && target?.closest?.('button, a[href], [role="button"]')) return false;
+      e.preventDefault();
+      if (!e.repeat && (playbackActive || (store.runtime.status !== 'halted' && store.runtime.status !== 'error'))) {
+        store.toggleRunning();
+      }
+    }
+    return true;
+  }
+
+  // During playback, only the dedicated playback keys should affect the workspace.
+  if (playbackActive) {
+    if (!isEditingText && !hasBlockingOverlay && e.code === 'Space') {
+      e.preventDefault();
+      return true;
+    }
+    return false;
+  }
+
+  if (
+    store.keyboardShortcutsEnabled && !hasBlockingOverlay && !inInspectorDropdown && !isEditingText &&
+    isEditorHistoryKey(e)
+  ) {
+    e.preventDefault();
+    if (e.code === 'KeyU') store.undoEditor();
+    else store.redoEditor();
+    return true;
+  }
+
   if ((e.code === 'Escape' || e.key === 'Escape') && store.isInspectorOpen && !hasBlockingOverlay) {
-    const inExternalInput =
-      target &&
-      !target.closest?.('[data-inspector-dropdown]') &&
-      (target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable ||
-        target.closest?.('[data-tape-strip]'));
+    const inExternalInput = !inInspectorDropdown && (isEditingText || inTapeStrip);
     if (!inExternalInput) {
       e.preventDefault();
       store.setInspectorOpen(false);
@@ -33,26 +93,17 @@ export function handleDebuggerKeyboardShortcut(
   // Tape editing owns its own arrow and delete keys, but Escape remains the
   // global reset shortcut even while the tape has keyboard focus.
   if ((e.code === 'Escape' || e.key === 'Escape') &&
-      target?.closest?.('[data-tape-strip]') && !hasBlockingOverlay &&
+      inTapeStrip && !hasBlockingOverlay &&
       store.keyboardShortcutsEnabled) {
     e.preventDefault();
     store.resetExecution();
     return true;
   }
 
-  if (
-    target &&
-    (target.tagName === 'INPUT' ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      target.isContentEditable ||
-      target.closest?.('[data-tape-strip]'))
-  ) {
-    return false;
-  }
+  if (isEditingText || inTapeStrip) return false;
 
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !hasBlockingOverlay &&
-      !target?.closest?.('[data-inspector-dropdown]')) {
+      !inInspectorDropdown) {
     if (e.code === 'KeyC' && store.copySelectedNodes()) {
       e.preventDefault();
       return true;
@@ -82,7 +133,6 @@ export function handleDebuggerKeyboardShortcut(
   }
 
   // Delete / Backspace: Remove currently selected node or edge (when no modal/drawer blocks the editor)
-  const inInspectorDropdown = Boolean(target?.closest?.('[data-inspector-dropdown]'));
   const blocksGraphDelete = hasBlockingOverlay || inInspectorDropdown;
 
   const isDeleteKey =
@@ -116,25 +166,6 @@ export function handleDebuggerKeyboardShortcut(
     }
   }
 
-  // Direct keyboard write into current tape cell when no modal/drawer/dropdown blocks
-  if (
-    !blocksGraphDelete &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.altKey &&
-    e.key.length === 1 &&
-    e.code !== 'Space' &&
-    e.code !== 'KeyR'
-  ) {
-    const project = store.getActiveProject();
-    const allSymbols = [...project.alphabet.symbols, project.alphabet.blankSymbol];
-    if (allSymbols.includes(e.key)) {
-      e.preventDefault();
-      store.setTapeCell(store.runtime.headPosition, e.key);
-      return true;
-    }
-  }
-
   if (!store.keyboardShortcutsEnabled) return false;
 
   // Space: Step forward (Shift+Space: Step back)
@@ -159,13 +190,6 @@ export function handleDebuggerKeyboardShortcut(
   if (e.code === 'ArrowLeft' && !e.altKey) {
     e.preventDefault();
     store.stepBack();
-    return true;
-  }
-
-  // Key R: Toggle run/pause
-  if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    store.toggleRunning();
     return true;
   }
 

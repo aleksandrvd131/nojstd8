@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import { memo } from 'react';
 import { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
@@ -18,6 +19,7 @@ import {
 import clsx from 'clsx';
 
 export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
+  const { t } = useTranslation();
   const nodeData = data as unknown as OperationNodeData;
   const isCurrent = useTuringStore((s) => getRootExecutionNodeId(s.runtime) === id);
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
@@ -35,56 +37,56 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
       case 'START':
         return {
           icon: <Play className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 fill-current" />,
-          label: 'Начало',
+          label: t("Начало"),
           code: '.',
           color: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
         };
       case 'FINISH':
         return {
           icon: <Square className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 fill-current" />,
-          label: 'Конец',
+          label: t("Конец"),
           code: 'HALT',
           color: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400',
         };
       case 'SHIFT_L':
         return {
           icon: <ArrowLeft className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />,
-          label: 'Сдвиг влево',
+          label: t("Сдвиг влево"),
           code: 'l',
           color: 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400',
         };
       case 'SHIFT_R':
         return {
           icon: <ArrowRight className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />,
-          label: 'Сдвиг вправо',
+          label: t("Сдвиг вправо"),
           code: 'r',
           color: 'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400',
         };
       case 'SEARCH_L':
         return {
           icon: <ChevronsLeft className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />,
-          label: 'Влево на слово',
+          label: t("Влево на слово"),
           code: 'L',
           color: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         };
       case 'SEARCH_R':
         return {
           icon: <ChevronsRight className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />,
-          label: 'Вправо на слово',
+          label: t("Вправо на слово"),
           code: 'R',
           color: 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         };
       case 'WRITE_SYM':
         return {
           icon: <PenTool className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />,
-          label: `Запись [${nodeData.symbolToWrite ?? 'λ'}]`,
+          label: t("Запись [{0}]", nodeData.symbolToWrite ?? 'λ'),
           code: `[${nodeData.symbolToWrite ?? 'λ'}]`,
           color: 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400',
         };
       case 'COMPLEX_MACHINE':
         return {
           icon: <Boxes className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />,
-          label: subMachine?.description || nodeData.description || nodeData.subMachineName || 'Подмашина',
+          label: t(subMachine?.description || nodeData.description || nodeData.subMachineName || 'Подмашина'),
           code: subMachine?.code || '?',
           color: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400',
         };

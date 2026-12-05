@@ -1,6 +1,8 @@
-import React, { useEffect } from 'react';
+import { useTranslation } from '../../i18n/useTranslation';
+import React, { useCallback } from 'react';
 import { useTuringStore } from '../../store/useTuringStore';
 import { CanvasBackgroundVariant } from '../../store/types';
+import { RightDrawer } from '../sidebar/RightDrawer';
 import {
   X,
   Sun,
@@ -64,9 +66,11 @@ const BACKGROUND_OPTIONS: {
 ];
 
 /**
- * Modal popup containing all cosmetic appearance settings of the diagrammer.
+ * Drawer containing the diagram's appearance settings.
  */
 export const DiagramSettingsModal: React.FC = () => {
+  const { language, t } = useTranslation();
+  const setLanguage = useTuringStore((s) => s.setLanguage);
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const setSettingsModalOpen = useTuringStore((s) => s.setSettingsModalOpen);
   const theme = useTuringStore((s) => s.theme);
@@ -83,62 +87,56 @@ export const DiagramSettingsModal: React.FC = () => {
   const setCanvasBackground = useTuringStore((s) => s.setCanvasBackground);
   const resetCosmeticSettings = useTuringStore((s) => s.resetCosmeticSettings);
 
-  useEffect(() => {
-    if (!isSettingsModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        setSettingsModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSettingsModalOpen, setSettingsModalOpen]);
+  const closeSettings = useCallback(() => setSettingsModalOpen(false), [setSettingsModalOpen]);
 
   if (!isSettingsModalOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm text-xs"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setSettingsModalOpen(false);
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Настройки оформления диаграммера"
-        className="w-full max-w-md rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-xl flex flex-col"
-      >
+    <RightDrawer id="settings-drawer" label={t("Настройки оформления диаграммера")} onClose={closeSettings}>
         {/* Header */}
-        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-zinc-500" />
+        <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 flex shrink-0 items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <SlidersHorizontal className="w-5 h-5" />
+            </div>
             <div>
-              <h3 className="font-semibold text-zinc-900 dark:text-zinc-100">
-                Настройки оформления
-              </h3>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                Косметические параметры отображения диаграммера
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                {t("Настройки оформления")}
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {t("Косметические параметры отображения диаграммера")}
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={() => setSettingsModalOpen(false)}
-            aria-label="Закрыть настройки оформления"
-            className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            onClick={closeSettings}
+            aria-label={t("Закрыть настройки оформления")}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+          <label className="flex items-center justify-between gap-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+              {t('Язык интерфейса')}
+            </span>
+            <select
+              value={language}
+              onChange={(event) => setLanguage(event.target.value === 'en' ? 'en' : 'ru')}
+              className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 dark:border-zinc-700 dark:bg-zinc-800"
+            >
+              <option value="ru" lang="ru">Русский</option>
+              <option value="en" lang="en">English</option>
+            </select>
+          </label>
           {/* Theme selector */}
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
-              Тема оформления
+              {t("Тема оформления")}
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -152,7 +150,7 @@ export const DiagramSettingsModal: React.FC = () => {
                 }`}
               >
                 <Sun className="w-3.5 h-3.5 text-amber-500" />
-                <span>Светлая</span>
+                <span>{t("Светлая")}</span>
               </button>
               <button
                 type="button"
@@ -165,7 +163,7 @@ export const DiagramSettingsModal: React.FC = () => {
                 }`}
               >
                 <Moon className="w-3.5 h-3.5 text-sky-400" />
-                <span>Тёмная</span>
+                <span>{t("Тёмная")}</span>
               </button>
             </div>
           </div>
@@ -173,7 +171,7 @@ export const DiagramSettingsModal: React.FC = () => {
           {/* Canvas background selector */}
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
-              Фон холста
+              {t("Фон холста")}
             </div>
             <div className="grid grid-cols-3 gap-2">
               {BACKGROUND_OPTIONS.map((opt) => (
@@ -189,7 +187,7 @@ export const DiagramSettingsModal: React.FC = () => {
                   }`}
                 >
                   {opt.icon}
-                  <span>{opt.label}</span>
+                  <span>{t(opt.label)}</span>
                 </button>
               ))}
             </div>
@@ -198,26 +196,26 @@ export const DiagramSettingsModal: React.FC = () => {
           {/* Toggles */}
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border-t border-zinc-100 dark:border-zinc-800 pt-1">
             <SettingSwitchRow
-              label="Скрывать правила переходов"
-              description="Показывать условия на рёбрах только при выборе перехода"
+              label={t("Скрывать правила переходов")}
+              description={t("Показывать условия на рёбрах только при выборе перехода")}
               checked={hideEdgeRules}
               onChange={setHideEdgeRules}
             />
             <SettingSwitchRow
-              label="Скрывать описания узлов"
-              description="Убирать поясняющий текст под названиями узлов на холсте"
+              label={t("Скрывать описания узлов")}
+              description={t("Убирать поясняющий текст под названиями узлов на холсте")}
               checked={hideNodeDescriptions}
               onChange={setHideNodeDescriptions}
             />
             <SettingSwitchRow
-              label="Показывать миникарту"
-              description="Панель навигации в правом нижнем углу холста"
+              label={t("Показывать миникарту")}
+              description={t("Панель навигации в правом нижнем углу холста")}
               checked={showMiniMap}
               onChange={setShowMiniMap}
             />
             <SettingSwitchRow
-              label="Показывать панель масштаба"
-              description="Кнопки масштабирования и центрирования на холсте"
+              label={t("Показывать панель масштаба")}
+              description={t("Кнопки масштабирования и центрирования на холсте")}
               checked={showCanvasControls}
               onChange={setShowCanvasControls}
             />
@@ -225,24 +223,23 @@ export const DiagramSettingsModal: React.FC = () => {
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex shrink-0 items-center justify-between">
           <button
             type="button"
             onClick={resetCosmeticSettings}
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Сбросить</span>
+            <span>{t("Сбросить")}</span>
           </button>
           <button
             type="button"
-            onClick={() => setSettingsModalOpen(false)}
+            onClick={closeSettings}
             className="px-4 py-1.5 rounded font-semibold bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 transition-colors"
           >
-            Готово
+            {t("Готово")}
           </button>
         </div>
-      </div>
-    </div>
+    </RightDrawer>
   );
 };

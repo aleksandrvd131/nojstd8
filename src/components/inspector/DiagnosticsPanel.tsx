@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { useMemo } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
@@ -5,6 +6,7 @@ import type { ValidationIssue } from '../../types/turing';
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, ShieldCheck } from 'lucide-react';
 
 export const DiagnosticsPanel: React.FC = () => {
+  const { t, message } = useTranslation();
   const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
   const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
   const outputNormalizationWarning = useTuringStore((s) => s.runtime.outputNormalizationWarning);
@@ -37,19 +39,19 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-sky-500" />
             <h3 className="font-bold text-zinc-900 dark:text-zinc-100">
-              Статический Анализатор (Check)
+              {t("Статический Анализатор (Check)")}
             </h3>
           </div>
 
           {errors.length === 0 ? (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/20">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              Корректна
+              {t("Корректна")}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold text-[11px] border border-rose-500/20">
               <AlertCircle className="w-3.5 h-3.5" />
-              {errors.length} {errors.length === 1 ? 'ошибка' : 'ошибок'}
+              {errors.length} {errors.length === 1 ? t("ошибка") : t("ошибок")}
             </span>
           )}
         </div>
@@ -57,16 +59,16 @@ export const DiagnosticsPanel: React.FC = () => {
         <div className="flex items-center gap-4 mt-3 text-[11px] text-zinc-500">
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            Ошибки: <strong className="text-zinc-800 dark:text-zinc-200">{errors.length}</strong>
+            {t("Ошибки:")} <strong className="text-zinc-800 dark:text-zinc-200">{errors.length}</strong>
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            Предупреждения:{' '}
+            {t("Предупреждения:")}{' '}
             <strong className="text-zinc-800 dark:text-zinc-200">{warnings.length}</strong>
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-sky-500" />
-            Инфо: <strong className="text-zinc-800 dark:text-zinc-200">{infos.length}</strong>
+            {t("Инфо:")} <strong className="text-zinc-800 dark:text-zinc-200">{infos.length}</strong>
           </span>
         </div>
       </div>
@@ -77,10 +79,10 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex flex-col items-center justify-center h-48 text-center text-zinc-400">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mb-2 opacity-80" />
             <p className="font-semibold text-zinc-700 dark:text-zinc-300">
-              Инварианты диаграммы соблюдены
+              {t("Инварианты диаграммы соблюдены")}
             </p>
             <p className="text-[11px] text-zinc-400 mt-1 max-w-xs">
-              Задана точка входа, есть состояние останова, нет конфликтующих недетерминированных правил.
+              {t("Задана точка входа, есть состояние останова, нет конфликтующих недетерминированных правил.")}
             </p>
           </div>
         ) : (
@@ -118,13 +120,13 @@ export const DiagnosticsPanel: React.FC = () => {
                           : 'text-sky-900 dark:text-sky-200'
                       }`}
                     >
-                      {issue.message}
+                      {message(issue.message)}
                     </p>
 
                     {issue.nodeId && (
                       <p className="text-[11px] text-zinc-500 mt-1">
-                        Узел: <span className="font-mono font-bold text-sky-600">{issue.nodeId}</span>{' '}
-                        (нажмите для перехода)
+                        {t("Узел:")} <span className="font-mono font-bold text-sky-600">{issue.nodeId}</span>{' '}
+                        {t("(нажмите для перехода)")}
                       </p>
                     )}
                   </div>

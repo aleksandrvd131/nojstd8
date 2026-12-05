@@ -1,3 +1,4 @@
+import { useTranslation } from '../../i18n/useTranslation';
 import React, { createContext, memo, useContext, useState, useRef, useEffect } from 'react';
 import { getRootExecutionEdgeId } from '../../engine/simulator';
 import { roundedWire, type Wire } from '../../engine/wireLayout';
@@ -31,6 +32,7 @@ export const CustomTransitionEdge = memo(
     selected,
     markerEnd,
   }: EdgeProps) => {
+  const { t } = useTranslation();
     const edgeData = data as unknown as CustomEdgeData;
     const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(useShallow(s => [
       getRootExecutionEdgeId(s.runtime) === id, s.selectedEdgeId === id, s.hideEdgeRules,
@@ -255,13 +257,13 @@ export const CustomTransitionEdge = memo(
                     ? 'border-sky-400 dark:border-sky-500'
                     : 'border-zinc-200/90 dark:border-zinc-700'
                 )}
-                title="Окно действий перехода. Перетащите для смещения"
+                title={t("Окно действий перехода. Перетащите для смещения")}
               >
                 {showActionWindow && (
                   <div
                     data-export-control=""
                     className="flex items-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-grab active:cursor-grabbing px-0.5"
-                    title="Перетащите окно действий"
+                    title={t("Перетащите окно действий")}
                   >
                     <GripVertical className="w-3 h-3" />
                   </div>
@@ -296,7 +298,7 @@ export const CustomTransitionEdge = memo(
                           ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 font-bold'
                           : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
                       )}
-                      title="Нажмите для редактирования правила"
+                      title={t("Нажмите для редактирования правила")}
                     >
                       <span>{text}</span>
                       <button
@@ -304,7 +306,7 @@ export const CustomTransitionEdge = memo(
                         type="button"
                         onClick={(e) => handleDeleteRule(e, rule.id)}
                         className="opacity-0 group-hover/pill:opacity-100 text-zinc-400 hover:text-rose-500 transition-opacity ml-0.5"
-                        title="Удалить правило"
+                        title={t("Удалить правило")}
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -317,7 +319,7 @@ export const CustomTransitionEdge = memo(
                   type="button"
                   onClick={handleAddRuleClick}
                   className="flex h-5 w-5 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                  title="Добавить правило перехода"
+                  title={t("Добавить правило перехода")}
                 >
                   <Plus className="w-3 h-3" />
                 </button>
