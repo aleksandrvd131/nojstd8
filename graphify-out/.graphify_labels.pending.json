@@ -1,17 +1,7 @@
 {
-  "1": "wireLayout.ts",
-  "5": "transpiler.ts",
-  "6": "exporter.ts",
-  "10": "overviewScene.ts",
-  "11": "perf-graph.ts",
-  "12": "graphSlice.ts",
-  "19": "useDiagramRouting.ts",
-  "21": "wireLayoutReference.ts",
-  "28": "ports.ts",
+  "1": "ports.ts",
+  "5": "turing.ts",
+  "10": "TuringCanvas.tsx",
   "34": "exportImage.ts",
-  "49": "simulator.ts",
-  "50": "initRuntimeState",
-  "51": "types.ts",
-  "52": "turing.ts",
-  "53": "useCanvasDrag.ts"
+  "49": "simulator.ts"
 }

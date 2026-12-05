@@ -78,6 +78,7 @@ export interface RuntimeState {
   recentConfigs?: string[];
   status: 'idle' | 'running' | 'paused' | 'halted' | 'error';
   statusMessage?: string;
+  outputNormalizationWarning?: string;
   activeEdgeId?: string;
   activeRuleId?: string;
 }
@@ -90,6 +91,53 @@ export function getRootExecutionEdgeId(state: RuntimeState): string | undefined 
   return state.callStack.length ? undefined : state.activeEdgeId;
 }
 
+function getRightmostNonBlankPosition(tape: SparseTape, blank: string): number | undefined {
+  let rightmost: number | undefined;
+  for (const [key, symbol] of Object.entries(tape)) {
+    const position = Number(key);
+    if (symbol !== undefined && symbol !== blank && Number.isFinite(position)) {
+      rightmost = rightmost === undefined ? position : Math.max(rightmost, position);
+    }
+  }
+  return rightmost;
+}
+
+function findChangedInputPosition(input: SparseTape, tape: SparseTape, blank: string): number | undefined {
+  let left = Infinity;
+  let right = -Infinity;
+  for (const [key, symbol] of Object.entries(input)) {
+    const position = Number(key);
+    if (!Number.isFinite(position) || symbol === undefined || symbol === blank) continue;
+    if ((tape[position] ?? blank) !== symbol) return position;
+    left = Math.min(left, position);
+    right = Math.max(right, position);
+  }
+
+  // Blanks between input symbols are part of the input; cells outside its span are not.
+  for (const [key, symbol] of Object.entries(tape)) {
+    const position = Number(key);
+    if (position >= left && position <= right &&
+        (symbol ?? blank) !== (input[position] ?? blank)) return position;
+  }
+  return undefined;
+}
+
+function getOutputNormalizationWarning(state: RuntimeState, input: SparseTape, blank: string): string | undefined {
+  if (state.status !== 'halted') return undefined;
+  const reasons: string[] = [];
+  const changedPosition = findChangedInputPosition(input, state.tape, blank);
+  if (changedPosition !== undefined) {
+    reasons.push(`Изменены входные данные (ячейка ${changedPosition}).`);
+  }
+
+  const rightmost = getRightmostNonBlankPosition(state.tape, blank);
+  if (rightmost !== undefined && state.headPosition !== rightmost + 1) {
+    reasons.push(`Головка остановилась в позиции ${state.headPosition}, ` +
+      `а должна быть на пустой ячейке сразу справа от результата (позиция ${rightmost + 1}).`);
+  }
+  return reasons.length > 0 ? `Результат не нормирован. ${reasons.join(' ')}` : undefined;
+}
+
 /**
  * Initialize runtime state from project configuration
  */
@@ -99,11 +147,8 @@ export function initRuntimeState(
   customHeadPos?: number
 ): RuntimeState {
   let initialTape: SparseTape = { ...session.initialTape };
-  const nonBlankPositions = Object.entries(initialTape)
-    .filter(([, symbol]) => symbol !== session.alphabet.blankSymbol)
-    .map(([position]) => Number(position))
-    .filter(Number.isFinite);
-  const defaultHeadPosition = nonBlankPositions.length ? Math.max(...nonBlankPositions) + 1 : 0;
+  const rightmost = getRightmostNonBlankPosition(initialTape, session.alphabet.blankSymbol);
+  const defaultHeadPosition = rightmost === undefined ? 0 : rightmost + 1;
   const headPosition =
     customHeadPos !== undefined
       ? customHeadPos
@@ -162,6 +207,14 @@ export function stepMachine(
     nextState = {
       ...nextState,
       executionStart: { tape: state.tape, headPosition: state.headPosition },
+    };
+  }
+  if (nextState !== state && nextState.status === 'halted') {
+    return {
+      ...nextState,
+      outputNormalizationWarning: getOutputNormalizationWarning(
+        nextState, state.executionStart?.tape ?? state.tape, session.alphabet.blankSymbol
+      ),
     };
   }
   if (nextState.status !== 'running') {
@@ -593,6 +646,7 @@ export function stepBackMachine(state: RuntimeState): RuntimeState {
     recentConfigs: previous.recentConfigs,
     status: 'paused',
     statusMessage: `Шаг назад: вернулись на такт ${previous.stepCount}.`,
+    outputNormalizationWarning: undefined,
   };
 }
 
@@ -605,6 +659,7 @@ export function runTestCase(
   maxSteps = 10000
 ): TestCase {
   let state = initRuntimeState(session, testCase.inputTape, testCase.initialHeadPos ?? 0);
+  const inputTape = state.tape;
   const blank = session.alphabet.blankSymbol;
   const recentQueue: string[] = [...(state.recentConfigs ?? [])];
   const recentSet = new Set<string>(recentQueue);
@@ -687,5 +742,6 @@ export function runTestCase(
     lastStepsCount: steps,
     status: passed ? 'passed' : 'failed',
     errorMessage: errorMsg,
+    outputNormalizationWarning: getOutputNormalizationWarning(state, inputTape, blank),
   };
 }

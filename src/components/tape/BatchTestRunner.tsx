@@ -9,7 +9,11 @@ import {
   Clock,
   Copy,
   Edit2,
+  AlertTriangle,
 } from 'lucide-react';
+
+const tickPluralRules = new Intl.PluralRules('ru');
+const tickForms: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'такт', few: 'такта', many: 'тактов' };
 
 export const BatchTestRunner: React.FC = () => {
   const addTestCase = useTuringStore((s) => s.addTestCase);
@@ -42,6 +46,7 @@ export const BatchTestRunner: React.FC = () => {
       lastActualHeadPos: undefined,
       lastStepsCount: undefined,
       errorMessage: undefined,
+      outputNormalizationWarning: undefined,
     };
 
     if (editingTestId) {
@@ -207,16 +212,24 @@ export const BatchTestRunner: React.FC = () => {
                       "{tc.lastActualTape}"
                     </strong>
                   </div>
-                  <div className="text-zinc-400 text-[10px] flex items-center gap-1 font-mono">
-                    <Clock className="w-3 h-3" />
-                    {tc.lastStepsCount} тактов
-                  </div>
+                  {tc.lastStepsCount !== undefined && (
+                    <div className="text-zinc-400 text-[10px] flex items-center gap-1 font-mono">
+                      <Clock className="w-3 h-3" />
+                      {tc.lastStepsCount} {tickForms[tickPluralRules.select(tc.lastStepsCount)] ?? 'такта'}
+                    </div>
+                  )}
                 </div>
               )}
 
               {tc.errorMessage && (
                 <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400 font-medium">
                   {tc.errorMessage}
+                </p>
+              )}
+              {tc.outputNormalizationWarning && (
+                <p role="status" className="mt-1 flex items-start gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                  <AlertTriangle aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
+                  Результат не нормирован
                 </p>
               )}
             </div>

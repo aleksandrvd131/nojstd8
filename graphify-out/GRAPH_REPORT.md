@@ -1,50 +1,44 @@
-# Graph Report - nojstd8  (2026-12-02)
+# Graph Report - nojstd8  (2026-12-05)
 
 ## Corpus Check
-- 98 files · ~103,568 words
+- 98 files · ~104,415 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 1, .pptx 1, .css 1)
 
 ## Summary
-- 841 nodes · 1969 edges · 54 communities (45 shown, 9 thin omitted)
+- 847 nodes · 1984 edges · 44 communities (36 shown, 8 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 34 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3b438faa`
+- Built from commit: `e9b0e91a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - Debugger UI & Docs Map
-- wireLayout.ts
+- ports.ts
 - Canvas UI & Store Sync
 - GitHub Pages Deploy Workflow
 - Project Map Component Index
-- transpiler.ts
-- exporter.ts
+- turing.ts
 - MCP Graphify Tool Snapshot
 - CI Verification Workflow
 - Graphify Skill Overview Sections
-- overviewScene.ts
-- perf-graph.ts
-- graphSlice.ts
+- TuringCanvas.tsx
 - Tailwind & Test DevDependencies
 - Graph Freshness CLI Checker
 - TypeScript Compiler Configuration
 - App Main Workspace Screenshot
 - Graphify Export & Server Modes
 - Semantic Extraction Spec & Ingest
-- useDiagramRouting.ts
 - Graph Visualization UI Screenshot
-- wireLayoutReference.ts
 - Performance Testing Methodology
 - Core Frontend Runtime Packages
 - Swarm Coordination & Channels
 - Package NPM Scripts
 - Swarm Coordinator Guidelines
 - Bundle & Cycle Optimization Audit
-- ports.ts
 - Graphify Export Reference Steps
 - Vite Bundle Chunk Configuration
 - Git Commit Hooks & Watcher
@@ -63,10 +57,6 @@
 - Extraction Spec Header Docs
 - Prior Graphify Review Query
 - simulator.ts
-- initRuntimeState
-- types.ts
-- turing.ts
-- useCanvasDrag.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `useTuringStore` - 55 edges
@@ -74,23 +64,23 @@
 3. `react` - 27 edges
 4. `Graphify Skill (/graphify)` - 27 edges
 5. `TuringEdge` - 25 edges
-6. `initRuntimeState()` - 23 edges
+6. `initRuntimeState()` - 24 edges
 7. `useActiveProject()` - 23 edges
 8. `TuringCanvasInner()` - 22 edges
 9. `layoutWires()` - 21 edges
-10. `ProjectSession` - 20 edges
+10. `vitest` - 20 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `run()` --calls--> `layoutWires()`  [EXTRACTED]
-  scripts/perf-graph.ts → src/engine/wireLayout.ts
 - `run()` --calls--> `resolvePorts()`  [EXTRACTED]
   scripts/perf-graph.ts → src/engine/ports.ts
-- `run()` --calls--> `compileOperationalDiagramTo4Tuples()`  [EXTRACTED]
-  scripts/perf-graph.ts → src/engine/transpiler.ts
+- `run()` --calls--> `layoutWires()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/wireLayout.ts
 - `Swarm Coordinator Skill (swarm)` --semantically_similar_to--> `Parallel Semantic Extraction (Part B)`  [INFERRED] [semantically similar]
   skills/swarm/SKILL.md → skills/graphify/SKILL.md
 - `swarm_wait Sleep Mechanism` --semantically_similar_to--> `Folder Watcher (--watch / graphify.watch)`  [INFERRED] [semantically similar]
   skills/swarm/SKILL.md → skills/graphify/references/add-watch.md
+- `Project Optimization Audit (2026-11-30)` --conceptually_related_to--> `Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest)`  [INFERRED]
+  graphify-out/memory/query_20261130_141720_af128318_привет__я_хочу_оптимизировать_данный_проект__посмо.md → README.md
 
 ## Import Cycles
 - None detected.
@@ -112,19 +102,19 @@
 - **Interactive Test Verification Workflow** — docs_screenshots_app_main_scenario_batch_testing_drawer, docs_screenshots_app_main_scenario_test_case_cards, docs_screenshots_app_main_scenario_add_test_form, docs_screenshots_app_main_scenario_tape_strip [INFERRED 0.85]
 - **Interactive Graph Filtering and Inspection Loop** — docs_screenshots_graphify_viz_force_directed_canvas, docs_screenshots_graphify_viz_node_search_input, docs_screenshots_graphify_viz_node_info_inspector, docs_screenshots_graphify_viz_communities_filter_panel [INFERRED 0.85]
 
-## Communities (54 total, 9 thin omitted)
+## Communities (44 total, 8 thin omitted)
 
 ### Community 0 - "Debugger UI & Docs Map"
-Cohesion: 0.06
-Nodes (81): DebuggerControls, MatrixEditor, SessionManagerDrawer, TupleTableEditor, Two-Way Canvas-Inspector Synchronization, clsx, lucide-react, react (+73 more)
+Cohesion: 0.07
+Nodes (61): BatchTestRunner, DebuggerControls, DiagnosticsPanel, MatrixEditor, SessionManagerDrawer, TupleTableEditor, validateMachine, TestCase (+53 more)
 
-### Community 1 - "wireLayout.ts"
-Cohesion: 0.20
-Nodes (12): anchor(), Box, BoxIndex, countOverlaps(), dist(), layoutWires(), overlaps(), pickNearestObstacles() (+4 more)
+### Community 1 - "ports.ts"
+Cohesion: 0.05
+Nodes (49): vitest, columns, durations, edges, nodes, [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'], project, samples (+41 more)
 
 ### Community 2 - "Canvas UI & Store Sync"
-Cohesion: 0.05
-Nodes (34): AlphabetBuilder, CustomTransitionEdge, Dagre Auto-Layout, exportImage (src/utils/exportImage.ts), ExportModal, HeaderNavbar, NodeInspector, OperationNode (+26 more)
+Cohesion: 0.06
+Nodes (32): AlphabetBuilder, CustomTransitionEdge, Dagre Auto-Layout, HeaderNavbar, NodeInspector, OperationNode, RuleModal, StateNode (+24 more)
 
 ### Community 3 - "GitHub Pages Deploy Workflow"
 Cohesion: 0.06
@@ -134,13 +124,9 @@ Nodes (35): concurrency, cancel-in-progress, group, environment, if, name, needs
 Cohesion: 0.07
 Nodes (30): AlphabetBuilder Component, App() Root Workspace Layout, BatchTestRunner Component, CustomTransitionEdge Component, DebuggerControls Component, demoProjects.ts Reference Sessions, DiagnosticsPanel Component, engine.test.ts Integration Suite (+22 more)
 
-### Community 5 - "transpiler.ts"
-Cohesion: 0.12
-Nodes (25): DiagnosticsPanel, Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), validateMachine, searchProject, subMachineProject, tokenizeTapeInput(), assignNearestEdgeHandles(), buildEdgesFromRules() (+17 more)
-
-### Community 6 - "exporter.ts"
-Cohesion: 0.11
-Nodes (26): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, SessionManagerDrawer(), cleanId(), escapeLatex() (+18 more)
+### Community 5 - "turing.ts"
+Cohesion: 0.06
+Nodes (86): exportProjectToJSON, exportToLaTeX, exportToMarkdown, exportToPlantUML, importProjectFromJSON, Multimodal Turing Formalism (5-tuple, 4-tuple, VTM), AlphabetConfig, FiveTupleRule (+78 more)
 
 ### Community 7 - "MCP Graphify Tool Snapshot"
 Cohesion: 0.11
@@ -154,17 +140,9 @@ Nodes (24): concurrency, cancel-in-progress, group, jobs, verify, name, on, pull
 Cohesion: 0.08
 Nodes (24): For /graphify add and --watch, For /graphify query, For the commit hook and native CLAUDE.md integration, For --update and --cluster-only, /graphify, Graphify Cloud (hosted), Interpreter guard for subcommands, Part A - Structural extraction for code files (+16 more)
 
-### Community 10 - "overviewScene.ts"
-Cohesion: 0.28
-Nodes (11): FIT_VIEW_PADDING, getCanvasBounds(), getMinimumCanvasZoom(), MAX_CANVAS_ZOOM, centerOf(), createOverviewScene(), faceToward(), hitOverview() (+3 more)
-
-### Community 11 - "perf-graph.ts"
-Cohesion: 0.13
-Nodes (12): columns, durations, edges, nodes, [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'], project, run(), samples (+4 more)
-
-### Community 12 - "graphSlice.ts"
-Cohesion: 0.29
-Nodes (10): resolveVTMCode(), applyEditorSnapshot(), captureEditorSnapshot(), createGraphSlice(), getTerminalSourceError(), TERMINAL_STATE_TYPES, GraphSlice, OperationalNodeType (+2 more)
+### Community 10 - "TuringCanvas.tsx"
+Cohesion: 0.07
+Nodes (47): @xyflow/react, FIT_VIEW_PADDING, getCanvasBounds(), getMinimumCanvasZoom(), MAX_CANVAS_ZOOM, addArrow(), addWire(), DiagramOverview (+39 more)
 
 ### Community 13 - "Tailwind & Test DevDependencies"
 Cohesion: 0.12
@@ -190,25 +168,17 @@ Nodes (17): FalkorDB Export (--falkordb / --falkordb-push), MCP Stdio Server (gr
 Cohesion: 0.17
 Nodes (10): URL Ingestion (/graphify add / graphify.ingest.ingest), Extraction Subagent Specification, Semantic Similarity & Hyperedge Rules, Whisper Video/Audio Transcription (transcribe_all), Incremental Graph Merge (build_merge), Graph Diff Reporting (graph_diff), Incremental Change Detection (detect_incremental), AST Structural Extraction (graphify.extract.extract) (+2 more)
 
-### Community 19 - "useDiagramRouting.ts"
-Cohesion: 0.24
-Nodes (12): vitest, DiagramRoutingInput, DiagramRoutingOutput, emptyConflicts, emptyRoles, FakeWorker, useDiagramRouting(), resolvePorts() (+4 more)
-
 ### Community 20 - "Graph Visualization UI Screenshot"
 Cohesion: 0.19
 Nodes (15): Nojstd8 Codebase Knowledge Graph Snapshot, Communities Filter List Panel, Translucent Community Hull Overlay, Community Rows with Color Swatch and Node Counts, Active Dark Mode Theme, Degree-Scaled Color-Coded Nodes, Force-Directed Graph Canvas, Graph Summary Footer (618 nodes, 1540 edges, 21 communities) (+7 more)
-
-### Community 21 - "wireLayoutReference.ts"
-Cohesion: 0.29
-Nodes (10): anchor(), Box, dist(), layoutWires(), overlaps(), Point, roundedWire(), segmentBox() (+2 more)
 
 ### Community 22 - "Performance Testing Methodology"
 Cohesion: 0.24
 Nodes (11): Observed Linux x86-64 Baseline (Node 26.13.1), Deterministic Graph Fixture, Edge Routing (route / drag), Graph Compilation (compile), Graph Layout (layout), Graph performance tests, Graph Serialization (serialize), History Snapshot Creation (history) (+3 more)
 
 ### Community 23 - "Core Frontend Runtime Packages"
-Cohesion: 0.17
-Nodes (12): dependencies, clsx@^2.1.1, dagre@^0.8.5, html-to-image@^1.11.11, lucide-react@^0.460.0, react@^18.3.1, react-dom@^18.3.1, @xyflow/react@^12.3.6 (+4 more)
+Cohesion: 0.18
+Nodes (11): dependencies, clsx@^2.1.1, dagre@^0.8.5, lucide-react@^0.460.0, react@^18.3.1, react-dom@^18.3.1, @xyflow/react@^12.3.6, zustand@^5.0.1 (+3 more)
 
 ### Community 24 - "Swarm Coordination & Channels"
 Cohesion: 0.21
@@ -226,10 +196,6 @@ Nodes (10): Addressing, Do not do the work, Keep it going, Shape it, Start it, T
 Cohesion: 0.27
 Nodes (6): Project Optimization Audit (2026-11-30), index.html Root Shell, nojstd Turing Diagram Editor, Project Persistence and Export Formats, Frontend Stack (React, TypeScript, React Flow, Zustand, Tailwind CSS, Vite, Vitest), Code Input for Diagram Blocks
 
-### Community 28 - "ports.ts"
-Cohesion: 0.17
-Nodes (12): PortRolesStore, End, Endpoint, ends, normals, pinnedSide(), Point, restoreEdgePorts() (+4 more)
-
 ### Community 29 - "Graphify Export Reference Steps"
 Cohesion: 0.22
 Nodes (8): graphify reference: extra exports and benchmark, Step 6b - Wiki (only if --wiki flag), Step 7 - Neo4j export (only if --neo4j or --neo4j-push flag), Step 7a - FalkorDB export (only if --falkordb or --falkordb-push flag), Step 7b - SVG export (only if --svg flag), Step 7c - GraphML export (only if --graphml flag), Step 7d - MCP server (only if --mcp flag), Step 8 - Token reduction benchmark (only if total_words > 5000)
@@ -246,9 +212,13 @@ Nodes (6): Folder Watcher (--watch / graphify.watch), For git commit hook, For n
 Cohesion: 0.29
 Nodes (4): Node Explanation (/graphify explain), BFS/DFS Graph Traversal (graphify query), Shortest Path Query (/graphify path), Work Memory & Reflection Loop (save-result / reflect)
 
+### Community 33 - "Vitest Testing Library Setup"
+Cohesion: 0.25
+Nodes (4): @testing-library/jest-dom@^6.9.1, @testing-library/react@^16.3.3, @testing-library/jest-dom, @testing-library/react
+
 ### Community 34 - "exportImage.ts"
-Cohesion: 0.53
-Nodes (4): html-to-image, exportDiagramAsImage(), HtmlToImageOptions, waitForDiagramRouting()
+Cohesion: 0.24
+Nodes (8): exportImage (src/utils/exportImage.ts), ExportModal, html-to-image@^1.11.11, html-to-image, createProjectSlice(), exportDiagramAsImage(), HtmlToImageOptions, waitForDiagramRouting()
 
 ### Community 35 - "Graph Query Step Workflow"
 Cohesion: 0.33
@@ -275,44 +245,28 @@ Cohesion: 0.50
 Nodes (3): For --cluster-only, For --update (incremental re-extraction), graphify reference: incremental update and cluster-only
 
 ### Community 49 - "simulator.ts"
-Cohesion: 0.20
-Nodes (17): appendVisitedPosition(), getConfigurationKey(), runTestCase(), RuntimeState, stepBackMachine(), stepMachine(), stepMachineCore(), visitedSetCache (+9 more)
-
-### Community 50 - "initRuntimeState"
-Cohesion: 0.15
-Nodes (17): DEMO_PROJECT_1 (5-tuple symbol replacement), DEMO_PROJECT_2 (4-tuple binary increment), DEMO_PROJECT_3 (VTM word copy), resetStore(), resetStore(), initRuntimeState(), handleDebuggerKeyboardShortcut(), DEMO_PROJECT_1 (+9 more)
-
-### Community 51 - "types.ts"
-Cohesion: 0.27
-Nodes (16): VTMCodePreview, ConfirmModalData, EditorSnapshot, ProjectSlice, RuleModalData, RulesSlice, SliceCreator, TuringStoreState (+8 more)
-
-### Community 52 - "turing.ts"
-Cohesion: 0.14
-Nodes (16): BatchTestRunner, InfiniteTapeDock, RuntimeState, AlphabetConfig, FiveTupleRule, FourTupleRule, ProjectSession, TestCase (+8 more)
-
-### Community 53 - "useCanvasDrag.ts"
-Cohesion: 0.40
-Nodes (4): @testing-library/react@^16.3.3, @testing-library/react, Drag, useCanvasDrag()
+Cohesion: 0.07
+Nodes (41): InfiniteTapeDock, RuntimeState, DEMO_PROJECT_1 (5-tuple symbol replacement), DEMO_PROJECT_2 (4-tuple binary increment), DEMO_PROJECT_3 (VTM word copy), resetStore(), resetStore(), resetStore() (+33 more)
 
 ## Knowledge Gaps
-- **78 isolated node(s):** `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `FalkorDB Export (--falkordb / --falkordb-push)`, `Neo4j Export (--neo4j / --neo4j-push)`, `SVG & GraphML Exports (--svg / --graphml)` (+73 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 313 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **78 isolated node(s):** `SessionManagerDrawer`, `DEMO_PROJECT_1 (5-tuple symbol replacement)`, `DEMO_PROJECT_2 (4-tuple binary increment)`, `DEMO_PROJECT_3 (VTM word copy)`, `Two-Way Canvas-Inspector Synchronization` (+73 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 316 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `useDiagramRouting.ts` to `Debugger UI & Docs Map`, `Vitest Testing Library Setup`, `exportImage.ts`, `transpiler.ts`, `exporter.ts`, `overviewScene.ts`, `Tailwind & Test DevDependencies`, `initRuntimeState`, `useCanvasDrag.ts`, `wireLayoutReference.ts`, `ports.ts`, `Vite Bundle Chunk Configuration`?**
+- **Why does `vitest` connect `ports.ts` to `Debugger UI & Docs Map`, `Vitest Testing Library Setup`, `exportImage.ts`, `turing.ts`, `TuringCanvas.tsx`, `Tailwind & Test DevDependencies`, `simulator.ts`, `Vite Bundle Chunk Configuration`?**
   _High betweenness centrality (0.023) - this node is a cross-community bridge._
-- **What connects `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `FalkorDB Export (--falkordb / --falkordb-push)` to the rest of the system?**
+- **What connects `SessionManagerDrawer`, `DEMO_PROJECT_1 (5-tuple symbol replacement)`, `DEMO_PROJECT_2 (4-tuple binary increment)` to the rest of the system?**
   _78 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Debugger UI & Docs Map` be split into smaller, more focused modules?**
-  _Cohesion score 0.06036662452591656 - nodes in this community are weakly interconnected._
-- **Why does `@xyflow/react` connect `Debugger UI & Docs Map` to `exportImage.ts`, `overviewScene.ts`, `graphSlice.ts`, `Tailwind & Test DevDependencies`, `types.ts`, `turing.ts`, `useCanvasDrag.ts`, `Core Frontend Runtime Packages`?**
-  _High betweenness centrality (0.017) - this node is a cross-community bridge._
-- **Should `Canvas UI & Store Sync` be split into smaller, more focused modules?**
-  _Cohesion score 0.05226480836236934 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `Debugger UI & Docs Map` to `exporter.ts`, `Tailwind & Test DevDependencies`, `useDiagramRouting.ts`, `useCanvasDrag.ts`, `Core Frontend Runtime Packages`?**
+  _Cohesion score 0.07497387669801463 - nodes in this community are weakly interconnected._
+- **Why does `@xyflow/react` connect `TuringCanvas.tsx` to `Debugger UI & Docs Map`, `exportImage.ts`, `turing.ts`, `Tailwind & Test DevDependencies`, `Core Frontend Runtime Packages`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+- **Should `ports.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.0547945205479452 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Debugger UI & Docs Map` to `ports.ts`, `TuringCanvas.tsx`, `Tailwind & Test DevDependencies`, `Core Frontend Runtime Packages`?**
   _High betweenness centrality (0.015) - this node is a cross-community bridge._
-- **Should `GitHub Pages Deploy Workflow` be split into smaller, more focused modules?**
-  _Cohesion score 0.05873015873015873 - nodes in this community are weakly interconnected._
+- **Should `Canvas UI & Store Sync` be split into smaller, more focused modules?**
+  _Cohesion score 0.05668016194331984 - nodes in this community are weakly interconnected._

@@ -1,14 +1,19 @@
 import React, { useMemo } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
+import type { ValidationIssue } from '../../types/turing';
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, ShieldCheck } from 'lucide-react';
 
 export const DiagnosticsPanel: React.FC = () => {
   const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
   const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
+  const outputNormalizationWarning = useTuringStore((s) => s.runtime.outputNormalizationWarning);
 
   const project = useActiveProject();
-  const issues = useMemo(() => validateMachineCached(project), [project]);
+  const staticIssues = useMemo(() => validateMachineCached(project), [project]);
+  const issues: ValidationIssue[] = outputNormalizationWarning
+    ? [{ id: 'output-normalization', severity: 'warning', message: outputNormalizationWarning }, ...staticIssues]
+    : staticIssues;
 
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
@@ -82,12 +87,13 @@ export const DiagnosticsPanel: React.FC = () => {
           issues.map((issue) => {
             const isError = issue.severity === 'error';
             const isWarning = issue.severity === 'warning';
+            const canNavigate = Boolean(issue.nodeId || issue.edgeId);
 
             return (
               <div
                 key={issue.id}
-                onClick={() => handleIssueClick(issue.nodeId, issue.edgeId)}
-                className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                onClick={canNavigate ? () => handleIssueClick(issue.nodeId, issue.edgeId) : undefined}
+                className={`p-3 rounded-xl border transition-all ${canNavigate ? 'cursor-pointer' : ''} ${
                   isError
                     ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
                     : isWarning

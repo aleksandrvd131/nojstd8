@@ -13,6 +13,12 @@ import {
   CheckSquare,
 } from 'lucide-react';
 
+const checkBadges = [
+  { severity: 'error', label: 'Ошибки', color: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
+  { severity: 'warning', label: 'Предупреждения', color: 'bg-amber-500/15 text-amber-700 dark:text-amber-400' },
+  { severity: 'info', label: 'Инфо', color: 'bg-sky-500/15 text-sky-700 dark:text-sky-400' },
+] as const;
+
 export const HeaderNavbar: React.FC = () => {
   const activeTab = useTuringStore((s) => s.activeTab);
   const setActiveTab = useTuringStore((s) => s.setActiveTab);
@@ -26,12 +32,15 @@ export const HeaderNavbar: React.FC = () => {
   const renameProject = useTuringStore((s) => s.renameProject);
   const updateProjectDescription = useTuringStore((s) => s.updateProjectDescription);
   const projects = useTuringStore((s) => s.projects);
+  const hasNormalizationWarning = useTuringStore((s) => Boolean(s.runtime.outputNormalizationWarning));
 
   const project = useActiveProject();
-  const errorCount = useMemo(
-    () => validateMachineCached(project).filter((i) => i.severity === 'error').length,
-    [project]
-  );
+  const checkCounts = useMemo(() => {
+    const counts = { error: 0, warning: Number(hasNormalizationWarning), info: 0 };
+    for (const issue of validateMachineCached(project)) counts[issue.severity]++;
+    return counts;
+  }, [project, hasNormalizationWarning]);
+  const checkSummary = checkBadges.map(({ severity, label }) => `${label}: ${checkCounts[severity]}`).join(', ');
 
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(project.name);
@@ -190,6 +199,7 @@ export const HeaderNavbar: React.FC = () => {
             type="button"
             onClick={() => handleToggleToolsTab('check')}
             aria-expanded={isInspectorOpen && activeTab === 'check'}
+            aria-label={`Check. ${checkSummary}`}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors ${
               isInspectorOpen && activeTab === 'check'
                 ? 'bg-white dark:bg-zinc-900 text-sky-600 dark:text-sky-400 font-semibold shadow-sm border border-zinc-200 dark:border-zinc-700'
@@ -199,11 +209,16 @@ export const HeaderNavbar: React.FC = () => {
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Check</span>
-            {errorCount > 0 && (
-              <span className="text-[10px] px-1 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 font-mono font-bold">
-                {errorCount}
+            {checkBadges.filter(({ severity }) => checkCounts[severity] > 0).map(({ severity, label, color }) => (
+              <span
+                key={severity}
+                aria-hidden="true"
+                title={`${label}: ${checkCounts[severity]}`}
+                className={`text-[10px] px-1 rounded font-mono font-bold ${color}`}
+              >
+                {checkCounts[severity]}
               </span>
-            )}
+            ))}
           </button>
 
           <button

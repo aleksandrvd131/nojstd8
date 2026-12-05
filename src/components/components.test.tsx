@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { getRootExecutionEdgeId, initRuntimeState } from '../engine/simulator';
+import { buildVTMCodeFragment } from '../engine/transpiler';
 import { ProjectSession } from '../types/turing';
 import { RuleModal } from './canvas/RuleModal';
 import { NodeInspector } from './canvas/NodeInspector';
@@ -260,6 +261,83 @@ describe('React UI Components', () => {
     expect(useTuringStore.getState().runtime.headPosition).toBe(2);
   });
 
+  it('shows a short test warning and full normalization details in Check', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      ...Array.from({ length: 51 }, () => ({ opType: 'SHIFT_R' as const })),
+      { opType: 'FINISH' },
+    ]);
+    const normalizedTape = '1'.repeat(51);
+    const nonNormalizedTape = `${normalizedTape}1`;
+    store.updateActiveProject((prev) => ({
+      ...prev,
+      nodes,
+      edges,
+      testCases: [
+        { id: 'normalized', name: 'Нормированный', inputTape: normalizedTape, expectedTape: normalizedTape },
+        { id: 'non-normalized', name: 'Ненормированный', inputTape: nonNormalizedTape, expectedTape: nonNormalizedTape },
+      ],
+    }));
+
+    const tests = render(<BatchTestRunner />);
+    fireEvent.click(screen.getByText('Запустить все тесты'));
+    expect(tests.getAllByText('53 такта')).toHaveLength(2);
+    expect(tests.getByRole('status')).toHaveTextContent(/^Результат не нормирован$/);
+    expect(store.getActiveProject().testCases.map((tc) => tc.status)).toEqual(['passed', 'passed']);
+    tests.unmount();
+
+    act(() => {
+      store.setTapeString(nonNormalizedTape);
+      store.setHeadPosition(0);
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Быстрый запуск/ }));
+    expect(screen.queryByText(/Результат не нормирован/)).not.toBeInTheDocument();
+
+    const checkButton = screen.getByRole('button', { name: /^Check\..*Предупреждения: 1/ });
+    expect(within(checkButton).getByTitle('Предупреждения: 1')).toBeInTheDocument();
+    fireEvent.click(checkButton);
+    const check = within(screen.getByRole('dialog', { name: 'Check и Тесты' }));
+    expect(check.getByText(/Результат не нормирован/)).toHaveTextContent(/позиции 51.*позиция 52/);
+    fireEvent.click(screen.getByRole('button', { name: 'Esc' }));
+    expect(check.queryByText(/Результат не нормирован/)).not.toBeInTheDocument();
+  });
+
+  it('warns in Check when the input changed even if the final head position is correct', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'SHIFT_R' },
+      { opType: 'WRITE_SYM', symbolToWrite: '0' },
+      { opType: 'SHIFT_R', repeatCount: 2 },
+      { opType: 'FINISH' },
+    ]);
+    store.updateActiveProject((prev) => ({
+      ...prev,
+      nodes,
+      edges,
+      testCases: [{ id: 'changed-input', name: 'Изменённый вход', inputTape: '1_1', expectedTape: '101' }],
+    }));
+    act(() => {
+      store.runAllTestCases();
+      store.setTapeString('1_1');
+      store.setHeadPosition(0);
+    });
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      status: 'passed',
+      lastActualHeadPos: 3,
+      outputNormalizationWarning: expect.stringContaining('Изменены входные данные'),
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /^Check\./ }));
+    fireEvent.click(screen.getByRole('button', { name: /Быстрый запуск/ }));
+    const check = within(screen.getByRole('dialog', { name: 'Check и Тесты' }));
+    expect(check.getByText('Результат не нормирован. Изменены входные данные (ячейка 1).')).toBeInTheDocument();
+    expect(useTuringStore.getState().runtime.headPosition).toBe(3);
+  });
+
   it('HeaderNavbar omits mode switcher and App opens Check/Tests dropdown closing on X or Escape', () => {
     render(<App />);
 
@@ -299,6 +377,26 @@ describe('React UI Components', () => {
     expect(screen.queryByText('5-Tuple')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Check/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Тесты/i })).toBeInTheDocument();
+  });
+
+  it('shows separate Check badges for errors, warnings, and info', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }]);
+    const [unreachable] = buildVTMCodeFragment([{ opType: 'SHIFT_R' }], 'unreachable').nodes;
+    store.updateActiveProject((prev) => ({ ...prev, nodes, edges }));
+    render(<HeaderNavbar />);
+    expect(screen.getByRole('button', { name: 'Check. Ошибки: 0, Предупреждения: 0, Инфо: 0' })).toBeInTheDocument();
+
+    act(() => store.updateActiveProject((prev) => ({
+      ...prev,
+      alphabet: { ...prev.alphabet, symbols: [...prev.alphabet.symbols, '1', 'L'] },
+      nodes: [...prev.nodes, unreachable],
+      edges: [...prev.edges, { ...edges[0], id: 'unreachable_to_finish', source: unreachable.id }],
+    })));
+    const check = within(screen.getByRole('button', { name: 'Check. Ошибки: 1, Предупреждения: 1, Инфо: 1' }));
+    expect(check.getByTitle('Ошибки: 1')).toHaveTextContent('1');
+    expect(check.getByTitle('Предупреждения: 1')).toHaveTextContent('1');
+    expect(check.getByTitle('Инфо: 1')).toHaveTextContent('1');
   });
 
   it('opens and closes the project credits from the brand', () => {

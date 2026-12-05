@@ -127,6 +127,7 @@ export interface TestCase {
   lastStepsCount?: number;
   status?: 'idle' | 'passed' | 'failed' | 'error';
   errorMessage?: string;
+  outputNormalizationWarning?: string;
 }
 
 export type SparseTape = Record<number, string>;
