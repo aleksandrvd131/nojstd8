@@ -34,7 +34,7 @@ export const RuleModal: React.FC = () => {
   const [fourWriteSym, setFourWriteSym] = useState(allSymbols[0] || '0');
 
   // For operational
-  const [opConditionType, setOpConditionType] = useState<'exact' | 'complement' | 'wildcard'>('exact');
+  const [opConditionType, setOpConditionType] = useState<'exact' | 'complement' | 'wildcard'>('wildcard');
 
   useEffect(() => {
     if (!isRuleModalOpen || !ruleModalData) return;
@@ -89,14 +89,14 @@ export const RuleModal: React.FC = () => {
         }
       }
     } else {
-      // Default to first symbol
       setReadSymbol(defaultSym);
       setWriteSymbol(defaultSym);
       setMove('R');
       setFourCommandType('move');
       setFourMove('R');
       setFourWriteSym(defaultSym);
-      setOpConditionType('exact');
+      // Adding to an existing edge defaults to an exact rule: Any replaces its other rules.
+      setOpConditionType(ruleModalData.edgeId ? 'exact' : 'wildcard');
     }
   }, [isRuleModalOpen, ruleModalData]);
 

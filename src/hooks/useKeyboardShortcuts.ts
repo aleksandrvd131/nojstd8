@@ -1,6 +1,9 @@
 import { useEffect } from 'react';
 import { isPlaybackActive, useTuringStore } from '../store/useTuringStore';
 
+const tapeStripSelector = '[data-tape-strip]';
+const enterControlSelector = 'button, a[href], [role="button"]';
+
 function isEnterKey(event: KeyboardEvent): boolean {
   return event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
 }
@@ -13,13 +16,20 @@ export function isPlaybackNavigationKey(event: KeyboardEvent): boolean {
   return isUnmodified(event) && (event.code === 'KeyQ' || event.code === 'KeyE' || isEnterKey(event));
 }
 
-export function isEditorHistoryKey(event: KeyboardEvent): boolean {
+function isEditorHistoryKey(event: KeyboardEvent): boolean {
   return isUnmodified(event) && (event.code === 'KeyU' || event.code === 'KeyR');
+}
+
+function getTapeDirection(event: KeyboardEvent): number {
+  if (event.key === 'ArrowLeft' || event.code === 'ArrowLeft') return -1;
+  if (event.key === 'ArrowRight' || event.code === 'ArrowRight') return 1;
+  return 0;
 }
 
 export function handleDebuggerKeyboardShortcut(
   e: KeyboardEvent,
-  store = useTuringStore.getState()
+  store = useTuringStore.getState(),
+  fromClickedControl = false
 ): boolean {
   if (e.defaultPrevented) return false;
   const target = e.target as HTMLElement | null;
@@ -34,7 +44,7 @@ export function handleDebuggerKeyboardShortcut(
     store.isSessionDrawerOpen ||
     store.confirmModal !== null;
 
-  const inTapeStrip = Boolean(target?.closest?.('[data-tape-strip]'));
+  const inTapeStrip = Boolean(target?.closest?.(tapeStripSelector));
   const inInspectorDropdown = Boolean(target?.closest?.('[data-inspector-dropdown]'));
   const isEditingText = Boolean(target?.closest?.('input, textarea, select') || target?.isContentEditable);
   const enterOnEmptyTapeInput = isEnterKey(e) && Boolean(target?.closest?.('[data-empty-tape-input]'));
@@ -52,8 +62,8 @@ export function handleDebuggerKeyboardShortcut(
       if (playbackActive) store.pauseRunning();
       store.stepForward();
     } else {
-      // When paused, preserve Enter activation for focused buttons and links.
-      if (!playbackActive && target?.closest?.('button, a[href], [role="button"]')) return false;
+      // Keep Enter available on controls reached by keyboard navigation.
+      if (!playbackActive && !fromClickedControl && target?.closest?.(enterControlSelector)) return false;
       e.preventDefault();
       if (!e.repeat && (playbackActive || (store.runtime.status !== 'halted' && store.runtime.status !== 'error'))) {
         store.toggleRunning();
@@ -72,8 +82,8 @@ export function handleDebuggerKeyboardShortcut(
   }
 
   if (
-    store.keyboardShortcutsEnabled && !hasBlockingOverlay && !inInspectorDropdown && !isEditingText &&
-    isEditorHistoryKey(e)
+    store.keyboardShortcutsEnabled && !hasBlockingOverlay && !inInspectorDropdown &&
+    !isEditingText && !inTapeStrip && isEditorHistoryKey(e)
   ) {
     e.preventDefault();
     if (e.code === 'KeyU') store.undoEditor();
@@ -168,6 +178,14 @@ export function handleDebuggerKeyboardShortcut(
 
   if (!store.keyboardShortcutsEnabled) return false;
 
+  const tapeDirection = getTapeDirection(e);
+  if (tapeDirection && isUnmodified(e) && !hasBlockingOverlay && !inInspectorDropdown) {
+    e.preventDefault();
+    store.setHeadPosition(store.runtime.headPosition + tapeDirection);
+    document.querySelector<HTMLElement>(tapeStripSelector)?.focus({ preventScroll: true });
+    return true;
+  }
+
   // Space: Step forward (Shift+Space: Step back)
   if (e.code === 'Space') {
     e.preventDefault();
@@ -176,20 +194,6 @@ export function handleDebuggerKeyboardShortcut(
     } else {
       store.stepForward();
     }
-    return true;
-  }
-
-  // Right Arrow: Step forward
-  if (e.code === 'ArrowRight' && !e.altKey) {
-    e.preventDefault();
-    store.stepForward();
-    return true;
-  }
-
-  // Left Arrow: Step back
-  if (e.code === 'ArrowLeft' && !e.altKey) {
-    e.preventDefault();
-    store.stepBack();
     return true;
   }
 
@@ -204,16 +208,46 @@ export function handleDebuggerKeyboardShortcut(
 }
 
 export function useKeyboardShortcuts(): void {
-  const keyboardShortcutsEnabled = useTuringStore((s) => s.keyboardShortcutsEnabled);
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    let clickedControl: Element | null = null;
+    const handleClick = (e: MouseEvent) => {
+      if (!(e.target instanceof Element)) return;
+      clickedControl = e.detail > 0 ? e.target.closest(enterControlSelector) : null;
+
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.matches(tapeStripSelector) && !focused.contains(e.target)) {
+        focused.blur();
+      }
+    };
+    const clearClickedControl = () => {
+      clickedControl = null;
+    };
+
+    // Handle tape arrows and Enter before React Flow can handle them on a focused node.
+    const handleNavigationKey = (e: KeyboardEvent) => {
+      if (!isEnterKey(e) && !getTapeDirection(e)) return;
+      const fromClickedControl = clickedControl !== null && e.target instanceof Element &&
+        clickedControl === e.target.closest(enterControlSelector);
+      if (handleDebuggerKeyboardShortcut(e, useTuringStore.getState(), fromClickedControl)) {
+        e.stopPropagation();
+      }
+    };
     const listener = (e: KeyboardEvent) => {
+      if (isEnterKey(e) || getTapeDirection(e)) return;
       handleDebuggerKeyboardShortcut(e);
     };
 
+    window.addEventListener('click', handleClick, true);
+    window.addEventListener('focusout', clearClickedControl);
+    window.addEventListener('keydown', handleNavigationKey, true);
     window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, [keyboardShortcutsEnabled]);
+    return () => {
+      window.removeEventListener('click', handleClick, true);
+      window.removeEventListener('focusout', clearClickedControl);
+      window.removeEventListener('keydown', handleNavigationKey, true);
+      window.removeEventListener('keydown', listener);
+    };
+  }, []);
 }

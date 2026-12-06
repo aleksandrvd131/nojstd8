@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, renderHook, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
@@ -79,6 +79,59 @@ describe('React UI Components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
     const project = useTuringStore.getState().getActiveProject();
     expect(project.nodes.some((node) => node.data.subMachineId === project.subMachines.find((sm) => sm.code === 'K')?.id)).toBe(true);
+  });
+
+  it.each(['START', 'FINISH'] as const)('inserts code aligned with a right-clicked %s node', (opType) => {
+    const store = useTuringStore.getState();
+    const [anchor] = buildVTMCodeFragment([{ opType }], 'code-anchor').nodes;
+    anchor.position = { x: 420, y: 275 };
+    const [neighbor] = buildVTMCodeFragment([{ opType: 'SHIFT_L' }], 'neighbor').nodes;
+    neighbor.position = { x: opType === 'START' ? 608 : 232, y: 275 };
+    store.updateActiveProject((project) => ({ ...project, nodes: [anchor, neighbor], edges: [] }));
+    store.setSelectedNodeId(neighbor.id);
+    render(<TuringCanvas />);
+
+    fireEvent.contextMenu(screen.getByTestId(`rf__node-${anchor.id}`), { clientX: 450, clientY: 300 });
+    fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
+    fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
+
+    const { nodes, edges } = store.getActiveProject();
+    const [first, last] = nodes.slice(2);
+    expect(first.position.y).toBe(anchor.position.y);
+    expect(last.position.y).toBe(anchor.position.y);
+    expect(first.position.x).toBeLessThan(last.position.x);
+    const [source, target] = opType === 'START' ? [anchor, first] : [last, anchor];
+    if (opType === 'START') {
+      expect(first.position.x).toBeGreaterThan(neighbor.position.x);
+    } else {
+      expect(last.position.x).toBeLessThan(neighbor.position.x);
+    }
+    expect(edges).toEqual([
+      expect.objectContaining({ source: first.id, target: last.id }),
+      expect.objectContaining({ source: source.id, target: target.id }),
+    ]);
+    for (const edge of edges) {
+      expect(edge.data?.rules).toEqual([expect.objectContaining({ readSymbol: '*', isWildcard: true })]);
+    }
+
+    act(() => store.undoEditor());
+    expect(store.getActiveProject().nodes.map((node) => node.id)).toEqual([anchor.id, neighbor.id]);
+    expect(store.getActiveProject().edges).toHaveLength(0);
+  });
+
+  it('defaults a new operational transition to Any', () => {
+    const store = useTuringStore.getState();
+    const { nodes } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }], 'any-default');
+    store.updateActiveProject((project) => ({ ...project, nodes, edges: [] }));
+    store.openRuleModal({ sourceNodeId: nodes[0].id, targetNodeId: nodes[1].id });
+    render(<RuleModal />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    expect(store.getActiveProject().edges[0].data?.rules).toEqual([
+      expect.objectContaining({ readSymbol: '*', isWildcard: true }),
+    ]);
   });
 
   it('places an imported project function at the canvas menu position when K is taken', () => {
@@ -606,6 +659,80 @@ describe('React UI Components', () => {
     fireEvent.keyDown(strip, { key: 'q', code: 'KeyQ' });
     expect(useTuringStore.getState().isRunning).toBe(false);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
+  });
+
+  it('focuses the tape for navigation and reserves U/R for outside the tape', () => {
+    const store = useTuringStore.getState();
+    store.clearEditorHistory();
+    store.pushEditorSnapshot();
+    store.pushEditorSnapshot();
+    store.undoEditor();
+    renderHook(() => useKeyboardShortcuts());
+    render(
+      <>
+        <div data-testid="workspace" />
+        <button type="button">Workspace action</button>
+        <InfiniteTapeDock />
+      </>
+    );
+    const strip = screen.getByLabelText(/Лента Тьюринга/i);
+    const workspace = screen.getByTestId('workspace');
+    const action = screen.getByRole('button', { name: 'Workspace action' });
+    const { runtime: { headPosition, stepCount }, editorUndoStack, editorRedoStack } = useTuringStore.getState();
+
+    fireEvent.keyDown(workspace, { key: 'ArrowRight', code: 'ArrowRight' });
+    expect(strip).toHaveFocus();
+    expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition + 1);
+    fireEvent.keyDown(strip, { key: 'ArrowLeft', code: 'ArrowLeft' });
+    expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(stepCount);
+    fireEvent.keyDown(strip, { key: 'u', code: 'KeyU' });
+    expect(useTuringStore.getState().editorUndoStack).toBe(editorUndoStack);
+    fireEvent.keyDown(strip, { key: 'r', code: 'KeyR' });
+    expect(useTuringStore.getState().editorRedoStack).toBe(editorRedoStack);
+
+    fireEvent.click(workspace);
+    expect(strip).not.toHaveFocus();
+    fireEvent.keyDown(workspace, { key: 'u', code: 'KeyU' });
+    expect(useTuringStore.getState().editorUndoStack).toHaveLength(0);
+    fireEvent.keyDown(workspace, { key: 'r', code: 'KeyR' });
+    expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
+
+    fireEvent.wheel(strip, { deltaY: 1 });
+    expect(strip).toHaveFocus();
+    fireEvent.click(action);
+    expect(strip).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Прокрутить ленту вправо' }));
+    expect(strip).toHaveFocus();
+    act(() => store.clearEditorHistory());
+  });
+
+  it('runs on Enter after clicking a workspace button and preserves keyboard button activation', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    store.updateActiveProject((project) => ({ ...project, nodes, edges }));
+    renderHook(() => useKeyboardShortcuts());
+    const action = vi.fn();
+    render(
+      <>
+        <button type="button" onClick={action}>Workspace action</button>
+        <button type="button">Other action</button>
+      </>
+    );
+    const button = screen.getByRole('button', { name: 'Workspace action' });
+    const enter = { key: 'Enter', code: 'Enter' };
+    button.focus();
+    fireEvent.click(button, { detail: 1 });
+    expect(fireEvent.keyDown(button, enter)).toBe(false);
+    expect(action).toHaveBeenCalledOnce();
+    expect(useTuringStore.getState().isRunning).toBe(true);
+    expect(fireEvent.keyDown(button, enter)).toBe(false);
+    expect(useTuringStore.getState().isRunning).toBe(false);
+
+    screen.getByRole('button', { name: 'Other action' }).focus();
+    button.focus();
+    expect(fireEvent.keyDown(button, enter)).toBe(true);
+    expect(useTuringStore.getState().isRunning).toBe(false);
   });
 
   it('starts playback with Enter after loading the tape or clicking Reset', () => {

@@ -18,7 +18,9 @@ import {
 import { RuntimeState } from '../engine/simulator';
 import type { VTMCodePreview } from '../engine/transpiler';
 import { ExportImageOptions } from '../utils/exportImage';
-import { NodeChange, EdgeChange, Connection } from '@xyflow/react';
+import { NodeChange, EdgeChange, Connection, type XYPosition } from '@xyflow/react';
+
+export type VTMCodeInsertTarget = { nodeId: string } | { position: XYPosition };
 
 export interface EditorSnapshot {
   mode: TuringMode;
@@ -143,7 +145,7 @@ export interface GraphSlice {
     symbolToWrite?: string,
     position?: { x: number; y: number }
   ) => void;
-  insertVTMCode: (code: string, preview?: VTMCodePreview) => boolean;
+  insertVTMCode: (code: string, preview?: VTMCodePreview, target?: VTMCodeInsertTarget) => boolean;
   addProjectFunction: (
     sourceProjectId: string,
     code: string,

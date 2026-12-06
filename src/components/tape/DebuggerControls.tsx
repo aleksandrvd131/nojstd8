@@ -91,7 +91,7 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepBack}
           disabled={runtime.history.length === 0}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t("Шаг назад [Q / ←]")}
+          title={t("Шаг назад [Q]")}
         >
           <SkipBack className="w-3.5 h-3.5" />
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
@@ -131,7 +131,7 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepForward}
           disabled={isHaltedOrError}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t("Один такт вперед [E / →]")}
+          title={t("Один такт вперед [E]")}
         >
           <SkipForward className="w-3.5 h-3.5" />
           <span>{t("Шаг")}</span>

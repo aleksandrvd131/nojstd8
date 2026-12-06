@@ -23,6 +23,7 @@ import {
 import '@xyflow/react/dist/style.css';
 
 import { isPlaybackActive, useActiveProject, useTuringStore } from '../../store/useTuringStore';
+import type { VTMCodeInsertTarget } from '../../store/types';
 import { nodeBox, pinnedSide, sides } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import { useDiagramRouting } from './useDiagramRouting';
@@ -365,7 +366,7 @@ const TuringCanvasInner: React.FC = () => {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectionRect, setSelectionRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
-  const [isVTMCodeOpen, setIsVTMCodeOpen] = useState(false);
+  const [codePanel, setCodePanel] = useState<{ target?: VTMCodeInsertTarget } | null>(null);
   const [functionProjectId, setFunctionProjectId] = useState('');
   const [functionCode, setFunctionCode] = useState('');
   const [functionPosition, setFunctionPosition] = useState<{ x: number; y: number } | null>(null);
@@ -459,9 +460,20 @@ const TuringCanvasInner: React.FC = () => {
     [addStateNode, contextMenu]
   );
 
+  const openCodeAtContextMenu = () => {
+    if (!contextMenu) return;
+    setCodePanel({
+      target: contextMenu.nodeId
+        ? { nodeId: contextMenu.nodeId }
+        : { position: { x: contextMenu.flowX, y: contextMenu.flowY } },
+    });
+    setContextMenu(null);
+  };
+
   // Re-fit view when switching active project
   useEffect(() => {
     setContextMenu(null);
+    setCodePanel((panel) => panel?.target ? {} : panel);
     setFunctionPosition(null);
     selectionCleanup.current?.();
     setSelectionRect(null);
@@ -678,7 +690,7 @@ const TuringCanvasInner: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setIsVTMCodeOpen((open) => !open)}
+          onClick={() => setCodePanel((panel) => panel ? null : {})}
           className="flex items-center gap-1.5 rounded px-2 py-1 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
           title={t("Создать или вставить цепочку блоков из кода")}
         >
@@ -789,20 +801,20 @@ const TuringCanvasInner: React.FC = () => {
           )}
         </div>
       )}
-      {isVTMCodeOpen && (
+      {codePanel && (
         <div className="absolute left-3 top-14 z-20 flex max-h-[calc(100%-4rem)] w-80 flex-col overflow-hidden rounded-md border border-zinc-300 bg-white shadow-lg dark:border-zinc-600 dark:bg-zinc-900">
           <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 text-xs font-medium dark:border-zinc-800">
             <span>{t("Код")}</span>
             <button
               type="button"
-              onClick={() => setIsVTMCodeOpen(false)}
+              onClick={() => setCodePanel(null)}
               className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
               aria-label={t("Закрыть панель кода")}
             >
               ×
             </button>
           </div>
-          <VTMCodeInput />
+          <VTMCodeInput insertTarget={codePanel.target} />
         </div>
       )}
 
@@ -929,10 +941,7 @@ const TuringCanvasInner: React.FC = () => {
                 <button
                   type="button"
                   className={menuItemClass}
-                  onClick={() => {
-                    setIsVTMCodeOpen(true);
-                    setContextMenu(null);
-                  }}
+                  onClick={openCodeAtContextMenu}
                 >
                   {t("Ввести код…")}
                 </button>
@@ -945,10 +954,7 @@ const TuringCanvasInner: React.FC = () => {
                 <button
                   type="button"
                   className={menuItemClass}
-                  onClick={() => {
-                    setIsVTMCodeOpen(true);
-                    setContextMenu(null);
-                  }}
+                  onClick={openCodeAtContextMenu}
                 >
                   {t("Ввести код…")}
                 </button>

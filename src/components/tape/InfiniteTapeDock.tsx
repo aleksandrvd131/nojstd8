@@ -2,7 +2,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { isPlaybackActive, useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { tokenizeTapeInput } from '../../engine/simulator';
-import { isEditorHistoryKey, isPlaybackNavigationKey } from '../../hooks/useKeyboardShortcuts';
+import { isPlaybackNavigationKey } from '../../hooks/useKeyboardShortcuts';
 import {
   Save,
   ArrowRight,
@@ -69,15 +69,10 @@ export const InfiniteTapeDock: React.FC = () => {
   };
 
   const handleTapeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (tapeLocked || (keyboardShortcutsEnabled && (
-      isPlaybackNavigationKey(event.nativeEvent) ||
-      isEditorHistoryKey(event.nativeEvent)
-    ))) return;
+    if (tapeLocked || (keyboardShortcutsEnabled && isPlaybackNavigationKey(event.nativeEvent))) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      setHeadPosition(head + (event.key === 'ArrowLeft' ? -1 : 1));
-      setTapeError(null);
-      tapeStripRef.current?.focus();
+      setHeadPosition(useTuringStore.getState().runtime.headPosition + (event.key === 'ArrowLeft' ? -1 : 1));
       return;
     }
 
@@ -94,6 +89,13 @@ export const InfiniteTapeDock: React.FC = () => {
       setTapeCell(head, event.key);
       setTapeError(null);
     }
+  };
+
+  const focusTape = () => tapeStripRef.current?.focus({ preventScroll: true });
+
+  const panTape = (delta: number) => {
+    setRangeOffset((offset) => offset + delta);
+    focusTape();
   };
 
   return (
@@ -175,7 +177,7 @@ export const InfiniteTapeDock: React.FC = () => {
           <div className="flex items-center ml-1 bg-zinc-100 dark:bg-zinc-800 rounded border border-zinc-200 dark:border-zinc-700">
             <button
               type="button"
-              onClick={() => setRangeOffset((r) => r - 5)}
+              onClick={() => panTape(-5)}
               className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-l transition-colors"
               title={t("Прокрутить ленту влево (−5 ячеек)")}
               aria-label={t("Прокрутить ленту влево")}
@@ -185,7 +187,10 @@ export const InfiniteTapeDock: React.FC = () => {
             {rangeOffset !== 0 && (
               <button
                 type="button"
-                onClick={() => setRangeOffset(0)}
+                onClick={() => {
+                  setRangeOffset(0);
+                  focusTape();
+                }}
                 className="px-1.5 py-0.5 text-[10px] font-sans hover:bg-zinc-200 dark:hover:bg-zinc-700 text-amber-600 dark:text-amber-400 border-x border-zinc-200 dark:border-zinc-700 transition-colors"
                 title={t("Вернуть вид к головке")}
               >
@@ -194,7 +199,7 @@ export const InfiniteTapeDock: React.FC = () => {
             )}
             <button
               type="button"
-              onClick={() => setRangeOffset((r) => r + 5)}
+              onClick={() => panTape(5)}
               className="p-1 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-400 rounded-r transition-colors"
               title={t("Прокрутить ленту вправо (+5 ячеек)")}
               aria-label={t("Прокрутить ленту вправо")}
@@ -210,11 +215,12 @@ export const InfiniteTapeDock: React.FC = () => {
         ref={tapeStripRef}
         data-tape-strip
         tabIndex={0}
+        onClick={focusTape}
         onKeyDown={handleTapeKeyDown}
         onWheel={(e) => {
           const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
           if (delta !== 0) {
-            setRangeOffset((r) => r + (delta > 0 ? 1 : -1));
+            panTape(delta > 0 ? 1 : -1);
           }
         }}
         aria-label={tapeLocked
@@ -239,11 +245,7 @@ export const InfiniteTapeDock: React.FC = () => {
 
               {/* Cell Box */}
               <div
-                onClick={tapeLocked ? undefined : () => {
-                  setHeadPosition(pos);
-                  setTapeError(null);
-                  tapeStripRef.current?.focus();
-                }}
+                onClick={tapeLocked ? undefined : () => setHeadPosition(pos)}
                 className={`relative w-9 h-11 rounded-sm flex items-center justify-center font-mono text-sm transition-colors border select-none ${
                   tapeLocked ? '' : 'cursor-pointer'
                 } ${

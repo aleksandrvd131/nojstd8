@@ -12,9 +12,10 @@ import {
 import {
   compileOperationalDiagramTo4Tuples,
   buildVTMCodeFragment,
+  createVTMCodeTransition,
   resolveVTMCode,
 } from '../../engine/transpiler';
-import { pinnedSide, resolvePorts } from '../../engine/ports';
+import { nodeBox, pinnedSide, resolvePorts } from '../../engine/ports';
 import { initRuntimeState } from '../../engine/simulator';
 import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
@@ -66,6 +67,25 @@ function getTerminalSourceError(node: TuringNode | undefined): string | null {
     return `Невозможно провести переход из конечного состояния '${stateData.label || node.id}' (${stateData.stateType}).`;
   }
   return null;
+}
+
+function clearCodeInsertionSpace(
+  fragment: TuringNode[], existing: TuringNode[], shiftX: number, shiftY: number, beforeAnchor: boolean
+): number {
+  const boxes = fragment.map(nodeBox);
+  const left = Math.min(...boxes.map((box) => box.x));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const top = Math.min(...boxes.map((box) => box.y)) + shiftY;
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height)) + shiftY;
+  const obstacles = existing.map(nodeBox).filter((box) => box.y < bottom && box.y + box.height > top);
+  obstacles.sort((a, b) => beforeAnchor ? (b.x + b.width) - (a.x + a.width) : a.x - b.x);
+
+  for (const box of obstacles) {
+    if (left + shiftX < box.x + box.width && right + shiftX > box.x) {
+      shiftX = beforeAnchor ? box.x - right - 32 : box.x + box.width - left + 32;
+    }
+  }
+  return shiftX;
 }
 
 export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
@@ -542,7 +562,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       }));
     },
 
-    insertVTMCode: (code, preview) => {
+    insertVTMCode: (code, preview, target) => {
       const project = get().getActiveProject();
       if (project.subMode !== 'operational') {
         return false;
@@ -554,17 +574,47 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         return false;
       }
 
+      const existingNodes = project.nodes;
+      const anchor = target && 'nodeId' in target
+        ? existingNodes.find((node) => node.id === target.nodeId)
+        : undefined;
+      if (target && 'nodeId' in target && !anchor) return false;
+
       const prefix = `vtm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const fragment = buildVTMCodeFragment(ops, prefix);
-      const existingNodes = project.nodes;
-      const startX = existingNodes.length
+      const firstNode = fragment.nodes[0];
+      const lastNode = fragment.nodes[fragment.nodes.length - 1];
+      const defaultX = existingNodes.length
         ? existingNodes.reduce((max, node) => Math.max(max, node.position.x), -Infinity) + 220
-        : 100;
-      const shiftX = startX - 100;
+        : firstNode.position.x;
+      let shiftX = defaultX - firstNode.position.x;
+      let shiftY = 0;
+      let beforeAnchor = false;
+
+      if (anchor) {
+        beforeAnchor = Boolean(getTerminalSourceError(anchor));
+        const anchorBox = nodeBox(anchor);
+        const attachedBox = nodeBox(beforeAnchor ? lastNode : firstNode);
+        const gap = 80;
+        shiftX = beforeAnchor
+          ? anchorBox.x - gap - attachedBox.width - attachedBox.x
+          : anchorBox.x + anchorBox.width + gap - attachedBox.x;
+        shiftY = anchorBox.y + (anchorBox.height - attachedBox.height) / 2 - attachedBox.y;
+        fragment.edges.push(beforeAnchor
+          ? createVTMCodeTransition(lastNode.id, anchor.id)
+          : createVTMCodeTransition(anchor.id, firstNode.id));
+      } else if (target && 'position' in target) {
+        shiftX = target.position.x - firstNode.position.x;
+        shiftY = target.position.y - firstNode.position.y;
+      }
+
+      if (target) {
+        shiftX = clearCodeInsertionSpace(fragment.nodes, existingNodes, shiftX, shiftY, beforeAnchor);
+      }
 
       const insertedNodes = fragment.nodes.map((node) => ({
         ...node,
-        position: { x: node.position.x + shiftX, y: node.position.y },
+        position: { x: node.position.x + shiftX, y: node.position.y + shiftY },
       }));
 
       const nodes = [...existingNodes, ...insertedNodes];

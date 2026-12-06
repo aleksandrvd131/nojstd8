@@ -597,6 +597,22 @@ export function parseVTMCode(code: string, alphabet: AlphabetConfig): ParsedCode
   return parseVTMCodeDetailed(code, alphabet).ops;
 }
 
+export function createVTMCodeTransition(source: string, target: string): TuringEdge {
+  return {
+    id: `e_${source}_${target}`,
+    source,
+    target,
+    type: 'customTransition',
+    data: {
+      sourcePortMode: 'auto',
+      targetPortMode: 'auto',
+      mode: '4-tuple',
+      subMode: 'operational',
+      rules: [{ id: `r_${source}_${target}`, readSymbol: '*', isWildcard: true }],
+    },
+  };
+}
+
 /**
  * Compile parsed VTM code operations into a fragment of an operational diagram.
  *
@@ -638,24 +654,8 @@ export function buildVTMCodeFragment(
     if (index > 0) {
       const previousId = `${prefix}_op_${index - 1}`;
       edges.push({
-        id: `e_${previousId}_${nodeId}`,
-        source: previousId,
-        target: nodeId,
+        ...createVTMCodeTransition(previousId, nodeId),
         ...(wrapRows ? {} : { sourceHandle: 'right', targetHandle: 'left' }),
-        type: 'customTransition',
-        data: {
-          sourcePortMode: 'auto',
-          targetPortMode: 'auto',
-          mode: '4-tuple',
-          subMode: 'operational',
-          rules: [
-            {
-              id: `r_${previousId}_${nodeId}`,
-              readSymbol: '*',
-              isWildcard: true,
-            },
-          ],
-        },
       });
     }
   });

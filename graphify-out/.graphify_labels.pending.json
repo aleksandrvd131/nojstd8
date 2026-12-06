@@ -2,7 +2,17 @@
   "1": "wireLayout.ts",
   "5": "wireLayoutReference.ts",
   "6": "exportImage.ts",
-  "10": "TuringCanvas.tsx",
-  "11": "turing.ts",
-  "49": "simulator.ts"
+  "10": "overviewScene.ts",
+  "11": "transpiler.ts",
+  "12": "turing.ts",
+  "19": "slicesAndHooks.test.ts",
+  "21": "ports.ts",
+  "28": "types.ts",
+  "34": "TuringNode",
+  "49": "simulator.ts",
+  "50": "exporter.ts",
+  "51": "perf-graph.ts",
+  "52": "validator.ts",
+  "53": "exampleProjects.ts",
+  "54": "Bi-directional Binding (Canvas <-> Tables/Matrix)"
 }

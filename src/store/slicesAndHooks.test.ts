@@ -469,10 +469,13 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', ctrlKey: true }))).toBe(false);
 
-    // ArrowRight -> stepForward, ArrowLeft -> stepBack, Enter -> toggleRunning, Escape -> reset
+    // Arrows move the tape head without stepping the machine.
+    const { headPosition } = useTuringStore.getState().runtime;
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowRight', code: 'ArrowRight' }))).toBe(true);
-    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition + 1);
+    expect(useTuringStore.getState().runtime.stepCount).toBe(0);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe(true);
+    expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'r', code: 'KeyR' }))).toBe(true);
@@ -517,7 +520,7 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
     });
-    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
+    expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition + 1);
     unmount();
   });
 });

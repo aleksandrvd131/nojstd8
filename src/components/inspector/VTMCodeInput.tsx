@@ -1,6 +1,7 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import React, { useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
+import type { VTMCodeInsertTarget } from '../../store/types';
 import { getVTMCodeOpLabel, prepareVTMCode } from '../../engine/transpiler';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 
@@ -14,7 +15,7 @@ const primaryButtonClass =
 const secondaryButtonClass =
   'w-full px-3 py-1.5 rounded text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:text-zinc-400 disabled:border-zinc-200 dark:disabled:border-zinc-800 dark:disabled:text-zinc-600';
 
-export const VTMCodeInput: React.FC = () => {
+export const VTMCodeInput: React.FC<{ insertTarget?: VTMCodeInsertTarget }> = ({ insertTarget }) => {
   const { t, message: translateMessage } = useTranslation();
   const project = useActiveProject();
   const addVTMCode = useTuringStore((s) => s.addVTMCode);
@@ -58,10 +59,13 @@ export const VTMCodeInput: React.FC = () => {
 
   const handleInsert = () => {
     if (!canInsert) return;
-    const ok = insertVTMCode(parsed.code, parsed);
+    const ok = insertVTMCode(parsed.code, parsed, insertTarget);
+    const attachedToNode = insertTarget && 'nodeId' in insertTarget;
     setMessage(
       ok
-        ? { kind: 'ok', text: t("Цепочка вставлена. Соедините её с существующими узлами.") }
+        ? { kind: 'ok', text: attachedToNode
+          ? t("Цепочка вставлена.")
+          : t("Цепочка вставлена. Соедините её с существующими узлами.") }
         : { kind: 'error', text: t("Не удалось вставить цепочку.") }
     );
   };
