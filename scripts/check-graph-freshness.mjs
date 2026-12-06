@@ -198,7 +198,9 @@ function main() {
 
   const normalizedManifest = new Map();
   for (const [key, value] of Object.entries(manifest)) {
-    normalizedManifest.set(normalizePath(key), value);
+    const relPath = normalizePath(key);
+    if (SKIP_FILES.has(path.posix.basename(relPath))) continue;
+    normalizedManifest.set(relPath, value);
   }
 
   const seenCorpus = new Set();

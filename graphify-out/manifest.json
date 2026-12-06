@@ -366,10 +366,10 @@
     "semantic_hash": "1559535d41eba0aab565fc8bec7d4391"
   },
   "scripts/check-graph-freshness.mjs": {
-    "mtime": 1795790883.6799917,
-    "seen": 1796153473.0959723,
-    "ast_hash": "ff96754da38da990b50a9bdfcbeccd97",
-    "semantic_hash": "ff96754da38da990b50a9bdfcbeccd97"
+    "mtime": 1796593533.2042518,
+    "seen": 1796593536.9449236,
+    "ast_hash": "202159a9383733e6ddbd2a08540d8747",
+    "semantic_hash": ""
   },
   "src/engine/ports.test.ts": {
     "mtime": 1795864404.3561122,

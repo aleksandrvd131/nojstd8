@@ -1,7 +1,7 @@
 # Graph Report - nojstd8  (2026-12-07)
 
 ## Corpus Check
-- 105 files · ~119,816 words
+- 105 files · ~119,823 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 4 file(s) not represented in the graph (top: (none) 2, .pptx 1, .css 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `27e57ff9`
+- Built from commit: `046bb1ee`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -82,14 +82,14 @@
 10. `layoutWires()` - 21 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `run()` --calls--> `resolvePorts()`  [EXTRACTED]
-  scripts/perf-graph.ts → src/engine/ports.ts
-- `run()` --calls--> `compileOperationalDiagramTo4Tuples()`  [EXTRACTED]
-  scripts/perf-graph.ts → src/engine/transpiler.ts
 - `run()` --calls--> `layoutWires()`  [EXTRACTED]
   scripts/perf-graph.ts → src/engine/wireLayout.ts
 - `run()` --calls--> `autoLayoutGraph()`  [EXTRACTED]
   scripts/perf-graph.ts → src/utils/autoLayout.ts
+- `run()` --calls--> `resolvePorts()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/ports.ts
+- `run()` --calls--> `compileOperationalDiagramTo4Tuples()`  [EXTRACTED]
+  scripts/perf-graph.ts → src/engine/transpiler.ts
 - `Swarm Coordinator Skill (swarm)` --semantically_similar_to--> `Parallel Semantic Extraction (Part B)`  [INFERRED] [semantically similar]
   skills/swarm/SKILL.md → skills/graphify/SKILL.md
 
@@ -300,7 +300,7 @@ Cohesion: 0.50
 Nodes (3): MatrixEditor, TupleTableEditor, Two-Way Canvas-Inspector Synchronization
 
 ## Knowledge Gaps
-- **78 isolated node(s):** `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `exportProjectToJSON`, `exportToLaTeX`, `exportToMarkdown` (+73 more)
+- **78 isolated node(s):** `SessionManagerDrawer`, `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `FalkorDB Export (--falkordb / --falkordb-push)`, `Neo4j Export (--neo4j / --neo4j-push)`, `SVG & GraphML Exports (--svg / --graphml)` (+73 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 320 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **9 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
@@ -309,7 +309,7 @@ _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vitest` connect `TuringNode` to `Debugger UI & Docs Map`, `Vitest Testing Library Setup`, `exportImage.ts`, `overviewScene.ts`, `transpiler.ts`, `turing.ts`, `Tailwind & Test DevDependencies`, `slicesAndHooks.test.ts`, `ports.ts`, `Vite Bundle Chunk Configuration`?**
   _High betweenness centrality (0.022) - this node is a cross-community bridge._
-- **What connects `SessionManagerDrawer`, `Two-Way Canvas-Inspector Synchronization`, `exportProjectToJSON` to the rest of the system?**
+- **What connects `SessionManagerDrawer`, `Multimodal Turing Formalism (5-tuple, 4-tuple, VTM)`, `FalkorDB Export (--falkordb / --falkordb-push)` to the rest of the system?**
   _78 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Debugger UI & Docs Map` be split into smaller, more focused modules?**
   _Cohesion score 0.06359821662732756 - nodes in this community are weakly interconnected._
