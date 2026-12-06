@@ -42,12 +42,17 @@ export function RightDrawer({ id, label, onClose, children }: RightDrawerProps) 
         className="w-full max-w-xl h-full bg-white dark:bg-zinc-900 shadow-2xl flex flex-col border-l border-zinc-200 dark:border-zinc-800 text-xs outline-none"
         onKeyDown={(event) => {
           if (event.key !== 'Tab') return;
-          const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled)'
-          ));
+          const controls = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), select:not(:disabled), textarea:not(:disabled), input:not(:disabled)'
+            )
+          );
           const first = controls[0];
           const last = controls[controls.length - 1];
-          if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+          if (
+            event.shiftKey &&
+            (document.activeElement === first || document.activeElement === event.currentTarget)
+          ) {
             event.preventDefault();
             last?.focus();
           } else if (!event.shiftKey && document.activeElement === last) {

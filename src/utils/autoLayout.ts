@@ -3,7 +3,7 @@ import { TuringNode, TuringEdge } from '../types/turing';
 import { nodeBox } from '../engine/ports';
 import { findFeedbackEdgeIds } from '../engine/transpiler';
 
-export { computeNonOverlappingPosition, convertOperationNodesToStateNodes } from './nodeLayoutHelpers';
+export { computeNonOverlappingPosition } from './nodeLayoutHelpers';
 
 export function autoLayoutGraph(
   nodes: TuringNode[],
@@ -24,8 +24,8 @@ export function autoLayoutGraph(
     }
     // A sequence can also have shortcut transitions. Find a spanning path in
     // the acyclic forward graph rather than requiring every degree to be one.
-    const queue = nodes.filter(node => incoming.get(node.id) === 0).map(node => node.id);
-    const length = new Map(nodes.map(node => [node.id, 1]));
+    const queue = nodes.filter((node) => incoming.get(node.id) === 0).map((node) => node.id);
+    const length = new Map(nodes.map((node) => [node.id, 1]));
     const previous = new Map<string, string>();
     for (let i = 0; i < queue.length; i++) {
       const id = queue[i];
@@ -38,7 +38,7 @@ export function autoLayoutGraph(
         if (incoming.get(target) === 0) queue.push(target);
       }
     }
-    const end = nodes.find(node => length.get(node.id) === nodes.length);
+    const end = nodes.find((node) => length.get(node.id) === nodes.length);
     if (nodes.length < 6 || !end) return autoLayoutGraph(nodes, edges, 'balanced');
     const byId = new Map(nodes.map((node) => [node.id, node]));
     const ordered: TuringNode[] = [];
@@ -53,7 +53,9 @@ export function autoLayoutGraph(
     // Compare a bounded number of widths, using only inexpensive geometry.
     // Reserve generous gutters for wire labels and return transitions.
     const ideal = Math.max(4, Math.ceil(Math.sqrt(nodes.length * 1.5)));
-    const choices = [...new Set([ideal - 1, ideal, ideal + 1].map(c => Math.max(4, Math.min(nodes.length, c))))];
+    const choices = [
+      ...new Set([ideal - 1, ideal, ideal + 1].map((c) => Math.max(4, Math.min(nodes.length, c)))),
+    ];
     const score = (columns: number) => {
       const rows = Math.ceil(nodes.length / columns);
       const w = columns * width + (columns - 1) * 100;
@@ -61,15 +63,20 @@ export function autoLayoutGraph(
       const aspect = w / h;
       return w * h * (1 + 0.15 * Math.abs(Math.log(aspect / 2.5)));
     };
-    const columns = choices.reduce((best, choice) => score(choice) < score(best) ? choice : best);
-    const positions = new Map(ordered.map((node, index) => {
-      const row = Math.floor(index / columns);
-      const column = index % columns;
-      return [node.id, {
-        x: 36 + (row % 2 ? columns - 1 - column : column) * (width + 100),
-        y: 36 + row * (height + 140),
-      }];
-    }));
+    const columns = choices.reduce((best, choice) => (score(choice) < score(best) ? choice : best));
+    const positions = new Map(
+      ordered.map((node, index) => {
+        const row = Math.floor(index / columns);
+        const column = index % columns;
+        return [
+          node.id,
+          {
+            x: 36 + (row % 2 ? columns - 1 - column : column) * (width + 100),
+            y: 36 + row * (height + 140),
+          },
+        ];
+      })
+    );
     return nodes.map((node) => ({ ...node, position: positions.get(node.id)! }));
   }
   const balanced = direction === 'balanced';
@@ -116,24 +123,29 @@ export function autoLayoutGraph(
 
   const forwardTargets = new Map<string, Set<string>>();
   const forwardIncoming = new Map<string, string[]>();
-  if (balanced) for (const edge of edges) {
-    if (feedbackEdges.has(edge.id)) continue;
-    const targets = forwardTargets.get(edge.source) ?? new Set<string>();
-    targets.add(edge.target);
-    forwardTargets.set(edge.source, targets);
-    const sources = forwardIncoming.get(edge.target) ?? [];
-    sources.push(edge.source);
-    forwardIncoming.set(edge.target, sources);
-  }
+  if (balanced)
+    for (const edge of edges) {
+      if (feedbackEdges.has(edge.id)) continue;
+      const targets = forwardTargets.get(edge.source) ?? new Set<string>();
+      targets.add(edge.target);
+      forwardTargets.set(edge.source, targets);
+      const sources = forwardIncoming.get(edge.target) ?? [];
+      sources.push(edge.source);
+      forwardIncoming.set(edge.target, sources);
+    }
   edges.forEach((e, index) => {
     // Back-edges describe cycles, not forward flow. Leaving them out keeps a
     // small return transition from pulling an entire branch into a wide loop.
     if (feedbackEdges.has(e.id) || branches.has(e.source) || branches.has(e.target)) return;
     // A short detour that rejoins a direct transition is a side branch,
     // not an extra stage that should push the destination further right.
-    if (balanced && (forwardIncoming.get(e.source) ?? []).some(source =>
-      source !== e.target && forwardTargets.get(source)?.has(e.target)
-    )) return;
+    if (
+      balanced &&
+      (forwardIncoming.get(e.source) ?? []).some(
+        (source) => source !== e.target && forwardTargets.get(source)?.has(e.target)
+      )
+    )
+      return;
     g.setEdge(e.source, e.target, {}, `${e.id}-${index}`);
   });
 

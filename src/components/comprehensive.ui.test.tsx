@@ -20,7 +20,6 @@ import {
 } from './canvas/NodePorts';
 import { OperationNode } from './canvas/OperationNode';
 import { RuleModal } from './canvas/RuleModal';
-import { StateNode } from './canvas/StateNode';
 import { ExportModal } from './navbar/ExportModal';
 import { HeaderNavbar } from './navbar/HeaderNavbar';
 import { AlphabetBuilder } from './sidebar/AlphabetBuilder';
@@ -94,48 +93,6 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
     unsubB();
   });
 
-  it('StateNode renders all state types, description, and ACT runtime badge', () => {
-    const types = ['initial', 'normal', 'halt', 'accept', 'reject'] as const;
-    for (const stateType of types) {
-      act(() => {
-        useTuringStore.setState((s) => ({
-          runtime: { ...s.runtime, currentNodeId: stateType === 'accept' ? 'n_accept' : 'other' },
-        }));
-      });
-      const { container, unmount } = render(
-        <ReactFlowProvider>
-          <StateNode
-            id={`n_${stateType}`}
-            data={{
-              label: `Label_${stateType}`,
-              stateType,
-              description: `Desc_${stateType}`,
-              isCurrent: stateType === 'accept',
-            }}
-            type="stateNode"
-            selected={false}
-            zIndex={1}
-            isConnectable={true}
-            dragging={false}
-            positionAbsoluteX={0}
-            positionAbsoluteY={0}
-            selectable={true}
-            deletable={true}
-            draggable={true}
-          />
-        </ReactFlowProvider>
-      );
-      expect(screen.getByText(`Label_${stateType}`)).toBeInTheDocument();
-      expect(screen.getByText(`Desc_${stateType}`)).toBeInTheDocument();
-      if (stateType === 'accept') {
-        expect(container.querySelector('[data-export-current-badge]')).toHaveTextContent('ACT');
-      } else {
-        expect(container.querySelector('[data-export-current-badge]')).toBeNull();
-      }
-      unmount();
-    }
-  });
-
   it('OperationNode renders all 8 operation types, repeat superscript & NodePorts', () => {
     const opTypes = [
       'START',
@@ -197,8 +154,8 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
     }
   });
 
-  it('CustomTransitionEdge formats 5-tuple, 4-tuple, VTM rules, compact mode, and triggers edit/add/delete', () => {
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'EdgeUI');
+  it('CustomTransitionEdge formats VTM rules, compact mode, and triggers edit/add/delete', () => {
+    useTuringStore.getState().createProject('EdgeUI');
     useTuringStore.getState().upsertOperationalEdgeRule({
       sourceNodeId: 'op_start',
       targetNodeId: 'op_finish',
@@ -303,70 +260,57 @@ describe('Inspector, RuleModal & AlphabetBuilder UI', () => {
 
     // Apply unary preset updates symbols & blank
     fireEvent.click(screen.getByRole('button', { name: /Унарный/i }));
-    expect(useTuringStore.getState().getActiveProject().alphabet.symbols).toEqual(['1', '*', 'x', '=']);
+    expect(useTuringStore.getState().getActiveProject().alphabet.symbols).toEqual([
+      '1',
+      '*',
+      'x',
+      '=',
+    ]);
   });
 
-  it('NodeInspector edits stateNode and operationNode properties including repeatCount and symbolToWrite', () => {
-    // 5-tuple stateNode inspector
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'Insp5');
-    useTuringStore.getState().addStateNode('normal', 'q_edit', { x: 200, y: 200 });
-    const qNode = useTuringStore.getState().getActiveProject().nodes.find((n) => n.data.label === 'q_edit')!;
-    useTuringStore.getState().setSelectedNodeId(qNode.id);
-
-    const { rerender } = render(<NodeInspector />);
-    fireEvent.change(screen.getByDisplayValue('q_edit'), { target: { value: 'q_renamed' } });
-    expect(useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === qNode.id)?.data.label).toBe(
-      'q_renamed'
-    );
-
-    const selects = screen.getAllByRole('combobox');
-    fireEvent.change(selects[0], { target: { value: 'accept' } });
-    expect(
-      useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === qNode.id)?.data.stateType
-    ).toBe('accept');
-
-    // Escape closes NodeInspector when right drawer is closed
-    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
-    expect(useTuringStore.getState().selectedNodeId).toBeNull();
-
-    // VTM operationNode inspector
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'InspOp');
+  it('NodeInspector edits operationNode properties including label, repeatCount, symbolToWrite and closes on Escape', () => {
+    useTuringStore.getState().createProject('InspOp');
     useTuringStore.getState().addOperationNode('WRITE_SYM', '[0]', '0', { x: 250, y: 150 });
-    const opNode = useTuringStore.getState().getActiveProject().nodes.find((n) => n.data.opType === 'WRITE_SYM')!;
+    const opNode = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.find((n) => n.data.opType === 'WRITE_SYM')!;
     useTuringStore.getState().setSelectedNodeId(opNode.id);
-    rerender(<NodeInspector />);
+    render(<NodeInspector />);
+
+    fireEvent.change(screen.getByDisplayValue('[0]'), { target: { value: '[1]' } });
+    expect(
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.find((n) => n.id === opNode.id)?.data.label
+    ).toBe('[1]');
 
     const repeatInput = screen.getByRole('spinbutton');
     fireEvent.change(repeatInput, { target: { value: '5' } });
     expect(
-      useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === opNode.id)?.data.repeatCount
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.find((n) => n.id === opNode.id)?.data.repeatCount
     ).toBe(5);
+
+    // Escape closes NodeInspector when right drawer is closed
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    expect(useTuringStore.getState().selectedNodeId).toBeNull();
   });
 
-  it('RuleModal creates and saves rules in 5-tuple, 4-tuple state-graph, and VTM operational modes', () => {
-    // 5-tuple add
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'RM5');
-    useTuringStore.getState().openRuleModal({ sourceNodeId: 'q0', targetNodeId: 'q_halt' });
-    const { rerender } = render(<RuleModal />);
-    fireEvent.click(screen.getByRole('button', { name: /← L \(Влево\)/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(useTuringStore.getState().getActiveProject().rules5[0].move).toBe('L');
-
-    // 4-tuple state-graph write command
-    useTuringStore.getState().createProject('4-tuple', 'state-graph', 'RM4');
-    useTuringStore.getState().openRuleModal({ sourceNodeId: 'q0', targetNodeId: 'q_halt' });
-    rerender(<RuleModal />);
-    fireEvent.click(screen.getByRole('button', { name: /Запись символа/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(useTuringStore.getState().getActiveProject().rules4).toHaveLength(1);
-
-    // VTM operational complement + wildcard
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'RMOp');
-    useTuringStore.getState().openRuleModal({ sourceNodeId: 'op_start', targetNodeId: 'op_finish' });
-    rerender(<RuleModal />);
+  it('RuleModal creates and saves rules in VTM operational mode', () => {
+    useTuringStore.getState().createProject('RMOp');
+    useTuringStore
+      .getState()
+      .openRuleModal({ sourceNodeId: 'op_start', targetNodeId: 'op_finish' });
+    render(<RuleModal />);
     fireEvent.click(screen.getByRole('button', { name: /Кроме \(¬a\)/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-    expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules[0].isComplement).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules[0].isComplement).toBe(
+      true
+    );
   });
 });
 

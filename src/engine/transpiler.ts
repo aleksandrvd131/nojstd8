@@ -1,12 +1,9 @@
-import { resolvePorts, pinnedSide } from './ports';
 import {
-  FiveTupleRule,
   FourTupleRule,
   TuringNode,
   TuringEdge,
   OperationNodeData,
   AlphabetConfig,
-  FourTupleSubMode,
   OperationalNodeType,
   ParsedCodeOp,
   SubMachine,
@@ -14,125 +11,32 @@ import {
   operationRepeatCount,
 } from '../types/turing';
 
-/**
- * Converts 5-tuple rules into 4-tuple rules.
- * Rule: (q, a, a', d, q')
- * - If a !== a' and d !== 'N': split into (q, a, a', q_aux) and (q_aux, a', d, q')
- * - If a === a' and d !== 'N': (q, a, d, q')
- * - If d === 'N': (q, a, a', q')
- */
-export function convert5TupleTo4Tuple(
-  rules5: FiveTupleRule[],
-  existingIds: Set<string> = new Set()
-): {
-  rules4: FourTupleRule[];
-  auxiliaryNodes: { id: string; label: string }[];
-} {
-  const rules4: FourTupleRule[] = [];
-  const auxiliaryNodes: { id: string; label: string }[] = [];
-  const usedIds = new Set(existingIds);
-  let auxCounter = 1;
-
-  for (const r of rules5) {
-    if (r.writeSymbol !== r.readSymbol && r.move !== 'N') {
-      let auxState = `q_aux_${auxCounter++}`;
-      while (usedIds.has(auxState)) {
-        auxState = `q_aux_${auxCounter++}`;
-      }
-      usedIds.add(auxState);
-      auxiliaryNodes.push({
-        id: auxState,
-        label: auxState,
-      });
-
-      // 1. Write symbol step
-      rules4.push({
-        id: `r4_${r.id}_w`,
-        fromState: r.fromState,
-        readSymbol: r.readSymbol,
-        command: r.writeSymbol,
-        toState: auxState,
-      });
-
-      // 2. Move head step
-      rules4.push({
-        id: `r4_${r.id}_m`,
-        fromState: auxState,
-        readSymbol: r.writeSymbol,
-        command: r.move,
-        toState: r.toState,
-      });
-    } else if (r.move !== 'N') {
-      // Just shift head without changing symbol
-      rules4.push({
-        id: `r4_${r.id}`,
-        fromState: r.fromState,
-        readSymbol: r.readSymbol,
-        command: r.move,
-        toState: r.toState,
-      });
-    } else {
-      // Just write symbol without moving
-      rules4.push({
-        id: `r4_${r.id}`,
-        fromState: r.fromState,
-        readSymbol: r.readSymbol,
-        command: r.writeSymbol,
-        toState: r.toState,
-      });
-    }
-  }
-
-  return { rules4, auxiliaryNodes };
-}
-
-/**
- * Converts 4-tuple rules into 5-tuple rules.
- * Rule: (q, a, C, q')
- * - If C in {'L', 'R', 'N'}: (q, a, a, C, q')
- * - Else (C is write symbol): (q, a, C, 'N', q')
- */
-export function convert4TupleTo5Tuple(rules4: FourTupleRule[]): FiveTupleRule[] {
-  const rules5: FiveTupleRule[] = [];
-
-  for (const r of rules4) {
-    if (r.command === 'L' || r.command === 'R' || r.command === 'N') {
-      rules5.push({
-        id: `r5_${r.id}`,
-        fromState: r.fromState,
-        readSymbol: r.readSymbol,
-        writeSymbol: r.readSymbol,
-        move: r.command,
-        toState: r.toState,
-      });
-    } else {
-      rules5.push({
-        id: `r5_${r.id}`,
-        fromState: r.fromState,
-        readSymbol: r.readSymbol,
-        writeSymbol: r.command,
-        move: 'N',
-        toState: r.toState,
-      });
-    }
-  }
-
-  return rules5;
-}
-
-function isWildcardRule(r: { isWildcard?: boolean; isComplement?: boolean; readSymbol: string }): boolean {
-  return r.isWildcard === true || (r.isWildcard === undefined && !r.isComplement && r.readSymbol === '*');
-}
-
-function findMatchingOperationalEdge(outgoing: TuringEdge[], sym: string): TuringEdge | undefined {
+export function isWildcardRule(r: {
+  isWildcard?: boolean;
+  isComplement?: boolean;
+  readSymbol: string;
+}): boolean {
   return (
-    outgoing.find((e) =>
-      !e.data?.rules?.some(isWildcardRule) &&
-      e.data?.rules?.some((r) => !isWildcardRule(r) && !r.isComplement && r.readSymbol === sym)
+    r.isWildcard === true || (r.isWildcard === undefined && !r.isComplement && r.readSymbol === '*')
+  );
+}
+
+export function findMatchingOperationalEdge(
+  outgoing: TuringEdge[],
+  sym: string
+): TuringEdge | undefined {
+  return (
+    outgoing.find(
+      (e) =>
+        !e.data?.rules?.some(isWildcardRule) &&
+        e.data?.rules?.some((r) => !isWildcardRule(r) && !r.isComplement && r.readSymbol === sym)
     ) ||
-    outgoing.find((e) => !e.data?.rules?.some(isWildcardRule) &&
-      e.data?.rules?.some((r) => !!r.isComplement && r.readSymbol !== sym)) ||
-    outgoing.find((e) => e.data?.rules?.some((r) => isWildcardRule(r)))
+    outgoing.find(
+      (e) =>
+        !e.data?.rules?.some(isWildcardRule) &&
+        e.data?.rules?.some((r) => !!r.isComplement && r.readSymbol !== sym)
+    ) ||
+    outgoing.find((e) => e.data?.rules?.some(isWildcardRule))
   );
 }
 
@@ -152,26 +56,46 @@ export function compileOperationalDiagramTo4Tuples(
   // Expand repetitions only for compilation, never in the visual diagram.
   const expandedNodes: TuringNode[] = [];
   const expandedEdges: TuringEdge[] = [];
-  const usedIds = new Set(nodes.map(node => node.id));
+  const usedIds = new Set(nodes.map((node) => node.id));
   const lastIds = new Map<string, string>();
+  const allocLocalId = (base: string) => {
+    let id = base;
+    while (usedIds.has(id)) id += '_';
+    usedIds.add(id);
+    return id;
+  };
+
   for (const node of nodes) {
     const data = node.data as Partial<OperationNodeData>;
-    const count = data.opType === 'START' || data.opType === 'FINISH' ? 1 : operationRepeatCount(data.repeatCount);
+    const count =
+      data.opType === 'START' || data.opType === 'FINISH'
+        ? 1
+        : operationRepeatCount(data.repeatCount);
     expandedNodes.push(node);
     let last = node.id;
     for (let i = 1; i < count; i++) {
-      let id = `${node.id}__repeat_${i}`;
-      while (usedIds.has(id)) id += '_';
-      usedIds.add(id);
+      const id = allocLocalId(`${node.id}__repeat_${i}`);
       expandedNodes.push({ ...node, id, data: { ...node.data, repeatCount: 1 } });
-      expandedEdges.push({ id: `repeat_${last}_${id}`, source: last, target: id,
-        data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: `repeat_rule_${last}_${id}`, readSymbol: '*', isWildcard: true }] } });
+      expandedEdges.push({
+        id: `repeat_${last}_${id}`,
+        source: last,
+        target: id,
+        data: {
+          mode: '4-tuple',
+          subMode: 'operational',
+          rules: [{ id: `repeat_rule_${last}_${id}`, readSymbol: '*', isWildcard: true }],
+        },
+      });
       last = id;
     }
     lastIds.set(node.id, last);
   }
   nodes = expandedNodes;
-  edges = [...expandedEdges, ...edges.map(edge => ({ ...edge, source: lastIds.get(edge.source) ?? edge.source }))];
+  edges = [
+    ...expandedEdges,
+    ...edges.map((edge) => ({ ...edge, source: lastIds.get(edge.source) ?? edge.source })),
+  ];
+
   const rules4: FourTupleRule[] = [];
   const allSymbols = [...alphabet.symbols, alphabet.blankSymbol];
   const prefixId = (id: string) => `${statePrefix}${id}`;
@@ -214,9 +138,7 @@ export function compileOperationalDiagramTo4Tuples(
     if (data.opType === 'COMPLEX_MACHINE' && data.subMachineId) {
       const subMachine = subMachines.find((sm) => sm.id === data.subMachineId);
       if (subMachine && !visitedSubMachineIds.has(subMachine.id)) {
-        const subStart = subMachine.nodes.find(
-          (n) => (n.data as OperationNodeData).opType === 'START'
-        );
+        const subStart = subMachine.nodes.find((n) => n.data.opType === 'START');
         if (subStart) {
           const nestedPrefix = `${fromId}__${subMachine.id}__`;
           const entryStateId = `${nestedPrefix}${subStart.id}`;
@@ -256,7 +178,6 @@ export function compileOperationalDiagramTo4Tuples(
       }
     }
 
-    // If START node: directly branches on read symbol without altering tape
     if (data.opType === 'START') {
       for (const sym of allSymbols) {
         const matchingEdge = findMatchingOperationalEdge(outgoing, sym);
@@ -273,14 +194,10 @@ export function compileOperationalDiagramTo4Tuples(
       continue;
     }
 
-    // SEARCH_L and SEARCH_R: first move off the starting cell, then scan to a blank.
     if (data.opType === 'SEARCH_L' || data.opType === 'SEARCH_R') {
       const moveCmd = data.opType === 'SEARCH_L' ? 'L' : 'R';
       const blank = alphabet.blankSymbol;
-      let scanId = `${node.id}__scan`;
-      while (usedIds.has(scanId)) scanId += '_';
-      usedIds.add(scanId);
-      const scanState = prefixId(scanId);
+      const scanState = prefixId(allocLocalId(`${node.id}__scan`));
 
       for (const sym of allSymbols) {
         rules4.push({
@@ -313,11 +230,76 @@ export function compileOperationalDiagramTo4Tuples(
       continue;
     }
 
-    // Determine the command performed by this operational node
-    let command: string = 'N';
-    if (data.opType === 'SHIFT_L') command = 'L';
-    else if (data.opType === 'SHIFT_R') command = 'R';
-    else if (data.opType === 'WRITE_SYM') command = data.symbolToWrite || alphabet.blankSymbol;
+    if (data.opType === 'WRITE_SYM') {
+      const written = data.symbolToWrite || alphabet.blankSymbol;
+      const matchingEdge = findMatchingOperationalEdge(outgoing, written);
+      const targetState = matchingEdge
+        ? prefixId(matchingEdge.target)
+        : prefixId(allocLocalId(`${node.id}__post`));
+
+      for (const sym of allSymbols) {
+        rules4.push({
+          id: `op_${fromId}_${sym}`,
+          fromState: fromId,
+          readSymbol: sym,
+          command: written,
+          toState: targetState,
+        });
+      }
+      continue;
+    }
+
+    if (data.opType === 'SHIFT_L' || data.opType === 'SHIFT_R') {
+      const moveCmd = data.opType === 'SHIFT_L' ? 'L' : 'R';
+      const targetBySym = new Map<string, string>();
+      for (const sym of allSymbols) {
+        const matchingEdge = findMatchingOperationalEdge(outgoing, sym);
+        if (matchingEdge) {
+          targetBySym.set(sym, prefixId(matchingEdge.target));
+        }
+      }
+
+      const distinctTargets = new Set(targetBySym.values());
+      const uniformTarget =
+        targetBySym.size === allSymbols.length && distinctTargets.size === 1
+          ? distinctTargets.values().next().value!
+          : null;
+
+      if (uniformTarget) {
+        for (const sym of allSymbols) {
+          rules4.push({
+            id: `op_${fromId}_${sym}`,
+            fromState: fromId,
+            readSymbol: sym,
+            command: moveCmd,
+            toState: uniformTarget,
+          });
+        }
+      } else {
+        // Conditional or partial post-shift branching needs an intermediate state so
+        // the branch reads the symbol at the destination cell, matching VTM simulation.
+        const postState = prefixId(allocLocalId(`${node.id}__post`));
+        for (const sym of allSymbols) {
+          rules4.push({
+            id: `op_${fromId}_shift_${sym}`,
+            fromState: fromId,
+            readSymbol: sym,
+            command: moveCmd,
+            toState: postState,
+          });
+        }
+        for (const [sym, target] of targetBySym.entries()) {
+          rules4.push({
+            id: `op_${postState}_branch_${sym}`,
+            fromState: postState,
+            readSymbol: sym,
+            command: 'N',
+            toState: target,
+          });
+        }
+      }
+      continue;
+    }
 
     for (const sym of allSymbols) {
       const matchingEdge = findMatchingOperationalEdge(outgoing, sym);
@@ -326,7 +308,7 @@ export function compileOperationalDiagramTo4Tuples(
           id: `op_${fromId}_${sym}`,
           fromState: fromId,
           readSymbol: sym,
-          command,
+          command: 'N',
           toState: prefixId(matchingEdge.target),
         });
       }
@@ -334,91 +316,6 @@ export function compileOperationalDiagramTo4Tuples(
   }
 
   return rules4;
-}
-
-/**
- * Synchronize rules with edges while preserving existing handle bindings and label offsets.
- */
-export function buildEdgesFromRules(
-  rules: (FiveTupleRule | FourTupleRule)[],
-  mode: '5-tuple' | '4-tuple',
-  subMode?: FourTupleSubMode,
-  existingEdges: TuringEdge[] = []
-): TuringEdge[] {
-  const existingByPair = new Map<string, TuringEdge>();
-  for (const edge of existingEdges) {
-    existingByPair.set(`${edge.source}->${edge.target}`, edge);
-  }
-
-  const groupMap = new Map<string, { source: string; target: string; rules: any[] }>();
-
-  for (const r of rules) {
-    const key = `${r.fromState}->${r.toState}`;
-    if (!groupMap.has(key)) {
-      groupMap.set(key, {
-        source: r.fromState,
-        target: r.toState,
-        rules: [],
-      });
-    }
-
-    if (mode === '5-tuple') {
-      const r5 = r as FiveTupleRule;
-      groupMap.get(key)!.rules.push({
-        id: r5.id,
-        readSymbol: r5.readSymbol,
-        writeSymbol: r5.writeSymbol,
-        move: r5.move,
-      });
-    } else {
-      const r4 = r as FourTupleRule;
-      groupMap.get(key)!.rules.push({
-        id: r4.id,
-        readSymbol: r4.readSymbol,
-        command: r4.command,
-      });
-    }
-  }
-
-  const edges: TuringEdge[] = [];
-
-  for (const [key, item] of groupMap.entries()) {
-    const isSelfLoop = item.source === item.target;
-    const reverseKey = `${item.target}->${item.source}`;
-    const hasReverse = !isSelfLoop && groupMap.has(reverseKey);
-    const existing = existingByPair.get(key);
-
-    const edgeId = existing?.id || `edge_${item.source}_${item.target}`;
-
-    edges.push({
-      id: edgeId,
-      source: item.source,
-      target: item.target,
-      ...(existing ? { sourceHandle: pinnedSide(existing, 'source') } : {}),
-      ...(existing ? { targetHandle: pinnedSide(existing, 'target') } : {}),
-      type: 'customTransition',
-      data: {
-        rules: item.rules,
-        mode,
-        subMode,
-        isBiDirectional: hasReverse,
-        offsetDirection: item.source < item.target ? 1 : -1,
-        ...(existing?.data?.sourcePortMode ? { sourcePortMode: existing.data.sourcePortMode } : {}),
-        ...(existing?.data?.targetPortMode ? { targetPortMode: existing.data.targetPortMode } : {}),
-        ...(existing?.data?.labelOffset ? { labelOffset: existing.data.labelOffset } : {}),
-      },
-    });
-  }
-
-  return edges;
-}
-
-/**
- * Choose facing handles for rule-table edges that don't yet have user-selected
- * handles. This avoids React Flow falling back to the first handle (top).
- */
-export function assignNearestEdgeHandles(nodes: TuringNode[], edges: TuringEdge[]) {
-  return resolvePorts(nodes, edges).edges;
 }
 
 /** Find DFS back-edges so auto-layout can route cycles without distorting the forward flow. */
@@ -442,10 +339,7 @@ export function findFeedbackEdgeIds(nodes: TuringNode[], edges: TuringEdge[]): S
     state.set(nodeId, 2);
   };
 
-  const starts = nodes.filter((node) => {
-    const data = node.data as { opType?: string; stateType?: string };
-    return data.opType === 'START' || data.stateType === 'initial';
-  });
+  const starts = nodes.filter((node) => node.data.opType === 'START');
   const roots = nodes.filter((node) => (incomingCount.get(node.id) ?? 0) === 0);
   for (const node of [...starts, ...roots, ...nodes]) {
     if (!state.has(node.id)) visit(node.id);
@@ -453,9 +347,6 @@ export function findFeedbackEdgeIds(nodes: TuringNode[], edges: TuringEdge[]): S
   return feedback;
 }
 
-/**
- * Result of parsing VTM shorthand code.
- */
 export interface ParseVTMCodeResult {
   ops: ParsedCodeOp[];
   errors: string[];
@@ -467,21 +358,28 @@ export interface VTMCodePreview extends ParseVTMCodeResult {
   functions: SubMachine[];
 }
 
-export function prepareVTMCode(code: string, alphabet: AlphabetConfig, functions: SubMachine[]): VTMCodePreview {
+export function prepareVTMCode(
+  code: string,
+  alphabet: AlphabetConfig,
+  functions: SubMachine[]
+): VTMCodePreview {
   return { code, alphabet, functions, ...parseVTMCodeDetailed(code, alphabet, functions) };
 }
 
 export function resolveVTMCode(
-  code: string, alphabet: AlphabetConfig, functions?: SubMachine[], preview?: VTMCodePreview
+  code: string,
+  alphabet: AlphabetConfig,
+  functions?: SubMachine[],
+  preview?: VTMCodePreview
 ): ParseVTMCodeResult {
-  return preview && preview.code === code && preview.alphabet === alphabet && preview.functions === functions
+  return preview &&
+    preview.code === code &&
+    preview.alphabet === alphabet &&
+    preview.functions === functions
     ? preview
     : parseVTMCodeDetailed(code, alphabet, functions);
 }
 
-/**
- * Human-readable label for one parsed operation.
- */
 export function getVTMCodeOpLabel(op: ParsedCodeOp): string {
   if (op.opType === 'COMPLEX_MACHINE') {
     return op.functionCode || op.subMachineName || 'K';
@@ -502,19 +400,6 @@ export function getVTMCodeOpLabel(op: ParsedCodeOp): string {
   }
 }
 
-/**
- * Parse shorthand VTM code like "r^3 R 0" into parsed operations.
- *
- * Supported syntax (space separated):
- *   - r / r^n : shift right once / n times
- *   - l / l^n : shift left once / n times
- *   - R / R^n : move right to the next blank cell (repeatable)
- *   - L / L^n : move left to the next blank cell (repeatable)
- *   - <symbol> / <symbol>^n : write a symbol from the alphabet (repeatable)
- *
- * Example: "r^3 R 0" = shift right 3 times, then search right to the
- * next blank cell, then write 0.
- */
 export function parseVTMCodeDetailed(
   code: string,
   alphabet: AlphabetConfig,
@@ -590,13 +475,6 @@ export function parseVTMCodeDetailed(
   return { ops, errors };
 }
 
-/**
- * Backwards-compatible helper that returns only the parsed operations.
- */
-export function parseVTMCode(code: string, alphabet: AlphabetConfig): ParsedCodeOp[] {
-  return parseVTMCodeDetailed(code, alphabet).ops;
-}
-
 export function createVTMCodeTransition(source: string, target: string): TuringEdge {
   return {
     id: `e_${source}_${target}`,
@@ -613,13 +491,6 @@ export function createVTMCodeTransition(source: string, target: string): TuringE
   };
 }
 
-/**
- * Compile parsed VTM code operations into a fragment of an operational diagram.
- *
- * Only operation nodes and the transitions between them are generated.
- * START and FINISH are intentionally not created: the fragment can be
- * inserted into an existing diagram and connected manually.
- */
 export function buildVTMCodeFragment(
   parsedOps: ParsedCodeOp[],
   prefix = 'vtm'
@@ -627,7 +498,9 @@ export function buildVTMCodeFragment(
   const nodes: TuringNode[] = [];
   const edges: TuringEdge[] = [];
   const wrapRows = parsedOps.length > 16;
-  const columns = wrapRows ? Math.max(4, Math.ceil(Math.sqrt(parsedOps.length * 1.5))) : parsedOps.length || 1;
+  const columns = wrapRows
+    ? Math.max(4, Math.ceil(Math.sqrt(parsedOps.length * 1.5)))
+    : parsedOps.length || 1;
   const xStep = wrapRows ? 250 : 240;
   const yStep = 180;
 
@@ -669,16 +542,22 @@ export function compileVTMCodeToNodesAndEdges(
   options: { idPrefix?: string; functions?: SubMachine[] } = {}
 ): { nodes: TuringNode[]; edges: TuringEdge[]; rules4: FourTupleRule[] } {
   const { nodes, edges } = buildVTMCodeFragment(parsedOps, options.idPrefix);
-  return { nodes, edges, rules4: compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, options.functions) };
+  return {
+    nodes,
+    edges,
+    rules4: compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, options.functions),
+  };
 }
 
-/**
- * Full compilation: parse VTM code and return project-ready data.
- */
 export function compileVTMCode(
   code: string,
   alphabet: AlphabetConfig,
-  options: { name?: string; idPrefix?: string; functions?: SubMachine[]; preview?: VTMCodePreview } = {}
+  options: {
+    name?: string;
+    idPrefix?: string;
+    functions?: SubMachine[];
+    preview?: VTMCodePreview;
+  } = {}
 ) {
   const { ops, errors } = resolveVTMCode(code, alphabet, options.functions, options.preview);
   const { nodes, edges, rules4 } = compileVTMCodeToNodesAndEdges(ops, alphabet, {
@@ -688,9 +567,7 @@ export function compileVTMCode(
 
   const normalizedCode = code.replace(/\s+/g, ' ').trim();
   const shortCode = normalizedCode.length > 60 ? `${normalizedCode.slice(0, 57)}…` : normalizedCode;
-  const projectName =
-    options.name?.trim() ||
-    `Код: ${shortCode}`;
+  const projectName = options.name?.trim() || `Код: ${shortCode}`;
 
   return {
     nodes,

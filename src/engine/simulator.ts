@@ -2,14 +2,12 @@ import {
   ProjectSession,
   ExecutionSnapshot,
   CallStackFrame,
-  StateNodeData,
-  OperationNodeData,
   SparseTape,
   TestCase,
   AlphabetConfig,
-  EdgeRuleItem,
   operationRepeatCount,
 } from '../types/turing';
+import { findMatchingOperationalEdge } from './transpiler';
 
 export function tokenizeTapeInput(word: string, alphabet: AlphabetConfig): string[] {
   if (!word) return [];
@@ -33,6 +31,7 @@ export function tokenizeTapeInput(word: string, alphabet: AlphabetConfig): strin
 }
 
 const MAX_CYCLE_WINDOW = 256;
+export const MAX_CALL_STACK_DEPTH = 64;
 const visitedSetCache = new WeakMap<number[], Set<number>>();
 
 function appendVisitedPosition(visited: number[], pos: number): number[] {
@@ -61,8 +60,11 @@ export function getConfigurationKey(state: RuntimeState, blank: string): string 
   positions.sort((a, b) => a - b);
   // Tuple encoding keeps arbitrary symbols and IDs from aliasing delimiters.
   const tapeEntries = positions.map((pos) => [pos, state.tape[pos]]);
-  const stackKey = state.callStack
-    .map((f) => [f.subMachineId, f.returnNodeId, f.repeatRemaining ?? 1]);
+  const stackKey = state.callStack.map((f) => [
+    f.subMachineId,
+    f.callerNodeId,
+    f.repeatRemaining ?? 1,
+  ]);
   return JSON.stringify([state.currentNodeId, state.headPosition, stackKey, tapeEntries]);
 }
 
@@ -102,7 +104,11 @@ function getRightmostNonBlankPosition(tape: SparseTape, blank: string): number |
   return rightmost;
 }
 
-function findChangedInputPosition(input: SparseTape, tape: SparseTape, blank: string): number | undefined {
+function findChangedInputPosition(
+  input: SparseTape,
+  tape: SparseTape,
+  blank: string
+): number | undefined {
   let left = Infinity;
   let right = -Infinity;
   for (const [key, symbol] of Object.entries(input)) {
@@ -116,13 +122,18 @@ function findChangedInputPosition(input: SparseTape, tape: SparseTape, blank: st
   // Blanks between input symbols are part of the input; cells outside its span are not.
   for (const [key, symbol] of Object.entries(tape)) {
     const position = Number(key);
-    if (position >= left && position <= right &&
-        (symbol ?? blank) !== (input[position] ?? blank)) return position;
+    if (position >= left && position <= right && (symbol ?? blank) !== (input[position] ?? blank)) {
+      return position;
+    }
   }
   return undefined;
 }
 
-function getOutputNormalizationWarning(state: RuntimeState, input: SparseTape, blank: string): string | undefined {
+function getOutputNormalizationWarning(
+  state: RuntimeState,
+  input: SparseTape,
+  blank: string
+): string | undefined {
   if (state.status !== 'halted') return undefined;
   const reasons: string[] = [];
   const changedPosition = findChangedInputPosition(input, state.tape, blank);
@@ -132,15 +143,14 @@ function getOutputNormalizationWarning(state: RuntimeState, input: SparseTape, b
 
   const rightmost = getRightmostNonBlankPosition(state.tape, blank);
   if (rightmost !== undefined && state.headPosition !== rightmost + 1) {
-    reasons.push(`Головка остановилась в позиции ${state.headPosition}, ` +
-      `а должна быть на пустой ячейке сразу справа от результата (позиция ${rightmost + 1}).`);
+    reasons.push(
+      `Головка остановилась в позиции ${state.headPosition}, ` +
+        `а должна быть на пустой ячейке сразу справа от результата (позиция ${rightmost + 1}).`
+    );
   }
   return reasons.length > 0 ? `Результат не нормирован. ${reasons.join(' ')}` : undefined;
 }
 
-/**
- * Initialize runtime state from project configuration
- */
 export function initRuntimeState(
   session: ProjectSession,
   customInputString?: string,
@@ -153,10 +163,10 @@ export function initRuntimeState(
     customHeadPos !== undefined
       ? customHeadPos
       : customInputString !== undefined
-      ? tokenizeTapeInput(customInputString, session.alphabet).length
-      : session.initialHeadPositionExplicit || session.initialHeadPosition !== 0
-      ? session.initialHeadPosition ?? defaultHeadPosition
-      : defaultHeadPosition;
+        ? tokenizeTapeInput(customInputString, session.alphabet).length
+        : session.initialHeadPositionExplicit || session.initialHeadPosition !== 0
+          ? (session.initialHeadPosition ?? defaultHeadPosition)
+          : defaultHeadPosition;
 
   if (customInputString !== undefined) {
     initialTape = {};
@@ -166,19 +176,8 @@ export function initRuntimeState(
     }
   }
 
-  // Find start node
-  let startNodeId = '';
-  if (session.mode === '5-tuple' || session.subMode === 'state-graph') {
-    const startNode = session.nodes.find(
-      (n) => (n.data as StateNodeData).stateType === 'initial'
-    );
-    startNodeId = startNode ? startNode.id : (session.nodes[0]?.id || '');
-  } else {
-    const startNode = session.nodes.find(
-      (n) => (n.data as OperationNodeData).opType === 'START'
-    );
-    startNodeId = startNode ? startNode.id : (session.nodes[0]?.id || '');
-  }
+  const startNode = session.nodes.find((n) => n.data.opType === 'START');
+  const startNodeId = startNode ? startNode.id : session.nodes[0]?.id || '';
 
   const initialState: RuntimeState = {
     currentNodeId: startNodeId,
@@ -197,10 +196,7 @@ export function initRuntimeState(
   return initialState;
 }
 
-export function stepMachine(
-  session: ProjectSession,
-  state: RuntimeState
-): RuntimeState {
+export function stepMachine(session: ProjectSession, state: RuntimeState): RuntimeState {
   let nextState = stepMachineCore(session, state, true);
   if (nextState !== state && !state.executionStart) {
     // Keep the original tape and head even after the bounded undo history rolls over.
@@ -213,7 +209,9 @@ export function stepMachine(
     return {
       ...nextState,
       outputNormalizationWarning: getOutputNormalizationWarning(
-        nextState, state.executionStart?.tape ?? state.tape, session.alphabet.blankSymbol
+        nextState,
+        state.executionStart?.tape ?? state.tape,
+        session.alphabet.blankSymbol
       ),
     };
   }
@@ -251,12 +249,10 @@ function stepMachineCore(
     return state;
   }
 
-  const { mode, subMode, alphabet, rules5, rules4, nodes, edges, subMachines } = session;
+  const { alphabet, nodes, edges, subMachines } = session;
   const blank = alphabet.blankSymbol;
   const currentSymbol = state.tape[state.headPosition] ?? blank;
 
-  // Save snapshot for Undo (Step Back). State fields are updated immutably,
-  // so referencing them directly avoids cloning the entire tape on every step.
   let nextHistory = state.history;
   if (recordHistory) {
     const snapshot: ExecutionSnapshot = {
@@ -268,15 +264,14 @@ function stepMachineCore(
       callStack: state.callStack,
       recentConfigs: state.recentConfigs,
     };
-    nextHistory = state.history.length >= 500
-      ? [...state.history.slice(state.history.length - 499), snapshot]
-      : [...state.history, snapshot];
+    nextHistory =
+      state.history.length >= 500
+        ? [...state.history.slice(state.history.length - 499), snapshot]
+        : [...state.history, snapshot];
   }
 
-  // Resolve active scope (submachine if callStack is non-empty, otherwise session root)
   let activeNodes = nodes;
   let activeEdges = edges;
-  let activeRules4 = rules4;
   let activeSubMachineName = '';
 
   if (state.callStack.length > 0) {
@@ -285,27 +280,21 @@ function stepMachineCore(
     if (subMachine) {
       activeNodes = subMachine.nodes;
       activeEdges = subMachine.edges;
-      activeRules4 = subMachine.rules4 || [];
       activeSubMachineName = subMachine.name;
     }
   }
 
-  // Look up currentNode in activeNodes, with fallback to root session and all submachines
   let currentNode = activeNodes.find((n) => n.id === state.currentNodeId);
   if (!currentNode) {
     currentNode = nodes.find((n) => n.id === state.currentNodeId);
     if (currentNode) {
-      activeNodes = nodes;
       activeEdges = edges;
-      activeRules4 = rules4;
     } else {
-      for (const sm of (subMachines || [])) {
+      for (const sm of subMachines || []) {
         const found = sm.nodes.find((n) => n.id === state.currentNodeId);
         if (found) {
           currentNode = found;
-          activeNodes = sm.nodes;
           activeEdges = sm.edges;
-          activeRules4 = sm.rules4 || [];
           activeSubMachineName = sm.name;
           break;
         }
@@ -321,167 +310,64 @@ function stepMachineCore(
     };
   }
 
-  // --- 1. MODE: 5-TUPLE ---
-  if (mode === '5-tuple') {
-    const stateData = currentNode.data as StateNodeData;
-    if (stateData.stateType === 'halt' || stateData.stateType === 'accept' || stateData.stateType === 'reject') {
-      return {
-        ...state,
-        status: 'halted',
-        statusMessage: `Останов в конечном состоянии ${stateData.label} (${stateData.stateType}).`,
-      };
-    }
-
-    // Find rule: currentState & readSymbol
-    const rule = rules5.find(
-      (r) => r.fromState === state.currentNodeId && r.readSymbol === currentSymbol
-    );
-
-    if (!rule) {
-      return {
-        ...state,
-        status: 'halted',
-        statusMessage: `Останов: нет правила для состояния '${stateData.label}' и символа '${currentSymbol}'.`,
-      };
-    }
-
-    // Apply rule
-    const newTape = { ...state.tape };
-    newTape[state.headPosition] = rule.writeSymbol;
-
-    let newHead = state.headPosition;
-    if (rule.move === 'L') newHead -= 1;
-    else if (rule.move === 'R') newHead += 1;
-
-    const newVisited = appendVisitedPosition(state.visitedPositions, newHead);
-
-    // Find edge connecting fromState and toState
-    const activeEdge = activeEdges.find(
-      (e) => e.source === rule.fromState && e.target === rule.toState
-    );
-
-    const targetNode = activeNodes.find((n) => n.id === rule.toState);
-    const targetData = targetNode?.data as StateNodeData | undefined;
-    const isHalted =
-      targetData?.stateType === 'halt' ||
-      targetData?.stateType === 'accept' ||
-      targetData?.stateType === 'reject';
-
-    return {
-      ...state,
-      currentNodeId: rule.toState,
-      headPosition: newHead,
-      tape: newTape,
-      stepCount: state.stepCount + 1,
-      visitedPositions: newVisited,
-      history: nextHistory,
-      activeEdgeId: activeEdge?.id,
-      activeRuleId: rule.id,
-      status: isHalted ? 'halted' : 'running',
-      statusMessage: isHalted
-        ? `Достигнуто состояние останова ${targetData?.label}.`
-        : `Шаг ${state.stepCount + 1}: ${rule.fromState} (${currentSymbol} -> ${rule.writeSymbol}, ${rule.move}) -> ${rule.toState}`,
-    };
-  }
-
-  // --- 2. MODE: 4-TUPLE (State Graph) ---
-  if (mode === '4-tuple' && subMode === 'state-graph') {
-    const stateData = currentNode.data as StateNodeData;
-    if (stateData.stateType === 'halt' || stateData.stateType === 'accept' || stateData.stateType === 'reject') {
-      return {
-        ...state,
-        status: 'halted',
-        statusMessage: `Останов в конечном состоянии ${stateData.label}.`,
-      };
-    }
-
-    const rule = activeRules4.find(
-      (r) => r.fromState === state.currentNodeId && r.readSymbol === currentSymbol
-    );
-
-    if (!rule) {
-      return {
-        ...state,
-        status: 'halted',
-        statusMessage: `Останов: нет правила для состояния '${stateData.label}' и символа '${currentSymbol}'.`,
-      };
-    }
-
-    let newTape = state.tape;
-    let newHead = state.headPosition;
-
-    if (rule.command === 'L') {
-      newHead -= 1;
-    } else if (rule.command === 'R') {
-      newHead += 1;
-    } else if (rule.command === 'N') {
-      // Do nothing to tape, stay on cell
-    } else {
-      // Command is write symbol
-      newTape = { ...state.tape, [state.headPosition]: rule.command };
-    }
-
-    const newVisited = appendVisitedPosition(state.visitedPositions, newHead);
-
-    const activeEdge = activeEdges.find(
-      (e) => e.source === rule.fromState && e.target === rule.toState
-    );
-
-    const targetNode = activeNodes.find((n) => n.id === rule.toState);
-    const targetData = targetNode?.data as StateNodeData | undefined;
-    const isHalted =
-      targetData?.stateType === 'halt' ||
-      targetData?.stateType === 'accept' ||
-      targetData?.stateType === 'reject';
-
-    return {
-      ...state,
-      currentNodeId: rule.toState,
-      headPosition: newHead,
-      tape: newTape,
-      stepCount: state.stepCount + 1,
-      visitedPositions: newVisited,
-      history: nextHistory,
-      activeEdgeId: activeEdge?.id,
-      activeRuleId: rule.id,
-      status: isHalted ? 'halted' : 'running',
-      statusMessage: isHalted
-        ? `Достигнуто состояние останова ${targetData?.label}.`
-        : `Шаг ${state.stepCount + 1}: ${rule.fromState} [${currentSymbol} : ${rule.command}] -> ${rule.toState}`,
-    };
-  }
-
-  // --- 3. MODE: 4-TUPLE (Operational Diagram VTM style) ---
-  const opData = currentNode.data as OperationNodeData;
+  const opData = currentNode.data;
 
   // A. Check for FINISH
   if (opData.opType === 'FINISH') {
-    // If call stack is not empty, return from submachine!
     if (state.callStack.length > 0) {
       const topFrame = state.callStack[state.callStack.length - 1];
       if ((topFrame.repeatRemaining ?? 1) > 1) {
-        const machine = subMachines.find(sm => sm.id === topFrame.subMachineId);
-        const start = machine?.nodes.find(n => (n.data as OperationNodeData).opType === 'START');
-        if (!start) return { ...state, status: 'error', statusMessage: 'Не найден START подмашины.' };
+        const machine = subMachines.find((sm) => sm.id === topFrame.subMachineId);
+        const start = machine?.nodes.find((n) => n.data.opType === 'START');
+        if (!start) {
+          return { ...state, status: 'error', statusMessage: 'Не найден START подмашины.' };
+        }
         return {
-          ...state, currentNodeId: start.id,
-          activeEdgeId: undefined,
-          callStack: [...state.callStack.slice(0, -1), { ...topFrame, repeatRemaining: topFrame.repeatRemaining! - 1 }],
-          stepCount: state.stepCount + 1, history: nextHistory, status: 'running',
+          ...state,
+          currentNodeId: start.id,
+          callStack: [
+            ...state.callStack.slice(0, -1),
+            { ...topFrame, repeatRemaining: topFrame.repeatRemaining! - 1 },
+          ],
+          stepCount: state.stepCount + 1,
+          history: nextHistory,
+          status: 'running',
         };
       }
+
       const remainingStack = state.callStack.slice(0, -1);
+      const parentMachine =
+        remainingStack.length > 0
+          ? subMachines.find(
+              (sm) => sm.id === remainingStack[remainingStack.length - 1].subMachineId
+            )
+          : undefined;
+      const parentEdges = parentMachine ? parentMachine.edges : edges;
+      const callerOutgoing = parentEdges.filter((e) => e.source === topFrame.callerNodeId);
+      const returnEdge = findMatchingOperationalEdge(callerOutgoing, currentSymbol);
+
+      if (!returnEdge) {
+        return {
+          ...state,
+          callStack: remainingStack,
+          activeEdgeId: undefined,
+          status: 'halted',
+          statusMessage: `Останов: после подмашины '${topFrame.subMachineName}' нет перехода для символа '${currentSymbol}'.`,
+        };
+      }
+
       return {
         ...state,
-        currentNodeId: topFrame.returnNodeId,
-        activeEdgeId: undefined,
+        currentNodeId: returnEdge.target,
+        activeEdgeId: remainingStack.length === 0 ? returnEdge.id : undefined,
         callStack: remainingStack,
         stepCount: state.stepCount + 1,
         history: nextHistory,
         status: 'running',
-        statusMessage: `Возврат из подмашины '${topFrame.subMachineName}' в узел '${topFrame.returnNodeId}'.`,
+        statusMessage: `Возврат из подмашины '${topFrame.subMachineName}' в узел '${returnEdge.target}'.`,
       };
     }
+
     return {
       ...state,
       status: 'halted',
@@ -504,7 +390,6 @@ function stepMachineCore(
       scannedPositions.push(newHead);
     } else if (opData.opType === 'SEARCH_L' || opData.opType === 'SEARCH_R') {
       const direction = opData.opType === 'SEARCH_L' ? -1 : 1;
-      // Leave the starting cell even if it is the blank found by a previous search.
       let scanned = 0;
       do {
         newHead += direction;
@@ -519,8 +404,16 @@ function stepMachineCore(
       newTape[newHead] = symToWrite;
     }
   }
+
   if (opData.opType === 'COMPLEX_MACHINE') {
-    // Look up target submachine
+    if (state.callStack.length >= MAX_CALL_STACK_DEPTH) {
+      return {
+        ...state,
+        status: 'error',
+        statusMessage: `Превышена максимальная глубина вызовов подмашин (${MAX_CALL_STACK_DEPTH}). Возможна рекурсия.`,
+      };
+    }
+
     const subMachine = subMachines.find((sm) => sm.id === opData.subMachineId);
     if (!subMachine) {
       return {
@@ -529,9 +422,7 @@ function stepMachineCore(
         statusMessage: `Подмашина '${opData.subMachineId}' не найдена.`,
       };
     }
-    const subStartNode = subMachine.nodes.find(
-      (n) => (n.data as OperationNodeData).opType === 'START'
-    );
+    const subStartNode = subMachine.nodes.find((n) => n.data.opType === 'START');
     if (!subStartNode) {
       return {
         ...state,
@@ -540,17 +431,12 @@ function stepMachineCore(
       };
     }
 
-    // Determine return node: following the outgoing edge from this complex node
-    const outgoing = activeEdges.filter((e) => e.source === currentNode.id);
-    const returnTargetId = outgoing[0]?.target || currentNode.id;
-
     const newStack: CallStackFrame[] = [
       ...state.callStack,
       {
         subMachineId: subMachine.id,
         subMachineName: subMachine.name,
         callerNodeId: currentNode.id,
-        returnNodeId: returnTargetId,
         repeatRemaining: repeat,
       },
     ];
@@ -567,27 +453,18 @@ function stepMachineCore(
     };
   }
 
-  // Symbol now under head after operation
   const symbolAfterOp = newTape[newHead] ?? blank;
 
   // C. Find matching outgoing branch edge (priority: exact > complement > wildcard)
   const outgoingEdges = activeEdges.filter((e) => e.source === currentNode.id);
-  const isWildcardRule = (r: EdgeRuleItem) =>
-    r.isWildcard === true || (r.isWildcard === undefined && !r.isComplement && r.readSymbol === '*');
-  const findEdgeByPriority = (predicate: (r: EdgeRuleItem) => boolean) =>
-    outgoingEdges.find((edge) => (edge.data?.rules || []).some(predicate));
-
-  const chosenEdge =
-    outgoingEdges.find(edge => !(edge.data?.rules || []).some(isWildcardRule) &&
-      (edge.data?.rules || []).some(r => !r.isComplement && r.readSymbol === symbolAfterOp)) ||
-    outgoingEdges.find(edge => !(edge.data?.rules || []).some(isWildcardRule) &&
-      (edge.data?.rules || []).some(r => !!r.isComplement && r.readSymbol !== symbolAfterOp)) ||
-    findEdgeByPriority((r) => isWildcardRule(r));
-
+  const chosenEdge = findMatchingOperationalEdge(outgoingEdges, symbolAfterOp);
   const nextTargetNodeId = chosenEdge?.target ?? null;
 
   let newVisited = state.visitedPositions;
-  if (scannedPositions.length === 0 || (scannedPositions.length === 1 && scannedPositions[0] === newHead)) {
+  if (
+    scannedPositions.length === 0 ||
+    (scannedPositions.length === 1 && scannedPositions[0] === newHead)
+  ) {
     newVisited = appendVisitedPosition(state.visitedPositions, newHead);
   } else {
     const visitedSet = new Set(state.visitedPositions);
@@ -623,9 +500,6 @@ function stepMachineCore(
   };
 }
 
-/**
- * Step back (undo step using history stack)
- */
 export function stepBackMachine(state: RuntimeState): RuntimeState {
   if (state.history.length === 0) return state;
 
@@ -635,24 +509,19 @@ export function stepBackMachine(state: RuntimeState): RuntimeState {
   return {
     ...state,
     currentNodeId: previous.currentNodeId,
-    activeEdgeId: undefined,
     headPosition: previous.headPosition,
     tape: previous.tape,
-    executionStart: previous.stepCount === 0 ? undefined : state.executionStart,
     stepCount: previous.stepCount,
     visitedPositions: previous.visitedPositions,
     callStack: previous.callStack,
     history: newHistory,
     recentConfigs: previous.recentConfigs,
+    outputNormalizationWarning: undefined,
     status: 'paused',
     statusMessage: `Шаг назад: вернулись на такт ${previous.stepCount}.`,
-    outputNormalizationWarning: undefined,
   };
 }
 
-/**
- * Run a test case against the machine
- */
 export function runTestCase(
   session: ProjectSession,
   testCase: TestCase,
@@ -689,7 +558,6 @@ export function runTestCase(
     }
   }
 
-  // Construct actual tape string from visited bounds
   const positions = Object.keys(state.tape)
     .map(Number)
     .filter((pos) => state.tape[pos] !== blank);
@@ -701,8 +569,6 @@ export function runTestCase(
     for (let i = minPos; i <= maxPos; i++) {
       actualTapeStr += state.tape[i] ?? blank;
     }
-  } else {
-    actualTapeStr = '';
   }
 
   let passed = true;
@@ -721,19 +587,11 @@ export function runTestCase(
     }
     if (testCase.expectedHeadPos !== undefined && state.headPosition !== testCase.expectedHeadPos) {
       passed = false;
-      errors.push(`Ожидалась позиция головки ${testCase.expectedHeadPos}, получено ${state.headPosition}.`);
-    }
-    if (testCase.expectedHalt && testCase.expectedHalt !== 'any') {
-      const finalNode = session.nodes.find((n) => n.id === state.currentNodeId);
-      const finalType = (finalNode?.data as StateNodeData | undefined)?.stateType;
-      if (finalType !== testCase.expectedHalt) {
-        passed = false;
-        errors.push(`Ожидался останов в состоянии '${testCase.expectedHalt}', получено '${finalType ?? state.currentNodeId}'.`);
-      }
+      errors.push(
+        `Ожидалась позиция головки ${testCase.expectedHeadPos}, получено ${state.headPosition}.`
+      );
     }
   }
-
-  const errorMsg = errors.length > 0 ? errors.join(' ') : undefined;
 
   return {
     ...testCase,
@@ -741,7 +599,7 @@ export function runTestCase(
     lastActualHeadPos: state.headPosition,
     lastStepsCount: steps,
     status: passed ? 'passed' : 'failed',
-    errorMessage: errorMsg,
+    errorMessage: errors.length > 0 ? errors.join(' ') : undefined,
     outputNormalizationWarning: getOutputNormalizationWarning(state, inputTape, blank),
   };
 }

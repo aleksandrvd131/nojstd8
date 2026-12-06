@@ -49,16 +49,17 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
 
   it('creates, duplicates, renames, updates description, switches, imports, and guards last project deletion', () => {
     const initialCount = useTuringStore.getState().projects.length;
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'Custom 5T');
+    useTuringStore.getState().createProject('Custom VTM');
     expect(useTuringStore.getState().projects).toHaveLength(initialCount + 1);
     const created = useTuringStore.getState().getActiveProject();
-    expect(created.name).toBe('Custom 5T');
-    expect(created.mode).toBe('5-tuple');
-    expect(created.nodes.map((n) => n.id)).toEqual(['q0', 'q_halt']);
+    expect(created.name).toBe('Custom VTM');
+    expect(created.mode).toBe('4-tuple');
+    expect(created.subMode).toBe('operational');
+    expect(created.nodes.map((n) => n.id)).toEqual(['op_start', 'op_finish']);
 
     useTuringStore.getState().duplicateProject(created.id);
     const copy = useTuringStore.getState().getActiveProject();
-    expect(copy.name).toBe('Custom 5T (Копия)');
+    expect(copy.name).toBe('Custom VTM (Копия)');
 
     useTuringStore.getState().renameProject(copy.id, 'Renamed Copy');
     useTuringStore.getState().updateProjectDescription(copy.id, 'Updated description');
@@ -91,7 +92,7 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
 
   it('addVTMCode creates a new operational project and ignores invalid shorthand syntax', () => {
     // Prepare active project with operational alphabet ['0', '1']
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'Host VTM');
+    useTuringStore.getState().createProject('Host VTM');
     expect(useTuringStore.getState().addVTMCode('???bad', 'Invalid')).toBe(false);
     expect(useTuringStore.getState().addVTMCode('r 1', 'FromCode')).toBe(true);
     const active = useTuringStore.getState().getActiveProject();
@@ -136,7 +137,9 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     expect(next.executionSpeedMs).toBe(100);
 
     s.resetCosmeticSettings();
-    expect(useTuringStore.getState().canvasBackground).toBe(DEFAULT_COSMETIC_SETTINGS.canvasBackground);
+    expect(useTuringStore.getState().canvasBackground).toBe(
+      DEFAULT_COSMETIC_SETTINGS.canvasBackground
+    );
     expect(useTuringStore.getState().showMiniMap).toBe(true);
 
     const { result } = renderHook(() => useActiveProject());
@@ -148,21 +151,24 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     const current = useTuringStore.getState();
 
     const vtmProj = INITIAL_PROJECTS[0];
-    const fiveTuple: ProjectSession = {
+    const legacyFiveTuple = {
       ...vtmProj,
       id: 'fake-5-tuple',
       mode: '5-tuple',
       subMode: 'state-graph',
-    };
+    } as unknown as ProjectSession;
 
     const mergedFiltered = merge(
-      { projects: [fiveTuple, vtmProj], activeProjectId: fiveTuple.id },
+      { projects: [legacyFiveTuple, vtmProj], activeProjectId: legacyFiveTuple.id },
       current
     );
     expect(mergedFiltered.projects.map((p) => p.id)).toEqual([vtmProj.id]);
     expect(mergedFiltered.activeProjectId).toBe(vtmProj.id);
 
-    const mergedFallback = merge({ projects: [fiveTuple], activeProjectId: fiveTuple.id }, current);
+    const mergedFallback = merge(
+      { projects: [legacyFiveTuple], activeProjectId: legacyFiveTuple.id },
+      current
+    );
     expect(mergedFallback.projects).toEqual(EXAMPLE_PROJECTS);
     expect(merge(undefined, current).projects.map((p) => p.name)).toEqual([
       'Копирование двоичного слова',
@@ -172,49 +178,20 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
   });
 });
 
-describe('rulesSlice — mode conversions, alphabet presets, refactorSymbol & rule CRUD', () => {
+describe('rulesSlice — alphabet presets, refactorSymbol & operational edge rule CRUD', () => {
   beforeEach(() => {
     resetStoreToFresh(0);
   });
 
-  it('converts between 5-tuple and 4-tuple and forces switch to/from VTM operational mode', () => {
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'ConvTest');
-    useTuringStore.getState().addFiveTupleRule({
-      fromState: 'q0',
-      readSymbol: '0',
-      writeSymbol: '1',
-      move: 'R',
-      toState: 'q_halt',
-    });
-
-    useTuringStore.getState().setMode('4-tuple');
-    let p = useTuringStore.getState().getActiveProject();
-    expect(p.mode).toBe('4-tuple');
-    expect(p.rules4.length).toBeGreaterThanOrEqual(2);
-
-    useTuringStore.getState().setMode('5-tuple');
-    p = useTuringStore.getState().getActiveProject();
-    expect(p.mode).toBe('5-tuple');
-    expect(p.rules5.length).toBeGreaterThanOrEqual(1);
-
-    // Force switch from 5-tuple into operational template then back into state-graph
-    useTuringStore.getState().switchMode('4-tuple', 'operational', true);
-    p = useTuringStore.getState().getActiveProject();
-    expect(p.subMode).toBe('operational');
-    expect(p.nodes.some((n) => n.type === 'operationNode')).toBe(true);
-
-    useTuringStore.getState().switchMode('4-tuple', 'state-graph', true);
-    p = useTuringStore.getState().getActiveProject();
-    expect(p.subMode).toBe('state-graph');
-    expect(p.nodes.every((n) => n.type === 'stateNode')).toBe(true);
-  });
-
   it('refactors symbol cleanly across alphabet, WRITE_SYM labels, rules, edges, initialTape, testCases & subMachines', () => {
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'RefactorProj');
+    useTuringStore.getState().createProject('RefactorProj');
     useTuringStore.getState().setAlphabetSymbols(['a', 'b']);
     useTuringStore.getState().setBlankSymbol('λ');
     useTuringStore.getState().addOperationNode('WRITE_SYM', '[a]', 'a', { x: 260, y: 150 });
-    const writeNode = useTuringStore.getState().getActiveProject().nodes.find((n) => n.data.label === '[a]')!;
+    const writeNode = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.find((n) => n.data.label === '[a]')!;
 
     useTuringStore.getState().upsertOperationalEdgeRule({
       sourceNodeId: 'op_start',
@@ -249,38 +226,9 @@ describe('rulesSlice — mode conversions, alphabet presets, refactorSymbol & ru
     });
   });
 
-  it('performs CRUD on 5-tuple, 4-tuple state-graph, and VTM operational rules (including deleteEdgeRule & wildcard)', () => {
-    // 5-tuple CRUD
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'FiveCRUD');
-    useTuringStore.getState().addFiveTupleRule({
-      fromState: 'q0',
-      readSymbol: '0',
-      writeSymbol: '1',
-      move: 'R',
-      toState: 'q_halt',
-    });
-    const r5 = useTuringStore.getState().getActiveProject().rules5[0];
-    useTuringStore.getState().updateFiveTupleRule(r5.id, { move: 'L' });
-    expect(useTuringStore.getState().getActiveProject().rules5[0].move).toBe('L');
-    useTuringStore.getState().deleteFiveTupleRule(r5.id);
-    expect(useTuringStore.getState().getActiveProject().rules5).toHaveLength(0);
-
-    // 4-tuple state-graph CRUD
-    useTuringStore.getState().createProject('4-tuple', 'state-graph', 'FourCRUD');
-    useTuringStore.getState().addFourTupleRule({
-      fromState: 'q0',
-      readSymbol: '1',
-      command: 'R',
-      toState: 'q_halt',
-    });
-    const r4 = useTuringStore.getState().getActiveProject().rules4[0];
-    useTuringStore.getState().updateFourTupleRule(r4.id, { command: 'L' });
-    expect(useTuringStore.getState().getActiveProject().rules4[0].command).toBe('L');
-    useTuringStore.getState().deleteFourTupleRule(r4.id);
-    expect(useTuringStore.getState().getActiveProject().rules4).toHaveLength(0);
-
+  it('performs CRUD on VTM operational edge rules (including deleteEdgeRule & wildcard dedup)', () => {
     // Operational VTM edge rule upsert + wildcard dedup + deleteEdgeRule
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'OpCRUD');
+    useTuringStore.getState().createProject('OpCRUD');
     useTuringStore.getState().upsertOperationalEdgeRule({
       sourceNodeId: 'op_start',
       targetNodeId: 'op_finish',
@@ -317,74 +265,75 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     try {
       vi.setSystemTime(1_700_000_000_000);
       // Source project for addProjectFunction
-      useTuringStore.getState().createProject('4-tuple', 'operational', 'SourceFn');
+      useTuringStore.getState().createProject('SourceFn');
       useTuringStore.getState().addOperationNode('SHIFT_R', 'r', undefined, { x: 250, y: 150 });
       const srcFnProjId = useTuringStore.getState().activeProjectId;
 
       vi.advanceTimersByTime(50);
       // Host project with distinct project ID
-      useTuringStore.getState().createProject('4-tuple', 'operational', 'HostFn');
-    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(true);
-    // Duplicate function code 'M' or reserved 'R' rejected
-    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(false);
-    expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'R')).toBe(false);
+      useTuringStore.getState().createProject('HostFn');
+      expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(true);
+      // Duplicate function code 'M' or reserved 'R' rejected
+      expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'M')).toBe(false);
+      expect(useTuringStore.getState().addProjectFunction(srcFnProjId, 'R')).toBe(false);
 
-    const fnNode = useTuringStore.getState().getActiveProject().nodes.find(
-      (n) => n.data.label === 'M'
-    )!;
-    expect(fnNode).toBeDefined();
+      const fnNode = useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.find((n) => n.data.label === 'M')!;
+      expect(fnNode).toBeDefined();
 
-    // Update label & select for copy/paste
-    useTuringStore.getState().updateNodeData(fnNode.id, { label: 'M_edited' });
-    useTuringStore.getState().setSelectedNodeId(fnNode.id);
-    expect(useTuringStore.getState().copySelectedNodes()).toBe(true);
-    expect(useTuringStore.getState().pasteSelectedNodes()).toBe(true);
-    const pastedId = useTuringStore.getState().selectedNodeId!;
-    expect(pastedId).not.toBe(fnNode.id);
+      // Update label & select for copy/paste
+      useTuringStore.getState().updateNodeData(fnNode.id, { label: 'M_edited' });
+      useTuringStore.getState().setSelectedNodeId(fnNode.id);
+      expect(useTuringStore.getState().copySelectedNodes()).toBe(true);
+      expect(useTuringStore.getState().pasteSelectedNodes()).toBe(true);
+      const pastedId = useTuringStore.getState().selectedNodeId!;
+      expect(pastedId).not.toBe(fnNode.id);
 
-    // onConnect opens RuleModal for valid connections, and sets portError for FINISH source
-    useTuringStore.getState().onConnect({
-      source: 'op_start',
-      target: pastedId,
-      sourceHandle: null,
-      targetHandle: null,
-    });
-    expect(useTuringStore.getState().isRuleModalOpen).toBe(true);
-    useTuringStore.getState().closeRuleModal();
+      // onConnect opens RuleModal for valid connections, and sets portError for FINISH source
+      useTuringStore.getState().onConnect({
+        source: 'op_start',
+        target: pastedId,
+        sourceHandle: null,
+        targetHandle: null,
+      });
+      expect(useTuringStore.getState().isRuleModalOpen).toBe(true);
+      useTuringStore.getState().closeRuleModal();
 
-    useTuringStore.getState().upsertOperationalEdgeRule({
-      sourceNodeId: 'op_start',
-      targetNodeId: pastedId,
-      readSymbol: '*',
-      isWildcard: true,
-      isComplement: false,
-    });
-    expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
-    const edgeId = useTuringStore.getState().getActiveProject().edges[0].id;
-    useTuringStore.getState().updateEdgeLabelOffset(edgeId, { x: 12, y: -8 });
-    expect(useTuringStore.getState().getActiveProject().edges[0].data?.labelOffset).toEqual({
-      x: 12,
-      y: -8,
-    });
+      useTuringStore.getState().upsertOperationalEdgeRule({
+        sourceNodeId: 'op_start',
+        targetNodeId: pastedId,
+        readSymbol: '*',
+        isWildcard: true,
+        isComplement: false,
+      });
+      expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
+      const edgeId = useTuringStore.getState().getActiveProject().edges[0].id;
+      useTuringStore.getState().updateEdgeLabelOffset(edgeId, { x: 12, y: -8 });
+      expect(useTuringStore.getState().getActiveProject().edges[0].data?.labelOffset).toEqual({
+        x: 12,
+        y: -8,
+      });
 
-    // Cannot start connection from FINISH terminal node
-    useTuringStore.getState().onConnect({
-      source: 'op_finish',
-      target: 'op_start',
-      sourceHandle: null,
-      targetHandle: null,
-    });
-    expect(useTuringStore.getState().portError).toBeTruthy();
-    expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
+      // Cannot start connection from FINISH terminal node
+      useTuringStore.getState().onConnect({
+        source: 'op_finish',
+        target: 'op_start',
+        sourceHandle: null,
+        targetHandle: null,
+      });
+      expect(useTuringStore.getState().portError).toBeTruthy();
+      expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(1);
 
-    useTuringStore.getState().applyAutoLayout();
-    const countBeforeClear = useTuringStore.getState().getActiveProject().nodes.length;
-    useTuringStore.getState().clearCanvas();
-    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
-    useTuringStore.getState().undoEditor();
-    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(countBeforeClear);
-    useTuringStore.getState().redoEditor();
-    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
+      useTuringStore.getState().applyAutoLayout();
+      const countBeforeClear = useTuringStore.getState().getActiveProject().nodes.length;
+      useTuringStore.getState().clearCanvas();
+      expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
+      useTuringStore.getState().undoEditor();
+      expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(countBeforeClear);
+      useTuringStore.getState().redoEditor();
+      expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(0);
     } finally {
       vi.useRealTimers();
     }
@@ -393,7 +342,9 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
   it('runtimeSlice manipulates tape, fastRun, runtimeStats, and batch test cases', () => {
     vi.useFakeTimers();
     try {
-      const demo = INITIAL_PROJECTS.find((p) => p.mode === '4-tuple' && p.subMode === 'operational')!;
+      const demo = INITIAL_PROJECTS.find(
+        (p) => p.mode === '4-tuple' && p.subMode === 'operational'
+      )!;
       useTuringStore.getState().switchProject(demo.id);
 
       useTuringStore.getState().setTapeString('101', -1);
@@ -419,7 +370,9 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
       useTuringStore.getState().updateTestCase(newTc.id, { name: 'EditedTC' });
       useTuringStore.getState().runSingleTestCase(newTc.id);
       useTuringStore.getState().runAllTestCases();
-      expect(useTuringStore.getState().getActiveProject().testCases[tcCountBefore].name).toBe('EditedTC');
+      expect(useTuringStore.getState().getActiveProject().testCases[tcCountBefore].name).toBe(
+        'EditedTC'
+      );
       useTuringStore.getState().deleteTestCase(newTc.id);
       expect(useTuringStore.getState().getActiveProject().testCases).toHaveLength(tcCountBefore);
 
@@ -433,14 +386,14 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
   });
 
   it('handleDebuggerKeyboardShortcut & useKeyboardShortcuts handle execution, undo/redo, copy/paste, delete & blockers', () => {
-    // Prepare simple executable 5-tuple machine
-    useTuringStore.getState().createProject('5-tuple', 'state-graph', 'ShortcutTest');
-    useTuringStore.getState().addFiveTupleRule({
-      fromState: 'q0',
-      readSymbol: '0',
-      writeSymbol: '1',
-      move: 'R',
-      toState: 'q_halt',
+    // Prepare simple executable VTM operational machine
+    useTuringStore.getState().createProject('ShortcutTest');
+    useTuringStore.getState().upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: 'op_finish',
+      readSymbol: '*',
+      isWildcard: true,
+      isComplement: false,
     });
     useTuringStore.getState().setTapeCell(0, '0');
     useTuringStore.getState().saveTapeToInitialBuffer();
@@ -459,7 +412,9 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     // Space -> stepForward, Shift+Space -> stepBack
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space' }))).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(1);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', shiftKey: true }))).toBe(true);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', shiftKey: true }))
+    ).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
     // Q/E step on the physical keys, including on the Russian layout.
@@ -467,14 +422,20 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(useTuringStore.getState().runtime.stepCount).toBe(1);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'й', code: 'KeyQ' }))).toBe(true);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', ctrlKey: true }))).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', ctrlKey: true }))).toBe(
+      false
+    );
 
     // Arrows move the tape head without stepping the machine.
     const { headPosition } = useTuringStore.getState().runtime;
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowRight', code: 'ArrowRight' }))).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowRight', code: 'ArrowRight' }))).toBe(
+      true
+    );
     expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition + 1);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'ArrowLeft', code: 'ArrowLeft' }))).toBe(
+      true
+    );
     expect(useTuringStore.getState().runtime.headPosition).toBe(headPosition);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
@@ -484,19 +445,27 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(useTuringStore.getState().isRunning).toBe(true);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(false);
     expect(useTuringStore.getState().runtime.tape[0]).toBe('0');
-    useTuringStore.getState().setSelectedNodeId('q0');
+    useTuringStore.getState().setSelectedNodeId('op_start');
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Delete', code: 'Delete' }))).toBe(false);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', repeat: true }))).toBe(true);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', repeat: true }))
+    ).toBe(true);
     expect(useTuringStore.getState().isRunning).toBe(true);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'NumpadEnter' }))).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'NumpadEnter' }))).toBe(
+      true
+    );
     expect(useTuringStore.getState().isRunning).toBe(false);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Escape', code: 'Escape' }))).toBe(true);
 
     // Ctrl+C / Ctrl+V copies & pastes selected node; Delete deletes it
-    useTuringStore.getState().setSelectedNodeId('q0');
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'c', code: 'KeyC', ctrlKey: true }))).toBe(true);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'v', code: 'KeyV', ctrlKey: true }))).toBe(true);
+    useTuringStore.getState().setSelectedNodeId('op_start');
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'c', code: 'KeyC', ctrlKey: true }))).toBe(
+      true
+    );
+    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'v', code: 'KeyV', ctrlKey: true }))).toBe(
+      true
+    );
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
 
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Delete', code: 'Delete' }))).toBe(true);
@@ -510,10 +479,18 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
 
     // Ignores events originating inside <input>
     const inputEl = document.createElement('input');
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', target: inputEl }))).toBe(false);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', target: inputEl }))).toBe(false);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', target: inputEl }))).toBe(false);
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'u', code: 'KeyU', target: inputEl }))).toBe(false);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', target: inputEl }))
+    ).toBe(false);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: 'e', code: 'KeyE', target: inputEl }))
+    ).toBe(false);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter', target: inputEl }))
+    ).toBe(false);
+    expect(
+      handleDebuggerKeyboardShortcut(makeKey({ key: 'u', code: 'KeyU', target: inputEl }))
+    ).toBe(false);
 
     // Mounts window keydown listener cleanly
     const { unmount } = renderHook(() => useKeyboardShortcuts());

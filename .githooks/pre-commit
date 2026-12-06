@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "[pre-commit] 1/4 TypeScript typecheck..."
+echo "[pre-commit] 1/5 Lint & format check..."
+npm run lint
+npm run format:check
+
+echo "[pre-commit] 2/5 TypeScript typecheck..."
 npm run typecheck
 
-echo "[pre-commit] 2/4 Running Vitest suite..."
+echo "[pre-commit] 3/5 Running Vitest suite..."
 npm test
 
-echo "[pre-commit] 3/4 Running production build..."
+echo "[pre-commit] 4/5 Running production build..."
 npm run build
 
-echo "[pre-commit] 4/4 Checking Graphify knowledge graph freshness..."
+echo "[pre-commit] 5/5 Checking Graphify knowledge graph freshness..."
 node scripts/check-graph-freshness.mjs --staged
 
 echo "[pre-commit] All checks passed!"

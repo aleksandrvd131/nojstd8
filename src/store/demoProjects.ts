@@ -1,307 +1,10 @@
 import { ProjectSession } from '../types/turing';
 
-export const DEMO_PROJECT_1: ProjectSession = {
-  id: 'demo-project-5tuple-replace',
-  name: 'Замена # и $ на нули (5-tuple)',
-  description: 'Программа считывает цепочку из символов {#, $, 1, 0} и заменяет все служебные маркеры (# и $) на нули. При достижении пустого символа работа завершается.',
-  mode: '5-tuple',
-  subMode: 'state-graph',
-  alphabet: {
-    symbols: ['0', '1', '#', '$'],
-    blankSymbol: '_',
-  },
-  nodes: [
-    {
-      id: 'q0',
-      type: 'stateNode',
-      position: { x: 150, y: 180 },
-      data: {
-        label: 'q0',
-        stateType: 'initial',
-        description: 'Сканирование ленты слева направо и замена маркеров',
-      },
-    },
-    {
-      id: 'q_halt',
-      type: 'stateNode',
-      position: { x: 480, y: 180 },
-      data: {
-        label: 'q_halt',
-        stateType: 'halt',
-        description: 'Успешный останов при обнаружении конца слова',
-      },
-    },
-  ],
-  edges: [
-    {
-      id: 'edge_q0_q0',
-      source: 'q0',
-      target: 'q0',
-      type: 'customTransition',
-      data: {
-        mode: '5-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r1', readSymbol: '#', writeSymbol: '0', move: 'R' },
-          { id: 'r2', readSymbol: '$', writeSymbol: '0', move: 'R' },
-          { id: 'r3', readSymbol: '0', writeSymbol: '0', move: 'R' },
-          { id: 'r4', readSymbol: '1', writeSymbol: '1', move: 'R' },
-        ],
-      },
-    },
-    {
-      id: 'edge_q0_q_halt',
-      source: 'q0',
-      target: 'q_halt',
-      type: 'customTransition',
-      data: {
-        mode: '5-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r5', readSymbol: '_', writeSymbol: '_', move: 'N' },
-        ],
-      },
-    },
-  ],
-  rules5: [
-    { id: 'r1', fromState: 'q0', readSymbol: '#', writeSymbol: '0', move: 'R', toState: 'q0' },
-    { id: 'r2', fromState: 'q0', readSymbol: '$', writeSymbol: '0', move: 'R', toState: 'q0' },
-    { id: 'r3', fromState: 'q0', readSymbol: '0', writeSymbol: '0', move: 'R', toState: 'q0' },
-    { id: 'r4', fromState: 'q0', readSymbol: '1', writeSymbol: '1', move: 'R', toState: 'q0' },
-    { id: 'r5', fromState: 'q0', readSymbol: '_', writeSymbol: '_', move: 'N', toState: 'q_halt' },
-  ],
-  rules4: [],
-  subMachines: [],
-  initialTape: {},
-  initialHeadPosition: 0,
-  testCases: [
-    {
-      id: 'tc1',
-      name: 'Маркеры и цифры',
-      inputTape: '#10$1#$',
-      expectedTape: '0100100',
-      expectedHeadPos: 7,
-      status: 'idle',
-    },
-    {
-      id: 'tc2',
-      name: 'Только цифры',
-      inputTape: '1010',
-      expectedTape: '1010',
-      expectedHeadPos: 4,
-      status: 'idle',
-    },
-    {
-      id: 'tc3',
-      name: 'Только маркеры',
-      inputTape: '##$$',
-      expectedTape: '0000',
-      expectedHeadPos: 4,
-      status: 'idle',
-    },
-  ],
-  createdAt: 1730764800000,
-  updatedAt: 1730764800000,
-};
-
-export const DEMO_PROJECT_2: ProjectSession = {
-  id: 'demo-project-4tuple-increment',
-  name: 'Инкремент двоичного числа (4-tuple)',
-  description: 'Прибавление единицы к двоичному числу без знака в режиме четвёрок. Разделяет сдвиг и запись на отдельные такты автомата.',
-  mode: '4-tuple',
-  subMode: 'state-graph',
-  alphabet: {
-    symbols: ['0', '1'],
-    blankSymbol: '_',
-  },
-  nodes: [
-    {
-      id: 'q_find_end',
-      type: 'stateNode',
-      position: { x: 100, y: 180 },
-      data: {
-        label: 'q_find_end',
-        stateType: 'initial',
-        description: 'Поиск правого конца двоичного слова',
-      },
-    },
-    {
-      id: 'q_step_back',
-      type: 'stateNode',
-      position: { x: 350, y: 180 },
-      data: {
-        label: 'q_step_back',
-        stateType: 'normal',
-        description: 'Возврат на младший разряд числа',
-      },
-    },
-    {
-      id: 'q_add',
-      type: 'stateNode',
-      position: { x: 600, y: 180 },
-      data: {
-        label: 'q_add',
-        stateType: 'normal',
-        description: 'Прибавление единицы в младший разряд с учётом переноса',
-      },
-    },
-    {
-      id: 'q_shift_left',
-      type: 'stateNode',
-      position: { x: 600, y: 360 },
-      data: {
-        label: 'q_shift_left',
-        stateType: 'normal',
-        description: 'Сдвиг влево при распространении переноса',
-      },
-    },
-    {
-      id: 'q_halt',
-      type: 'stateNode',
-      position: { x: 850, y: 180 },
-      data: {
-        label: 'q_halt',
-        stateType: 'halt',
-        description: 'Завершение вычислений',
-      },
-    },
-  ],
-  edges: [
-    {
-      id: 'edge_find_end_loop',
-      source: 'q_find_end',
-      target: 'q_find_end',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r1', readSymbol: '0', command: 'R' },
-          { id: 'r2', readSymbol: '1', command: 'R' },
-        ],
-      },
-    },
-    {
-      id: 'edge_find_to_back',
-      source: 'q_find_end',
-      target: 'q_step_back',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [{ id: 'r3', readSymbol: '_', command: 'L' }],
-      },
-    },
-    {
-      id: 'edge_back_to_add',
-      source: 'q_step_back',
-      target: 'q_add',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r4', readSymbol: '0', command: 'N' },
-          { id: 'r5', readSymbol: '1', command: 'N' },
-          { id: 'r6', readSymbol: '_', command: 'N' },
-        ],
-      },
-    },
-    {
-      id: 'edge_add_to_halt',
-      source: 'q_add',
-      target: 'q_halt',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r7', readSymbol: '0', command: '1' },
-          { id: 'r8', readSymbol: '_', command: '1' },
-        ],
-      },
-    },
-    {
-      id: 'edge_add_to_carry',
-      source: 'q_add',
-      target: 'q_shift_left',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [{ id: 'r9', readSymbol: '1', command: '0' }],
-      },
-    },
-    {
-      id: 'edge_carry_to_add',
-      source: 'q_shift_left',
-      target: 'q_add',
-      type: 'customTransition',
-      data: {
-        mode: '4-tuple',
-        subMode: 'state-graph',
-        rules: [
-          { id: 'r10', readSymbol: '0', command: 'L' },
-          { id: 'r11', readSymbol: '1', command: 'L' },
-          { id: 'r12', readSymbol: '_', command: 'L' },
-        ],
-      },
-    },
-  ],
-  rules5: [],
-  rules4: [
-    { id: 'r1', fromState: 'q_find_end', readSymbol: '0', command: 'R', toState: 'q_find_end' },
-    { id: 'r2', fromState: 'q_find_end', readSymbol: '1', command: 'R', toState: 'q_find_end' },
-    { id: 'r3', fromState: 'q_find_end', readSymbol: '_', command: 'L', toState: 'q_step_back' },
-    { id: 'r4', fromState: 'q_step_back', readSymbol: '0', command: 'N', toState: 'q_add' },
-    { id: 'r5', fromState: 'q_step_back', readSymbol: '1', command: 'N', toState: 'q_add' },
-    { id: 'r6', fromState: 'q_step_back', readSymbol: '_', command: 'N', toState: 'q_add' },
-    { id: 'r7', fromState: 'q_add', readSymbol: '0', command: '1', toState: 'q_halt' },
-    { id: 'r8', fromState: 'q_add', readSymbol: '_', command: '1', toState: 'q_halt' },
-    { id: 'r9', fromState: 'q_add', readSymbol: '1', command: '0', toState: 'q_shift_left' },
-    { id: 'r10', fromState: 'q_shift_left', readSymbol: '0', command: 'L', toState: 'q_add' },
-    { id: 'r11', fromState: 'q_shift_left', readSymbol: '1', command: 'L', toState: 'q_add' },
-    { id: 'r12', fromState: 'q_shift_left', readSymbol: '_', command: 'L', toState: 'q_add' },
-  ],
-  subMachines: [],
-  initialTape: {
-    0: '1',
-    1: '0',
-    2: '1',
-    3: '1',
-  },
-  initialHeadPosition: 0,
-  testCases: [
-    {
-      id: 'tc_inc1',
-      name: 'Число 1011 (11) -> 1100 (12)',
-      inputTape: '1011',
-      expectedTape: '1100',
-      status: 'idle',
-    },
-    {
-      id: 'tc_inc2',
-      name: 'Число 111 (7) -> 1000 (8)',
-      inputTape: '111',
-      expectedTape: '1000',
-      status: 'idle',
-    },
-    {
-      id: 'tc_inc3',
-      name: 'Число 0 -> 1',
-      inputTape: '0',
-      expectedTape: '1',
-      status: 'idle',
-    },
-  ],
-  createdAt: 1730764800000,
-  updatedAt: 1730764800000,
-};
-
 export const DEMO_PROJECT_3: ProjectSession = {
   id: 'demo-project-vtm-copy',
   name: 'Копирование слова через # (VTM Диаграмма)',
-  description: 'Академическая операционная диаграмма Тьюринга в стандарте VTM. Циклически копирует унарное слово из единиц слева от # вправо от # с маркировкой обработанных символов.',
+  description:
+    'Академическая операционная диаграмма Тьюринга в стандарте VTM. Циклически копирует унарное слово из единиц слева от # вправо от # с маркировкой обработанных символов.',
   mode: '4-tuple',
   subMode: 'operational',
   alphabet: {
@@ -453,9 +156,7 @@ export const DEMO_PROJECT_3: ProjectSession = {
       data: {
         mode: '4-tuple',
         subMode: 'operational',
-        rules: [
-          { id: 'r1_hash', readSymbol: '#' },
-        ],
+        rules: [{ id: 'r1_hash', readSymbol: '#' }],
       },
     },
     {
@@ -466,9 +167,7 @@ export const DEMO_PROJECT_3: ProjectSession = {
       data: {
         mode: '4-tuple',
         subMode: 'operational',
-        rules: [
-          { id: 'r1_blank', readSymbol: '_' },
-        ],
+        rules: [{ id: 'r1_blank', readSymbol: '_' }],
       },
     },
     {
@@ -619,7 +318,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       },
     },
   ],
-  rules5: [],
   rules4: [],
   subMachines: [],
   initialTape: {
@@ -648,6 +346,4 @@ export const DEMO_PROJECT_3: ProjectSession = {
   updatedAt: 1730764800000,
 };
 
-export const INITIAL_PROJECTS: ProjectSession[] = [
-  DEMO_PROJECT_3,
-];
+export const INITIAL_PROJECTS: ProjectSession[] = [DEMO_PROJECT_3];

@@ -15,17 +15,74 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CODE_EXTENSIONS = new Set([
-  '.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts',
-  '.go', '.rs', '.java', '.cpp', '.cc', '.cxx', '.c', '.h', '.hpp',
-  '.rb', '.swift', '.kt', '.kts', '.cs', '.scala', '.php', '.lua',
-  '.sh', '.bash', '.ps1', '.psm1', '.psd1', '.yaml', '.yml', '.json',
-  '.sql', '.vue', '.svelte', '.astro', '.dart', '.ex', '.exs', '.erl',
+  '.py',
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.mts',
+  '.cts',
+  '.go',
+  '.rs',
+  '.java',
+  '.cpp',
+  '.cc',
+  '.cxx',
+  '.c',
+  '.h',
+  '.hpp',
+  '.rb',
+  '.swift',
+  '.kt',
+  '.kts',
+  '.cs',
+  '.scala',
+  '.php',
+  '.lua',
+  '.sh',
+  '.bash',
+  '.ps1',
+  '.psm1',
+  '.psd1',
+  '.yaml',
+  '.yml',
+  '.json',
+  '.sql',
+  '.vue',
+  '.svelte',
+  '.astro',
+  '.dart',
+  '.ex',
+  '.exs',
+  '.erl',
 ]);
 
 const DOC_EXTENSIONS = new Set([
-  '.md', '.mdx', '.txt', '.html', '.rst', '.qmd', '.jinja2', '.j2',
-  '.pdf', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg',
-  '.mp4', '.mp3', '.wav', '.webm', '.ogg', '.mkv', '.mov', '.avi',
+  '.md',
+  '.mdx',
+  '.txt',
+  '.html',
+  '.rst',
+  '.qmd',
+  '.jinja2',
+  '.j2',
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.gif',
+  '.svg',
+  '.mp4',
+  '.mp3',
+  '.wav',
+  '.webm',
+  '.ogg',
+  '.mkv',
+  '.mov',
+  '.avi',
 ]);
 
 const SKIP_FILES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml']);
@@ -34,6 +91,26 @@ const REQUIRED_ARTIFACTS = [
   'graphify-out/graph.json',
   'graphify-out/GRAPH_REPORT.md',
 ];
+
+function loadGraphifyIgnoreRules(readContent) {
+  const buf = readContent('.graphifyignore');
+  if (!buf) return [];
+  const rules = [];
+  for (const rawLine of buf.toString('utf8').split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('!')) continue;
+    if (line.endsWith('/')) {
+      const dir = line.slice(0, -1);
+      rules.push((rel) => rel === dir || rel.startsWith(`${dir}/`));
+    } else if (line.startsWith('*.')) {
+      const suffix = line.slice(1).toLowerCase();
+      rules.push((rel) => rel.toLowerCase().endsWith(suffix));
+    } else {
+      rules.push((rel) => rel === line || rel.startsWith(`${line}/`));
+    }
+  }
+  return rules;
+}
 
 const isStagedMode = process.argv.includes('--staged');
 const root = process.cwd();
@@ -54,7 +131,7 @@ function gitText(args) {
   return gitBytes(args).toString('utf8');
 }
 
-function isTrackedGraphifyInput(relPath, readContent) {
+function isTrackedGraphifyInput(relPath, readContent, ignoreRules) {
   const norm = normalizePath(relPath);
   const base = path.posix.basename(norm);
   if (SKIP_FILES.has(base)) return null;
@@ -67,6 +144,10 @@ function isTrackedGraphifyInput(relPath, readContent) {
     if (norm.startsWith('graphify-out/memory/') && norm.endsWith('.md')) {
       return 'doc';
     }
+    return null;
+  }
+
+  if (ignoreRules.some((match) => match(norm))) {
     return null;
   }
 
@@ -104,7 +185,9 @@ function loadWorkingTreeCorpus() {
   let candidates;
   try {
     const raw = gitText(['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
-    candidates = raw.split('\0').filter(Boolean);
+    candidates = raw
+      .split('\0')
+      .filter((rel) => Boolean(rel) && fs.existsSync(path.join(root, rel)));
   } catch {
     candidates = listFilesFromDisk();
   }
@@ -153,8 +236,12 @@ function main() {
       .map((s) => s.trim())
       .filter(Boolean);
     const untrackedGraphFiles = gitText([
-      'ls-files', '--others', '--exclude-standard', '--',
-      'graphify-out/cache/', 'graphify-out/memory/',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '--',
+      'graphify-out/cache/',
+      'graphify-out/memory/',
     ])
       .split(/\r?\n/)
       .map((s) => s.trim())
@@ -169,6 +256,7 @@ function main() {
   }
 
   const { candidates, readFile } = isStagedMode ? loadStagedCorpus() : loadWorkingTreeCorpus();
+  const ignoreRules = loadGraphifyIgnoreRules(readFile);
 
   for (const artifact of REQUIRED_ARTIFACTS) {
     if (!readFile(artifact)) {
@@ -198,9 +286,7 @@ function main() {
 
   const normalizedManifest = new Map();
   for (const [key, value] of Object.entries(manifest)) {
-    const relPath = normalizePath(key);
-    if (SKIP_FILES.has(path.posix.basename(relPath))) continue;
-    normalizedManifest.set(relPath, value);
+    normalizedManifest.set(normalizePath(key), value);
   }
 
   const seenCorpus = new Set();
@@ -210,7 +296,7 @@ function main() {
 
   for (const rawPath of candidates) {
     const relPath = normalizePath(rawPath);
-    const kind = isTrackedGraphifyInput(relPath, readFile);
+    const kind = isTrackedGraphifyInput(relPath, readFile, ignoreRules);
     if (!kind) continue;
 
     seenCorpus.add(relPath);
@@ -220,9 +306,7 @@ function main() {
       continue;
     }
 
-    const expectedHash = kind === 'code'
-      ? entry.ast_hash
-      : (entry.semantic_hash || entry.ast_hash);
+    const expectedHash = kind === 'code' ? entry.ast_hash : entry.semantic_hash || entry.ast_hash;
 
     if (!expectedHash) {
       staleFiles.push(`${relPath} (нет хеша в manifest.json)`);
@@ -242,19 +326,26 @@ function main() {
   }
 
   for (const manifestPath of normalizedManifest.keys()) {
+    if (SKIP_FILES.has(path.posix.basename(manifestPath))) continue;
     if (!seenCorpus.has(manifestPath)) {
       deletedFiles.push(manifestPath);
     }
   }
 
   if (missingFromManifest.length > 0) {
-    errors.push(`Новые файлы отсутствуют в графе (${missingFromManifest.length}): ${missingFromManifest.join(', ')}`);
+    errors.push(
+      `Новые файлы отсутствуют в графе (${missingFromManifest.length}): ${missingFromManifest.join(', ')}`
+    );
   }
   if (staleFiles.length > 0) {
-    errors.push(`Изменённые файлы устарели в графе (${staleFiles.length}): ${staleFiles.join(', ')}`);
+    errors.push(
+      `Изменённые файлы устарели в графе (${staleFiles.length}): ${staleFiles.join(', ')}`
+    );
   }
   if (deletedFiles.length > 0) {
-    errors.push(`Удалённые файлы остались в manifest.json (${deletedFiles.length}): ${deletedFiles.join(', ')}`);
+    errors.push(
+      `Удалённые файлы остались в manifest.json (${deletedFiles.length}): ${deletedFiles.join(', ')}`
+    );
   }
 
   if (errors.length > 0) {

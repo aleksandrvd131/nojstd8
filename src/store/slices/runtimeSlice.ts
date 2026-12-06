@@ -1,10 +1,4 @@
-import {
-  ProjectSession,
-  RuntimeStats,
-  TestCase,
-  StateNodeData,
-  OperationNodeData,
-} from '../../types/turing';
+import { ProjectSession, RuntimeStats, TestCase, OperationNodeData } from '../../types/turing';
 import {
   RuntimeState,
   initRuntimeState,
@@ -18,14 +12,13 @@ import { RuntimeSlice, SliceCreator, TuringStoreState } from '../types';
 
 let fastRunGeneration = 0;
 
-export function isPlaybackActive(state: Pick<TuringStoreState, 'isRunning' | 'isFastRunning'>): boolean {
+export function isPlaybackActive(
+  state: Pick<TuringStoreState, 'isRunning' | 'isFastRunning'>
+): boolean {
   return state.isRunning || state.isFastRunning;
 }
 
-export function getRuntimeStats(
-  project: ProjectSession,
-  runtime: RuntimeState
-): RuntimeStats {
+export function getRuntimeStats(project: ProjectSession, runtime: RuntimeState): RuntimeStats {
   const blank = project.alphabet.blankSymbol;
   const indices = Object.keys(runtime.tape).map(Number);
   const nonBlankIndices = indices.filter(
@@ -39,7 +32,9 @@ export function getRuntimeStats(
 
   const topFrame = runtime.callStack[runtime.callStack.length - 1];
   const activeSubMachine = project.subMachines?.find((m) => m.id === topFrame?.subMachineId);
-  let currentNode = (activeSubMachine?.nodes ?? project.nodes).find((n) => n.id === runtime.currentNodeId);
+  let currentNode = (activeSubMachine?.nodes ?? project.nodes).find(
+    (n) => n.id === runtime.currentNodeId
+  );
   if (!currentNode && activeSubMachine) {
     currentNode = project.nodes.find((n) => n.id === runtime.currentNodeId);
   }
@@ -53,10 +48,8 @@ export function getRuntimeStats(
     }
   }
   const currentNodeLabel = currentNode?.data?.label ?? runtime.currentNodeId;
-  const currentNodeData = currentNode?.data as
-    | Partial<StateNodeData & OperationNodeData>
-    | undefined;
-  const currentNodeType = currentNodeData?.stateType ?? currentNodeData?.opType;
+  const currentNodeData = currentNode?.data as Partial<OperationNodeData> | undefined;
+  const currentNodeType = currentNodeData?.opType;
   const currentSymbol = runtime.tape[runtime.headPosition] ?? blank;
 
   return {
@@ -172,7 +165,11 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     const { getActiveProject, runtime } = get();
     const { tape, headPosition } = runtime.executionStart ?? runtime;
     set({
-      runtime: initRuntimeState({ ...getActiveProject(), initialTape: tape }, undefined, headPosition),
+      runtime: initRuntimeState(
+        { ...getActiveProject(), initialTape: tape },
+        undefined,
+        headPosition
+      ),
       isRunning: false,
       isFastRunning: false,
       tapeError: null,
@@ -210,7 +207,11 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
       }
       const finished = current.status === 'halted' || current.status === 'error';
       if (!finished && steps >= maxSteps) {
-        current = { ...current, status: 'paused', statusMessage: `Быстрый запуск приостановлен: достигнут лимит ${maxSteps} шагов.` };
+        current = {
+          ...current,
+          status: 'paused',
+          statusMessage: `Быстрый запуск приостановлен: достигнут лимит ${maxSteps} шагов.`,
+        };
       }
       set({ runtime: current, isFastRunning: !finished && steps < maxSteps });
       if (get().isFastRunning) setTimeout(runBatch, 0);

@@ -37,8 +37,7 @@ export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
 
   setTheme: (theme) => set({ theme }),
   setLanguage: (language) => set({ language }),
-  toggleTheme: () =>
-    set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' })),
+  toggleTheme: () => set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' })),
   setActiveTab: (tab) => set({ activeTab: tab }),
   setInspectorOpen: (open) => set({ isInspectorOpen: open }),
   setTapeError: (error) => set({ tapeError: error }),
@@ -56,8 +55,7 @@ export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
   toggleKeyboardShortcuts: () =>
     set((state) => ({ keyboardShortcutsEnabled: !state.keyboardShortcutsEnabled })),
   setKeyboardShortcutsEnabled: (enabled) => set({ keyboardShortcutsEnabled: enabled }),
-  toggleHideEdgeRules: () =>
-    set((state) => ({ hideEdgeRules: !state.hideEdgeRules })),
+  toggleHideEdgeRules: () => set((state) => ({ hideEdgeRules: !state.hideEdgeRules })),
   setHideEdgeRules: (hide) => set({ hideEdgeRules: hide }),
   setHideNodeDescriptions: (hide) => set({ hideNodeDescriptions: hide }),
   setShowMiniMap: (show) => set({ showMiniMap: show }),

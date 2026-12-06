@@ -1,14 +1,9 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import React, { createContext, memo, useContext, useState, useRef, useEffect } from 'react';
 import { getRootExecutionEdgeId } from '../../engine/simulator';
+import { isWildcardRule } from '../../engine/transpiler';
 import { roundedWire, type Wire } from '../../engine/wireLayout';
-import {
-  BaseEdge,
-  EdgeLabelRenderer,
-  EdgeProps,
-  Position,
-  getBezierPath,
-} from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, EdgeProps, Position, getBezierPath } from '@xyflow/react';
 import { CustomEdgeData, EdgeRuleItem } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -32,17 +27,22 @@ export const CustomTransitionEdge = memo(
     selected,
     markerEnd,
   }: EdgeProps) => {
-  const { t } = useTranslation();
+    const { t } = useTranslation();
     const edgeData = data as unknown as CustomEdgeData;
-    const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(useShallow(s => [
-      getRootExecutionEdgeId(s.runtime) === id, s.selectedEdgeId === id, s.hideEdgeRules,
-    ]));
+    const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(
+      useShallow((s) => [
+        getRootExecutionEdgeId(s.runtime) === id,
+        s.selectedEdgeId === id,
+        s.hideEdgeRules,
+      ])
+    );
     const {
-      setSelectedEdgeId, setSelectedNodeId, openRuleModal, deleteFiveTupleRule,
-      deleteFourTupleRule, deleteEdgeRule, updateEdgeLabelOffset,
+      setSelectedEdgeId,
+      setSelectedNodeId,
+      openRuleModal,
+      deleteEdgeRule,
+      updateEdgeLabelOffset,
     } = useTuringStore.getState();
-    const mode = edgeData?.mode || '5-tuple';
-    const subMode = edgeData?.subMode;
     const isSelected = Boolean(selected || isStoreSelected);
     const compact = useContext(CompactCanvas);
 
@@ -50,9 +50,9 @@ export const CustomTransitionEdge = memo(
     const isSelfLoop = source === target;
     const isBiDirectional = !!edgeData?.isBiDirectional;
 
-    let edgePath = '';
-    let labelX = 0;
-    let labelY = 0;
+    let edgePath: string;
+    let labelX: number;
+    let labelY: number;
 
     if (wire) {
       edgePath = roundedWire([
@@ -119,8 +119,7 @@ export const CustomTransitionEdge = memo(
     }
 
     const allRules: EdgeRuleItem[] = edgeData?.rules || [];
-    const wildcard = subMode === 'operational' && allRules.find(rule =>
-      rule.isWildcard === true || (rule.isWildcard === undefined && !rule.isComplement && rule.readSymbol === '*'));
+    const wildcard = allRules.find(isWildcardRule);
     const rules = wildcard ? [wildcard] : allRules;
 
     const handleRuleClick = (e: React.MouseEvent, rule: EdgeRuleItem) => {
@@ -144,13 +143,7 @@ export const CustomTransitionEdge = memo(
 
     const handleDeleteRule = (e: React.MouseEvent, ruleId: string) => {
       e.stopPropagation();
-      if (mode === '5-tuple') {
-        deleteFiveTupleRule(ruleId);
-      } else if (subMode === 'operational') {
-        deleteEdgeRule(id, ruleId);
-      } else {
-        deleteFourTupleRule(ruleId);
-      }
+      deleteEdgeRule(id, ruleId);
     };
 
     const savedOffset = edgeData?.labelOffset;
@@ -226,11 +219,7 @@ export const CustomTransitionEdge = memo(
           markerEnd={markerEnd}
           interactionWidth={24}
           style={{
-            stroke: isActive
-              ? '#f59e0b'
-              : isSelected
-              ? '#0284c7'
-              : '#71717a',
+            stroke: isActive ? '#f59e0b' : isSelected ? '#0284c7' : '#71717a',
             strokeWidth: isActive ? 2.5 : isSelected ? 2 : 1.5,
             strokeDasharray: isActive ? '5 4' : undefined,
             cursor: 'pointer',
@@ -257,35 +246,23 @@ export const CustomTransitionEdge = memo(
                     ? 'border-sky-400 dark:border-sky-500'
                     : 'border-zinc-200/90 dark:border-zinc-700'
                 )}
-                title={t("Окно действий перехода. Перетащите для смещения")}
+                title={t('Окно действий перехода. Перетащите для смещения')}
               >
                 {showActionWindow && (
                   <div
                     data-export-control=""
                     className="flex items-center text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-grab active:cursor-grabbing px-0.5"
-                    title={t("Перетащите окно действий")}
+                    title={t('Перетащите окно действий')}
                   >
                     <GripVertical className="w-3 h-3" />
                   </div>
                 )}
                 {rules.map((rule) => {
-                  let text = '';
-                  if (mode === '5-tuple') {
-                    const write = rule.writeSymbol ?? rule.readSymbol;
-                    const move = rule.move ?? 'N';
-                    text = `${rule.readSymbol} → ${write}, ${move}`;
-                  } else if (subMode === 'operational') {
-                    const isWild =
-                      rule.isWildcard === true ||
-                      (rule.isWildcard === undefined && !rule.isComplement && rule.readSymbol === '*');
-                    text = isWild
-                      ? '*'
-                      : rule.isComplement
+                  const text = isWildcardRule(rule)
+                    ? '*'
+                    : rule.isComplement
                       ? `¬${rule.readSymbol}`
                       : rule.readSymbol;
-                  } else {
-                    text = `${rule.readSymbol} : ${rule.command || 'N'}`;
-                  }
 
                   return (
                     <div
@@ -298,7 +275,7 @@ export const CustomTransitionEdge = memo(
                           ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 font-bold'
                           : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
                       )}
-                      title={t("Нажмите для редактирования правила")}
+                      title={t('Нажмите для редактирования правила')}
                     >
                       <span>{text}</span>
                       <button
@@ -306,7 +283,7 @@ export const CustomTransitionEdge = memo(
                         type="button"
                         onClick={(e) => handleDeleteRule(e, rule.id)}
                         className="opacity-0 group-hover/pill:opacity-100 text-zinc-400 hover:text-rose-500 transition-opacity ml-0.5"
-                        title={t("Удалить правило")}
+                        title={t('Удалить правило')}
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -319,7 +296,7 @@ export const CustomTransitionEdge = memo(
                   type="button"
                   onClick={handleAddRuleClick}
                   className="flex h-5 w-5 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                  title={t("Добавить правило перехода")}
+                  title={t('Добавить правило перехода')}
                 >
                   <Plus className="w-3 h-3" />
                 </button>

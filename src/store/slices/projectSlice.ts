@@ -1,4 +1,4 @@
-import { ProjectSession, TuringMode, FourTupleSubMode } from '../../types/turing';
+import { ProjectSession } from '../../types/turing';
 import { initRuntimeState } from '../../engine/simulator';
 import { compileVTMCode } from '../../engine/transpiler';
 import { exportDiagramAsImage, ExportImageOptions } from '../../utils/exportImage';
@@ -42,50 +42,33 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
     }
   },
 
-  createProject: (mode: TuringMode = '4-tuple', subMode: FourTupleSubMode = 'operational', name?: string) => {
+  createProject: (name?: string) => {
     const newId = `project_${Date.now()}`;
     const newProject: ProjectSession = {
       id: newId,
       name: name || 'Новая ВТМ-схема',
       description: 'Описание и условие задачи...',
-      mode,
-      subMode,
+      mode: '4-tuple',
+      subMode: 'operational',
       alphabet: {
         symbols: ['0', '1'],
         blankSymbol: '_',
       },
-      nodes:
-        mode === '5-tuple' || subMode === 'state-graph'
-          ? [
-              {
-                id: 'q0',
-                type: 'stateNode',
-                position: { x: 150, y: 150 },
-                data: { label: 'q0', stateType: 'initial' },
-              },
-              {
-                id: 'q_halt',
-                type: 'stateNode',
-                position: { x: 400, y: 150 },
-                data: { label: 'q_halt', stateType: 'halt' },
-              },
-            ]
-          : [
-              {
-                id: 'op_start',
-                type: 'operationNode',
-                position: { x: 150, y: 150 },
-                data: { label: 'START', opType: 'START' },
-              },
-              {
-                id: 'op_finish',
-                type: 'operationNode',
-                position: { x: 400, y: 150 },
-                data: { label: 'FINISH', opType: 'FINISH' },
-              },
-            ],
+      nodes: [
+        {
+          id: 'op_start',
+          type: 'operationNode',
+          position: { x: 150, y: 150 },
+          data: { label: 'START', opType: 'START' },
+        },
+        {
+          id: 'op_finish',
+          type: 'operationNode',
+          position: { x: 400, y: 150 },
+          data: { label: 'FINISH', opType: 'FINISH' },
+        },
+      ],
       edges: [],
-      rules5: [],
       rules4: [],
       subMachines: [],
       initialTape: {},
@@ -212,7 +195,6 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       nodes: result.nodes,
       edges: result.edges,
       rules4: result.rules4,
-      rules5: [],
       subMachines: project.subMachines.map((machine) => ({
         ...machine,
         nodes: machine.nodes.map((node) => ({ ...node, data: { ...node.data } })),
@@ -250,14 +232,21 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
   },
 
   exportDiagramImage: async (options?: ExportImageOptions) => {
-    const canvas = typeof document === 'undefined' ? null : document.querySelector('.react-flow[data-viewport-only]');
+    const canvas =
+      typeof document === 'undefined'
+        ? null
+        : document.querySelector('.react-flow[data-viewport-only]');
     try {
       const project = get().getActiveProject();
       const filename = options?.filename ?? `${project.name.replace(/\s+/g, '_')}_diagram`;
       if (canvas) {
-        canvas.dispatchEvent(new CustomEvent('diagram-export-visibility', { bubbles: true, detail: true }));
+        canvas.dispatchEvent(
+          new CustomEvent('diagram-export-visibility', { bubbles: true, detail: true })
+        );
         // Let React Flow measure the nodes mounted specifically for capture.
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
         if (!canvas.isConnected || project.id !== get().activeProjectId) return null;
       }
       return await exportDiagramAsImage('.react-flow', {
@@ -269,7 +258,9 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       console.error('Failed to export diagram image:', err);
       return null;
     } finally {
-      canvas?.dispatchEvent(new CustomEvent('diagram-export-visibility', { bubbles: true, detail: false }));
+      canvas?.dispatchEvent(
+        new CustomEvent('diagram-export-visibility', { bubbles: true, detail: false })
+      );
     }
   },
 });

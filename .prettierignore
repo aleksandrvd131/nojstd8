@@ -1,0 +1,7 @@
+dist
+node_modules
+graphify-out
+docs
+skills
+*.md
+package-lock.json

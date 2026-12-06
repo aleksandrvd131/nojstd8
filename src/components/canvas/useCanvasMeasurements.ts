@@ -4,14 +4,19 @@ import type { TuringNode } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 
 export function useCanvasMeasurements(
-  projectId: string, defer: boolean, apply: (changes: NodeChange<TuringNode>[]) => void,
+  projectId: string,
+  defer: boolean,
+  apply: (changes: NodeChange<TuringNode>[]) => void
 ) {
   const flowStore = useStoreApi();
-  const measurements = useMemo(() => ({
-    ids: new Set<string>(),
-    pending: new Map<string, NodeDimensionChange>(),
-    timer: undefined as ReturnType<typeof setTimeout> | undefined,
-  }), [projectId]);
+  const measurements = useMemo(
+    () => ({
+      ids: new Set<string>(),
+      pending: new Map<string, NodeDimensionChange>(),
+      timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    }),
+    [projectId]
+  );
   const { ids, pending } = measurements;
 
   const drain = useCallback(() => {
@@ -46,29 +51,32 @@ export function useCanvasMeasurements(
     };
   }, [apply, defer, drain, flowStore, measurements, projectId, schedule]);
 
-  const onNodesChange = useCallback((changes: NodeChange<TuringNode>[]) => {
-    const immediate: NodeChange<TuringNode>[] = [];
-    for (const change of changes) {
-      if (change.type === 'dimensions') {
-        ids.add(change.id);
-        if (defer && !change.setAttributes && !change.resizing) {
-          pending.set(change.id, change);
-          continue;
+  const onNodesChange = useCallback(
+    (changes: NodeChange<TuringNode>[]) => {
+      const immediate: NodeChange<TuringNode>[] = [];
+      for (const change of changes) {
+        if (change.type === 'dimensions') {
+          ids.add(change.id);
+          if (defer && !change.setAttributes && !change.resizing) {
+            pending.set(change.id, change);
+            continue;
+          }
+          pending.delete(change.id);
+        } else if (change.type === 'remove' || change.type === 'replace') {
+          ids.delete(change.id);
+          pending.delete(change.id);
         }
-        pending.delete(change.id);
-      } else if (change.type === 'remove' || change.type === 'replace') {
-        ids.delete(change.id);
-        pending.delete(change.id);
+        immediate.push(change);
       }
-      immediate.push(change);
-    }
-    if (immediate.some(change => change.type === 'position' && change.dragging === false)) {
-      immediate.unshift(...drain());
-    } else {
-      schedule();
-    }
-    if (immediate.length) apply(immediate);
-  }, [apply, defer, drain, ids, pending, schedule]);
+      if (immediate.some((change) => change.type === 'position' && change.dragging === false)) {
+        immediate.unshift(...drain());
+      } else {
+        schedule();
+      }
+      if (immediate.length) apply(immediate);
+    },
+    [apply, defer, drain, ids, pending, schedule]
+  );
 
   return { measuredIds: ids, onNodesChange };
 }

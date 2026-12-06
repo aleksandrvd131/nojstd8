@@ -10,10 +10,13 @@ it('waits for viewport motion to stop before publishing the latest measurements 
   vi.useFakeTimers();
   const apply = vi.fn();
   const projectId = useTuringStore.getState().activeProjectId;
-  const { result } = renderHook(() => ({
-    measurements: useCanvasMeasurements(projectId, true, apply),
-    flow: useStoreApi(),
-  }), { wrapper: ReactFlowProvider });
+  const { result } = renderHook(
+    () => ({
+      measurements: useCanvasMeasurements(projectId, true, apply),
+      flow: useStoreApi(),
+    }),
+    { wrapper: ReactFlowProvider }
+  );
   act(() => {
     result.current.measurements.onNodesChange([
       { id: 'a', type: 'dimensions', dimensions: { width: 100, height: 50 } },

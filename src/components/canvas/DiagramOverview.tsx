@@ -23,11 +23,14 @@ const addWire = (path: Path2D, points: readonly { x: number; y: number }[]) => {
 };
 const addArrow = (path: Path2D, points: readonly { x: number; y: number }[]) => {
   if (points.length < 2) return;
-  const tip = points[points.length - 1], from = points[points.length - 2];
+  const tip = points[points.length - 1],
+    from = points[points.length - 2];
   const length = Math.hypot(tip.x - from.x, tip.y - from.y);
   if (length < 8) return;
-  const dx = (tip.x - from.x) / length, dy = (tip.y - from.y) / length;
-  const baseX = tip.x - dx * 12, baseY = tip.y - dy * 12;
+  const dx = (tip.x - from.x) / length,
+    dy = (tip.y - from.y) / length;
+  const baseX = tip.x - dx * 12,
+    baseY = tip.y - dy * 12;
   path.moveTo(tip.x, tip.y);
   path.lineTo(baseX - dy * 5, baseY + dx * 5);
   path.lineTo(baseX + dy * 5, baseY - dx * 5);
@@ -35,7 +38,12 @@ const addArrow = (path: Path2D, points: readonly { x: number; y: number }[]) => 
 };
 
 export const DiagramOverview = memo(function DiagramOverview({
-  scene, dark, detailedNodes, detailedEdges, drag, mini = false,
+  scene,
+  dark,
+  detailedNodes,
+  detailedEdges,
+  drag,
+  mini = false,
 }: Props) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -57,50 +65,78 @@ export const DiagramOverview = memo(function DiagramOverview({
     const edgePath = new Path2D();
     const arrowPath = new Path2D();
     const movable: OverviewScene['wires'] = new Map();
-    if (!mini) for (const [id, wire] of scene.wires) {
-      if (detailedEdges?.has(id)) continue;
-      if (detailedNodes?.has(wire.edge.source) || detailedNodes?.has(wire.edge.target)) movable.set(id, wire);
-      else {
-        addWire(edgePath, wire.points);
-        addArrow(arrowPath, wire.points);
+    if (!mini)
+      for (const [id, wire] of scene.wires) {
+        if (detailedEdges?.has(id)) continue;
+        if (detailedNodes?.has(wire.edge.source) || detailedNodes?.has(wire.edge.target))
+          movable.set(id, wire);
+        else {
+          addWire(edgePath, wire.points);
+          addArrow(arrowPath, wire.points);
+        }
       }
-    }
     const cardsByColor = new Map<string, Path2D>();
     const labels: { text: string; x: number; y: number; width: number }[] = [];
     for (const [id, box] of scene.cards) {
       if (!mini && detailedNodes?.has(id)) continue;
       const { data } = box.node;
-      const color = data.opType === 'START' || data.stateType === 'initial' ? '#10b981'
-        : data.opType === 'FINISH' || data.stateType === 'halt' ? '#f59e0b'
-        : box.node.type === 'operationNode' ? (dark ? '#a5b4fc' : '#818cf8')
-        : dark ? '#a1a1aa' : '#a3a3a3';
+      const color =
+        data.opType === 'START' || data.stateType === 'initial'
+          ? '#10b981'
+          : data.opType === 'FINISH' || data.stateType === 'halt'
+            ? '#f59e0b'
+            : box.node.type === 'operationNode'
+              ? dark
+                ? '#a5b4fc'
+                : '#818cf8'
+              : dark
+                ? '#a1a1aa'
+                : '#a3a3a3';
       const path = cardsByColor.get(color) ?? new Path2D();
       path.rect(box.x, box.y, box.width, box.height);
       cardsByColor.set(color, path);
       if (!mini) {
         const text = data.label || id;
-        labels.push({ text: text.length > 18 ? `${text.slice(0, 17)}…` : text, ...centerOf(box), width: box.width });
+        labels.push({
+          text: text.length > 18 ? `${text.slice(0, 17)}…` : text,
+          ...centerOf(box),
+          width: box.width,
+        });
       }
     }
-    const mapViewport = mini && scene.bounds
-      ? getViewportForBounds(scene.bounds, MAP_WIDTH, MAP_HEIGHT, 0, Infinity, 0.08) : undefined;
+    const mapViewport =
+      mini && scene.bounds
+        ? getViewportForBounds(scene.bounds, MAP_WIDTH, MAP_HEIGHT, 0, Infinity, 0.08)
+        : undefined;
 
     let frame: number | null = null;
     const draw = () => {
       frame = null;
-      const { width: viewportWidth, height: viewportHeight, transform: [x, y, zoom] } = flow.getState();
+      const {
+        width: viewportWidth,
+        height: viewportHeight,
+        transform: [x, y, zoom],
+      } = flow.getState();
       const width = mini ? MAP_WIDTH : viewportWidth;
       const height = mini ? MAP_HEIGHT : viewportHeight;
       if (!width || !height) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const pixelsX = Math.ceil(width * dpr), pixelsY = Math.ceil(height * dpr);
+      const pixelsX = Math.ceil(width * dpr),
+        pixelsY = Math.ceil(height * dpr);
       if (element.width !== pixelsX) element.width = pixelsX;
       if (element.height !== pixelsY) element.height = pixelsY;
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, pixelsX, pixelsY);
       if (mini) {
         if (!mapViewport) return;
-        context.setTransform(dpr * mapViewport.zoom, 0, 0, dpr * mapViewport.zoom, dpr * mapViewport.x, dpr * mapViewport.y);
+        context.setTransform(
+          dpr * mapViewport.zoom,
+          0,
+          0,
+          dpr * mapViewport.zoom,
+          dpr * mapViewport.x,
+          dpr * mapViewport.y
+        );
       } else {
         context.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
         context.strokeStyle = dark ? '#a1a1aa' : '#71717a';
@@ -116,16 +152,22 @@ export const DiagramOverview = memo(function DiagramOverview({
             const source = dragRef.current?.get(edge.source)?.position;
             const target = dragRef.current?.get(edge.target)?.position;
             if (!source && !target) addWire(path, points);
-            else addWire(path, [edge.source, edge.target].map(id => {
-              const box = scene.cards.get(id)!;
-              return centerOf({ ...box, ...dragRef.current?.get(id)?.position });
-            }));
+            else
+              addWire(
+                path,
+                [edge.source, edge.target].map((id) => {
+                  const box = scene.cards.get(id)!;
+                  return centerOf({ ...box, ...dragRef.current?.get(id)?.position });
+                })
+              );
           }
           context.stroke(path);
         }
         const activeEdgeId = getRootExecutionEdgeId(useTuringStore.getState().runtime);
-        const activeWire = activeEdgeId && !detailedEdges?.has(activeEdgeId)
-          ? scene.wires.get(activeEdgeId) : undefined;
+        const activeWire =
+          activeEdgeId && !detailedEdges?.has(activeEdgeId)
+            ? scene.wires.get(activeEdgeId)
+            : undefined;
         if (activeWire) {
           const highlight = new Path2D();
           addWire(highlight, activeWire.points);
@@ -139,8 +181,10 @@ export const DiagramOverview = memo(function DiagramOverview({
         context.fill(path);
       }
       if (mini && mapViewport) {
-        const viewX = -x / zoom, viewY = -y / zoom;
-        const viewWidth = viewportWidth / zoom, viewHeight = viewportHeight / zoom;
+        const viewX = -x / zoom,
+          viewY = -y / zoom;
+        const viewWidth = viewportWidth / zoom,
+          viewHeight = viewportHeight / zoom;
         context.strokeStyle = dark ? '#fafafa' : '#27272a';
         context.lineWidth = 1.25 / mapViewport.zoom;
         context.strokeRect(viewX, viewY, viewWidth, viewHeight);
@@ -157,7 +201,8 @@ export const DiagramOverview = memo(function DiagramOverview({
           context.textAlign = 'center';
           context.textBaseline = 'middle';
           for (const label of labels) {
-            const screenX = label.x * zoom + x, screenY = label.y * zoom + y;
+            const screenX = label.x * zoom + x,
+              screenY = label.y * zoom + y;
             if (screenX >= 0 && screenX <= width && screenY >= 0 && screenY <= height) {
               context.fillText(label.text, label.x, label.y, label.width * 0.9);
             }
@@ -170,14 +215,22 @@ export const DiagramOverview = memo(function DiagramOverview({
     };
     requestDraw.current = schedule;
     const unsubscribeViewport = flow.subscribe((state, previous) => {
-      if (state.transform !== previous.transform || state.width !== previous.width || state.height !== previous.height) schedule();
-    });
-    const unsubscribeRuntime = mini ? undefined : useTuringStore.subscribe((state, previous) => {
       if (
-        getRootExecutionNodeId(state.runtime) !== getRootExecutionNodeId(previous.runtime) ||
-        getRootExecutionEdgeId(state.runtime) !== getRootExecutionEdgeId(previous.runtime)
-      ) schedule();
+        state.transform !== previous.transform ||
+        state.width !== previous.width ||
+        state.height !== previous.height
+      )
+        schedule();
     });
+    const unsubscribeRuntime = mini
+      ? undefined
+      : useTuringStore.subscribe((state, previous) => {
+          if (
+            getRootExecutionNodeId(state.runtime) !== getRootExecutionNodeId(previous.runtime) ||
+            getRootExecutionEdgeId(state.runtime) !== getRootExecutionEdgeId(previous.runtime)
+          )
+            schedule();
+        });
     draw();
     return () => {
       unsubscribeViewport();
@@ -187,9 +240,20 @@ export const DiagramOverview = memo(function DiagramOverview({
     };
   }, [dark, detailedEdges, detailedNodes, flow, mini, scene]);
 
-  return mini
-    ? <canvas ref={canvasRef} role="img" aria-label={t("Мини-карта")} style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
-        className="react-flow__minimap pointer-events-none absolute bottom-4 right-4 z-[5] rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95" />
-    : <canvas ref={canvasRef} aria-hidden="true" data-diagram-overview=""
-        className="pointer-events-none absolute inset-0 z-[1] h-full w-full" />;
+  return mini ? (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={t('Мини-карта')}
+      style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
+      className="react-flow__minimap pointer-events-none absolute bottom-4 right-4 z-[5] rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+    />
+  ) : (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      data-diagram-overview=""
+      className="pointer-events-none absolute inset-0 z-[1] h-full w-full"
+    />
+  );
 });

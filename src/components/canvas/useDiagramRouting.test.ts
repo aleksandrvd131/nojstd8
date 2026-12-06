@@ -12,18 +12,24 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
     onmessage: ((event: MessageEvent<DiagramRoutingOutput>) => void) | null = null;
     postMessage = vi.fn<(input: DiagramRoutingInput) => void>();
     terminate = vi.fn();
-    constructor() { workers.push(this); }
-    finish(output: DiagramRoutingOutput) { this.onmessage?.(new MessageEvent('message', { data: output })); }
+    constructor() {
+      workers.push(this);
+    }
+    finish(output: DiagramRoutingOutput) {
+      this.onmessage?.(new MessageEvent('message', { data: output }));
+    }
   }
   vi.stubGlobal('Worker', FakeWorker);
 
   const nodes: TuringNode[] = Array.from({ length: 150 }, (_, i) => ({
-    id: `n${i}`, position: { x: i * 200, y: 0 }, data: { label: `n${i}`, stateType: 'normal' },
+    id: `n${i}`,
+    position: { x: i * 200, y: 0 },
+    data: { label: `n${i}`, opType: 'SHIFT_R' },
   }));
   const edges: TuringEdge[] = [{ id: 'e', source: 'n0', target: 'n1' }];
   const { result, rerender, unmount } = renderHook(
     ({ id, geometry }) => useDiagramRouting(id, geometry, edges, false),
-    { initialProps: { id: 'first', geometry: nodes } },
+    { initialProps: { id: 'first', geometry: nodes } }
   );
   const worker = workers[0];
   expect(result.current.pending).toBe(true);
@@ -35,8 +41,21 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
   expect(worker.postMessage).toHaveBeenCalledTimes(1);
 
   const output: DiagramRoutingOutput = {
-    edges: [{ ...edges[0], sourceHandle: 'right' }], roles: new Map(), conflicts: new Set(),
-    wires: new Map([['e', { points: [{ x: 0, y: 0 }, { x: 200, y: 0 }], label: { x: 100, y: 0 } }]]),
+    edges: [{ ...edges[0], sourceHandle: 'right' }],
+    roles: new Map(),
+    conflicts: new Set(),
+    wires: new Map([
+      [
+        'e',
+        {
+          points: [
+            { x: 0, y: 0 },
+            { x: 200, y: 0 },
+          ],
+          label: { x: 100, y: 0 },
+        },
+      ],
+    ]),
   };
   act(() => worker.finish(output));
   expect(result.current.pending).toBe(true);

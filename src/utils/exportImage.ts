@@ -54,9 +54,10 @@ export async function exportDiagramAsImage(
   }
 
   const bg = backgroundColor ?? (format === 'jpeg' ? '#ffffff' : 'transparent');
-  const canvas = typeof elementOrSelector === 'string'
-    ? document.querySelector<HTMLElement>(elementOrSelector)
-    : elementOrSelector;
+  const canvas =
+    typeof elementOrSelector === 'string'
+      ? document.querySelector<HTMLElement>(elementOrSelector)
+      : elementOrSelector;
   if (canvas?.hasAttribute('data-routing-pending')) await waitForDiagramRouting(canvas);
 
   const viewportEl =
@@ -117,7 +118,9 @@ export async function exportDiagramAsImage(
   exportStyle.textContent = `
     html.exporting-diagram .react-flow * { transition: none !important; }
     html.exporting-diagram [data-export-control] { display: none !important; }
-    ${!highlightCurrentStep ? `
+    ${
+      !highlightCurrentStep
+        ? `
       html.exporting-diagram [data-export-current-node] {
         background: ${exportDark ? '#18181b' : '#fff'} !important;
         border-color: ${exportDark ? '#3f3f46' : '#d4d4d8'} !important;
@@ -137,12 +140,14 @@ export async function exportDiagramAsImage(
         color: ${exportDark ? '#e4e4e7' : '#27272a'} !important;
         font-weight: 500 !important;
       }
-    ` : ''}
+    `
+        : ''
+    }
   `;
   document.head.appendChild(exportStyle);
   root.classList.add('exporting-diagram');
   root.classList.toggle('dark', exportDark);
-  let dataUrl = '';
+  let dataUrl: string;
   try {
     const { toPng, toSvg, toJpeg } = await import('html-to-image');
     if (format === 'svg') {

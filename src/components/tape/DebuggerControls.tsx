@@ -61,8 +61,10 @@ export const DebuggerControls: React.FC = () => {
   const isHaltedOrError = runtime.status === 'halted' || runtime.status === 'error';
   const displayStatus = tapeError ? 'error' : runtime.status;
   const statusMessage = tapeError || runtime.statusMessage;
-  const displayMessage = statusMessage ? message(statusMessage) : t("Готов к исполнению");
-  const isProblem = Boolean(tapeError) || runtime.status === 'error' ||
+  const displayMessage = statusMessage ? message(statusMessage) : t('Готов к исполнению');
+  const isProblem =
+    Boolean(tapeError) ||
+    runtime.status === 'error' ||
     (runtime.status === 'halted' && runtime.statusMessage?.includes('нет перехода'));
 
   return (
@@ -77,7 +79,7 @@ export const DebuggerControls: React.FC = () => {
             event.currentTarget.parentElement?.focus();
           }}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 transition-colors"
-          title={t("Сброс в начальное состояние [Esc]")}
+          title={t('Сброс в начальное состояние [Esc]')}
         >
           <RotateCcw className="w-3.5 h-3.5 text-zinc-500" />
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
@@ -91,7 +93,7 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepBack}
           disabled={runtime.history.length === 0}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t("Шаг назад [Q]")}
+          title={t('Шаг назад [Q]')}
         >
           <SkipBack className="w-3.5 h-3.5" />
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
@@ -105,10 +107,10 @@ export const DebuggerControls: React.FC = () => {
             type="button"
             onClick={pauseRunning}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-medium shadow-sm transition-colors"
-            title={t("Пауза [Enter]")}
+            title={t('Пауза [Enter]')}
           >
             <Pause className="w-3.5 h-3.5 fill-current" />
-            <span>{t("Пауза")}</span>
+            <span>{t('Пауза')}</span>
             <span className="font-mono text-[10px] opacity-80">[Enter]</span>
           </button>
         ) : (
@@ -117,10 +119,10 @@ export const DebuggerControls: React.FC = () => {
             onClick={startRunning}
             disabled={isHaltedOrError}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 font-medium shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            title={t("Непрерывное выполнение [Enter]")}
+            title={t('Непрерывное выполнение [Enter]')}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{t("Запуск")}</span>
+            <span>{t('Запуск')}</span>
             <span className="font-mono text-[10px] opacity-80">[Enter]</span>
           </button>
         )}
@@ -131,10 +133,10 @@ export const DebuggerControls: React.FC = () => {
           onClick={stepForward}
           disabled={isHaltedOrError}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t("Один такт вперед [E]")}
+          title={t('Один такт вперед [E]')}
         >
           <SkipForward className="w-3.5 h-3.5" />
-          <span>{t("Шаг")}</span>
+          <span>{t('Шаг')}</span>
           <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 hidden sm:inline">
             E
           </span>
@@ -145,10 +147,10 @@ export const DebuggerControls: React.FC = () => {
           onClick={fastRun}
           disabled={isHaltedOrError || isFastRunning}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t("Выполнить до остановки или ошибки (не более 10000 шагов)")}
+          title={t('Выполнить до остановки или ошибки (не более 10000 шагов)')}
         >
           <Zap className="w-3.5 h-3.5" />
-          <span>{t("Быстрый запуск")}</span>
+          <span>{t('Быстрый запуск')}</span>
         </button>
 
         {/* Speed Slider */}
@@ -162,7 +164,7 @@ export const DebuggerControls: React.FC = () => {
             value={830 - executionSpeedMs}
             onChange={(e) => setExecutionSpeedMs(830 - Number(e.target.value))}
             className="w-16 accent-zinc-700 dark:accent-zinc-300 h-1 cursor-pointer"
-            title={t("Интервал шага: {0} мс", executionSpeedMs)}
+            title={t('Интервал шага: {0} мс', executionSpeedMs)}
           />
           <span className="font-mono text-[10px] text-zinc-500 w-10 text-right">
             {executionSpeedMs}ms
@@ -184,10 +186,10 @@ export const DebuggerControls: React.FC = () => {
             isProblem
               ? 'bg-rose-500'
               : displayStatus === 'running'
-              ? 'bg-sky-500 animate-pulse'
-              : displayStatus === 'halted'
-              ? 'bg-emerald-500'
-              : 'bg-zinc-400'
+                ? 'bg-sky-500 animate-pulse'
+                : displayStatus === 'halted'
+                  ? 'bg-emerald-500'
+                  : 'bg-zinc-400'
           }`}
         />
         <span
@@ -197,9 +199,7 @@ export const DebuggerControls: React.FC = () => {
         >
           [{displayStatus}]
         </span>
-        <span className="truncate font-mono text-[11px]">
-          {displayMessage}
-        </span>
+        <span className="truncate font-mono text-[11px]">{displayMessage}</span>
       </div>
 
       {/* Right: Technical Metrics */}
@@ -220,7 +220,9 @@ export const DebuggerControls: React.FC = () => {
         <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
           <HardDrive className="w-3 h-3 text-zinc-400" />
           <span>CELLS:</span>
-          <strong className="text-zinc-900 dark:text-zinc-100">{runtime.visitedPositions.length}</strong>
+          <strong className="text-zinc-900 dark:text-zinc-100">
+            {runtime.visitedPositions.length}
+          </strong>
         </div>
       </div>
     </div>

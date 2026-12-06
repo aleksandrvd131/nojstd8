@@ -7,11 +7,19 @@ import type { DiagramRoutingInput, DiagramRoutingOutput } from './diagramRouting
 const emptyRoles: DiagramRoutingOutput['roles'] = new Map();
 const emptyConflicts: DiagramRoutingOutput['conflicts'] = new Set();
 
-export function useDiagramRouting(projectId: string, nodes: TuringNode[], edges: TuringEdge[], interactive: boolean) {
+export function useDiagramRouting(
+  projectId: string,
+  nodes: TuringNode[],
+  edges: TuringEdge[],
+  interactive: boolean
+) {
   const input = useMemo(() => ({ nodes, edges, interactive }), [nodes, edges, interactive]);
   const [workerFailed, setWorkerFailed] = useState(false);
-  const useWorker = !workerFailed && typeof Worker !== 'undefined' && edges.length > 0
-    && (nodes.length >= 150 || edges.length >= 150);
+  const useWorker =
+    !workerFailed &&
+    typeof Worker !== 'undefined' &&
+    edges.length > 0 &&
+    (nodes.length >= 150 || edges.length >= 150);
   const latest = useRef<DiagramRoutingInput | null>(null);
   const schedule = useRef<(() => void) | null>(null);
   const [completed, setCompleted] = useState<{
@@ -24,7 +32,9 @@ export function useDiagramRouting(projectId: string, nodes: TuringNode[], edges:
     if (!useWorker) return;
     let worker: Worker;
     try {
-      worker = new Worker(new URL('./diagramRouting.worker.ts', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./diagramRouting.worker.ts', import.meta.url), {
+        type: 'module',
+      });
     } catch {
       setWorkerFailed(true);
       return;
@@ -48,7 +58,9 @@ export function useDiagramRouting(projectId: string, nodes: TuringNode[], edges:
       inFlight = null;
       sendLatest();
     };
-    const fail = () => { setWorkerFailed(true); };
+    const fail = () => {
+      setWorkerFailed(true);
+    };
     worker.onerror = fail;
     worker.onmessageerror = fail;
     schedule.current = sendLatest;
@@ -66,26 +78,38 @@ export function useDiagramRouting(projectId: string, nodes: TuringNode[], edges:
     schedule.current?.();
   }, [input, projectId, useWorker]);
 
-  const synchronous = useMemo(() => useWorker ? undefined : resolvePorts(nodes, edges), [nodes, edges, useWorker]);
-  const synchronousWires = useMemo(() => synchronous
-    ? layoutWires(nodes, synchronous.edges, { interactive })
-    : undefined, [nodes, synchronous, interactive]);
+  const synchronous = useMemo(
+    () => (useWorker ? undefined : resolvePorts(nodes, edges)),
+    [nodes, edges, useWorker]
+  );
+  const synchronousWires = useMemo(
+    () => (synchronous ? layoutWires(nodes, synchronous.edges, { interactive }) : undefined),
+    [nodes, synchronous, interactive]
+  );
 
-  const exact = completed?.projectId === projectId && completed.input === input ? completed.output : undefined;
-  const previousPorts = completed?.projectId === projectId && completed.input.edges === edges
-    ? completed.output : undefined;
+  const exact =
+    completed?.projectId === projectId && completed.input === input ? completed.output : undefined;
+  const previousPorts =
+    completed?.projectId === projectId && completed.input.edges === edges
+      ? completed.output
+      : undefined;
   const routed = synchronous ?? exact ?? previousPorts;
   const retainedWires = useMemo(() => {
     if (exact || synchronous || !previousPorts || !completed) return undefined;
-    const previous = new Map(completed.input.nodes.map(node => [node.id, node.position]));
-    const stationary = new Set(nodes.filter(node => {
-      const position = previous.get(node.id);
-      return position?.x === node.position.x && position.y === node.position.y;
-    }).map(node => node.id));
+    const previous = new Map(completed.input.nodes.map((node) => [node.id, node.position]));
+    const stationary = new Set(
+      nodes
+        .filter((node) => {
+          const position = previous.get(node.id);
+          return position?.x === node.position.x && position.y === node.position.y;
+        })
+        .map((node) => node.id)
+    );
     const wires: DiagramRoutingOutput['wires'] = new Map();
     for (const edge of edges) {
       const wire = previousPorts.wires.get(edge.id);
-      if (wire && stationary.has(edge.source) && stationary.has(edge.target)) wires.set(edge.id, wire);
+      if (wire && stationary.has(edge.source) && stationary.has(edge.target))
+        wires.set(edge.id, wire);
     }
     return wires;
   }, [completed, edges, exact, nodes, previousPorts, synchronous]);

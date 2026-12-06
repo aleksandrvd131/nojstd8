@@ -1,0 +1,142 @@
+import { ProjectSession, SubMachine, TuringEdge, TuringNode } from '../../types/turing';
+import { compileOperationalDiagramTo4Tuples } from '../../engine/transpiler';
+import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
+
+export function buildSubMachineImport(
+  parent: ProjectSession,
+  source: ProjectSession,
+  functionCode: string,
+  position?: { x: number; y: number }
+): {
+  sourceMachine: SubMachine;
+  dependencies: SubMachine[];
+  functionNode: TuringNode;
+} {
+  const functionId = `function_${source.id}_${Date.now().toString(36)}`;
+  const dependencyIds = new Map(
+    source.subMachines.map((machine, index) => [machine.id, `${functionId}_dependency_${index}`])
+  );
+
+  const copyNode = (node: TuringNode): TuringNode => {
+    const data = { ...node.data };
+    if (typeof data.subMachineId === 'string' && dependencyIds.has(data.subMachineId)) {
+      data.subMachineId = dependencyIds.get(data.subMachineId);
+    }
+    return { ...node, position: { ...node.position }, data };
+  };
+
+  const dependencies: SubMachine[] = source.subMachines.map((machine) => ({
+    ...machine,
+    id: dependencyIds.get(machine.id)!,
+    code: undefined,
+    nodes: machine.nodes.map(copyNode),
+    edges: machine.edges.map((edge) => ({
+      ...edge,
+      data: edge.data
+        ? { ...edge.data, rules: edge.data.rules.map((rule) => ({ ...rule })) }
+        : edge.data,
+    })),
+  }));
+
+  const sourceNodes = source.nodes.map(copyNode);
+  const sourceEdges: TuringEdge[] = source.edges.map((edge) => ({
+    ...edge,
+    data: {
+      ...edge.data,
+      mode: '4-tuple',
+      subMode: 'operational',
+      rules: [...(edge.data?.rules ?? [])],
+    },
+  }));
+
+  let startNodeId = sourceNodes.find((node) => node.data.opType === 'START')?.id;
+  let finishNodeId = sourceNodes.find((node) => node.data.opType === 'FINISH')?.id;
+
+  if (!startNodeId) {
+    startNodeId = `${functionId}_start`;
+    sourceNodes.unshift({
+      id: startNodeId,
+      type: 'operationNode',
+      position: { x: 0, y: 0 },
+      data: { label: 'START', opType: 'START' },
+    });
+    const firstNode = source.nodes[0];
+    sourceEdges.push({
+      id: `${functionId}_entry`,
+      source: startNodeId,
+      target: firstNode.id,
+      sourceHandle: 'right',
+      targetHandle: 'left',
+      type: 'customTransition',
+      data: {
+        mode: '4-tuple',
+        subMode: 'operational',
+        rules: [{ id: `${functionId}_entry_rule`, readSymbol: '*', isWildcard: true }],
+      },
+    });
+  }
+
+  if (!finishNodeId) {
+    finishNodeId = `${functionId}_finish`;
+    sourceNodes.push({
+      id: finishNodeId,
+      type: 'operationNode',
+      position: { x: 900, y: 0 },
+      data: { label: 'FINISH', opType: 'FINISH' },
+    });
+    const nodesWithOutgoing = new Set(sourceEdges.map((edge) => edge.source));
+    const terminalNodes = source.nodes.filter(
+      (node) => node.data.opType !== 'FINISH' && !nodesWithOutgoing.has(node.id)
+    );
+    for (const node of terminalNodes) {
+      sourceEdges.push({
+        id: `${functionId}_exit_${node.id}`,
+        source: node.id,
+        target: finishNodeId,
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        type: 'customTransition',
+        data: {
+          mode: '4-tuple',
+          subMode: 'operational',
+          rules: [{ id: `${functionId}_exit_rule_${node.id}`, readSymbol: '*', isWildcard: true }],
+        },
+      });
+    }
+  }
+
+  const sourceMachine: SubMachine = {
+    id: functionId,
+    name: source.name,
+    code: functionCode,
+    description: source.description,
+    nodes: sourceNodes,
+    edges: sourceEdges,
+    rules4: compileOperationalDiagramTo4Tuples(
+      sourceNodes,
+      sourceEdges,
+      source.alphabet,
+      dependencies
+    ),
+  };
+
+  let suffix = parent.nodes.length;
+  let nodeId = `op_function_${functionCode}_${suffix}`;
+  const existingIds = new Set(parent.nodes.map((node) => node.id));
+  while (existingIds.has(nodeId)) nodeId = `op_function_${functionCode}_${++suffix}`;
+
+  const functionNode: TuringNode = {
+    id: nodeId,
+    type: 'operationNode',
+    position: position ?? computeNonOverlappingPosition(parent.nodes),
+    data: {
+      label: functionCode,
+      opType: 'COMPLEX_MACHINE',
+      subMachineId: functionId,
+      subMachineName: source.name,
+      description: `Функция ${functionCode}: ${source.name}`,
+    },
+  };
+
+  return { sourceMachine, dependencies, functionNode };
+}

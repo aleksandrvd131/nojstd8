@@ -14,22 +14,25 @@ describe('diagram image export', () => {
     document.body.innerHTML = '';
   });
 
-  it.each(['png', 'svg'] as const)('exports %s with a transparent background and no grid', async (format) => {
-    const canvas = document.createElement('div');
-    const grid = document.createElement('div');
-    grid.className = 'react-flow__background';
-    canvas.appendChild(grid);
-    document.body.appendChild(canvas);
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  it.each(['png', 'svg'] as const)(
+    'exports %s with a transparent background and no grid',
+    async (format) => {
+      const canvas = document.createElement('div');
+      const grid = document.createElement('div');
+      grid.className = 'react-flow__background';
+      canvas.appendChild(grid);
+      document.body.appendChild(canvas);
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
-    await exportDiagramAsImage(canvas, { format });
+      await exportDiagramAsImage(canvas, { format });
 
-    const capture = format === 'png' ? toPng : toSvg;
-    const options = vi.mocked(capture).mock.lastCall?.[1];
-    expect(options?.backgroundColor).toBe('transparent');
-    expect(options?.style?.backgroundColor).toBe('transparent');
-    expect(options?.filter?.(grid)).toBe(false);
-  });
+      const capture = format === 'png' ? toPng : toSvg;
+      const options = vi.mocked(capture).mock.lastCall?.[1];
+      expect(options?.backgroundColor).toBe('transparent');
+      expect(options?.style?.backgroundColor).toBe('transparent');
+      expect(options?.filter?.(grid)).toBe(false);
+    }
+  );
 
   it('uses a white background for JPEG', async () => {
     const canvas = document.createElement('div');
@@ -80,7 +83,9 @@ describe('diagram image export', () => {
       expect(options?.filter?.(badge)).toBe(true);
       throw new Error('capture failed');
     });
-    await expect(exportDiagramAsImage(canvas, { theme: 'light', highlightCurrentStep: true })).rejects.toThrow('capture failed');
+    await expect(
+      exportDiagramAsImage(canvas, { theme: 'light', highlightCurrentStep: true })
+    ).rejects.toThrow('capture failed');
     expect(document.documentElement).toHaveClass('dark');
     expect(document.documentElement).not.toHaveClass('exporting-diagram');
     document.documentElement.classList.remove('dark');

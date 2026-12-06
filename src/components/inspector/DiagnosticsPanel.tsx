@@ -14,7 +14,10 @@ export const DiagnosticsPanel: React.FC = () => {
   const project = useActiveProject();
   const staticIssues = useMemo(() => validateMachineCached(project), [project]);
   const issues: ValidationIssue[] = outputNormalizationWarning
-    ? [{ id: 'output-normalization', severity: 'warning', message: outputNormalizationWarning }, ...staticIssues]
+    ? [
+        { id: 'output-normalization', severity: 'warning', message: outputNormalizationWarning },
+        ...staticIssues,
+      ]
     : staticIssues;
 
   const errors = issues.filter((i) => i.severity === 'error');
@@ -39,19 +42,19 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-sky-500" />
             <h3 className="font-bold text-zinc-900 dark:text-zinc-100">
-              {t("Статический Анализатор (Check)")}
+              {t('Статический Анализатор (Check)')}
             </h3>
           </div>
 
           {errors.length === 0 ? (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-[11px] border border-emerald-500/20">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              {t("Корректна")}
+              {t('Корректна')}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold text-[11px] border border-rose-500/20">
               <AlertCircle className="w-3.5 h-3.5" />
-              {errors.length} {errors.length === 1 ? t("ошибка") : t("ошибок")}
+              {errors.length} {errors.length === 1 ? t('ошибка') : t('ошибок')}
             </span>
           )}
         </div>
@@ -59,16 +62,18 @@ export const DiagnosticsPanel: React.FC = () => {
         <div className="flex items-center gap-4 mt-3 text-[11px] text-zinc-500">
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            {t("Ошибки:")} <strong className="text-zinc-800 dark:text-zinc-200">{errors.length}</strong>
+            {t('Ошибки:')}{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">{errors.length}</strong>
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            {t("Предупреждения:")}{' '}
+            {t('Предупреждения:')}{' '}
             <strong className="text-zinc-800 dark:text-zinc-200">{warnings.length}</strong>
           </span>
           <span className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-sky-500" />
-            {t("Инфо:")} <strong className="text-zinc-800 dark:text-zinc-200">{infos.length}</strong>
+            {t('Инфо:')}{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">{infos.length}</strong>
           </span>
         </div>
       </div>
@@ -79,10 +84,12 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex flex-col items-center justify-center h-48 text-center text-zinc-400">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mb-2 opacity-80" />
             <p className="font-semibold text-zinc-700 dark:text-zinc-300">
-              {t("Инварианты диаграммы соблюдены")}
+              {t('Инварианты диаграммы соблюдены')}
             </p>
             <p className="text-[11px] text-zinc-400 mt-1 max-w-xs">
-              {t("Задана точка входа, есть состояние останова, нет конфликтующих недетерминированных правил.")}
+              {t(
+                'Задана точка входа, есть состояние останова, нет конфликтующих недетерминированных правил.'
+              )}
             </p>
           </div>
         ) : (
@@ -94,13 +101,15 @@ export const DiagnosticsPanel: React.FC = () => {
             return (
               <div
                 key={issue.id}
-                onClick={canNavigate ? () => handleIssueClick(issue.nodeId, issue.edgeId) : undefined}
+                onClick={
+                  canNavigate ? () => handleIssueClick(issue.nodeId, issue.edgeId) : undefined
+                }
                 className={`p-3 rounded-xl border transition-all ${canNavigate ? 'cursor-pointer' : ''} ${
                   isError
                     ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/60 hover:border-rose-400'
                     : isWarning
-                    ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60 hover:border-amber-400'
-                    : 'bg-sky-50/60 dark:bg-sky-950/20 border-sky-200 dark:border-sky-900/60 hover:border-sky-400'
+                      ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60 hover:border-amber-400'
+                      : 'bg-sky-50/60 dark:bg-sky-950/20 border-sky-200 dark:border-sky-900/60 hover:border-sky-400'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -116,8 +125,8 @@ export const DiagnosticsPanel: React.FC = () => {
                         isError
                           ? 'text-rose-900 dark:text-rose-200'
                           : isWarning
-                          ? 'text-amber-900 dark:text-amber-200'
-                          : 'text-sky-900 dark:text-sky-200'
+                            ? 'text-amber-900 dark:text-amber-200'
+                            : 'text-sky-900 dark:text-sky-200'
                       }`}
                     >
                       {message(issue.message)}
@@ -125,8 +134,9 @@ export const DiagnosticsPanel: React.FC = () => {
 
                     {issue.nodeId && (
                       <p className="text-[11px] text-zinc-500 mt-1">
-                        {t("Узел:")} <span className="font-mono font-bold text-sky-600">{issue.nodeId}</span>{' '}
-                        {t("(нажмите для перехода)")}
+                        {t('Узел:')}{' '}
+                        <span className="font-mono font-bold text-sky-600">{issue.nodeId}</span>{' '}
+                        {t('(нажмите для перехода)')}
                       </p>
                     )}
                   </div>

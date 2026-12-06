@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, renderHook, screen, fireEvent, act, within } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
@@ -21,7 +22,6 @@ import { App } from '../App';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ReactFlow, ReactFlowProvider, Position } from '@xyflow/react';
 import { OperationNode } from './canvas/OperationNode';
-import { StateNode } from './canvas/StateNode';
 import { TuringCanvas } from './canvas/TuringCanvas';
 import { CustomTransitionEdge } from './canvas/CustomTransitionEdge';
 
@@ -78,51 +78,73 @@ describe('React UI Components', () => {
     expect(screen.getByRole('button', { name: 'Вставить в текущую схему' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
     const project = useTuringStore.getState().getActiveProject();
-    expect(project.nodes.some((node) => node.data.subMachineId === project.subMachines.find((sm) => sm.code === 'K')?.id)).toBe(true);
+    expect(
+      project.nodes.some(
+        (node) => node.data.subMachineId === project.subMachines.find((sm) => sm.code === 'K')?.id
+      )
+    ).toBe(true);
   });
 
-  it.each(['START', 'FINISH'] as const)('inserts code aligned with a right-clicked %s node', (opType) => {
-    const store = useTuringStore.getState();
-    const [anchor] = buildVTMCodeFragment([{ opType }], 'code-anchor').nodes;
-    anchor.position = { x: 420, y: 275 };
-    const [neighbor] = buildVTMCodeFragment([{ opType: 'SHIFT_L' }], 'neighbor').nodes;
-    neighbor.position = { x: opType === 'START' ? 608 : 232, y: 275 };
-    store.updateActiveProject((project) => ({ ...project, nodes: [anchor, neighbor], edges: [] }));
-    store.setSelectedNodeId(neighbor.id);
-    render(<TuringCanvas />);
+  it.each(['START', 'FINISH'] as const)(
+    'inserts code aligned with a right-clicked %s node',
+    (opType) => {
+      const store = useTuringStore.getState();
+      const [anchor] = buildVTMCodeFragment([{ opType }], 'code-anchor').nodes;
+      anchor.position = { x: 420, y: 275 };
+      const [neighbor] = buildVTMCodeFragment([{ opType: 'SHIFT_L' }], 'neighbor').nodes;
+      neighbor.position = { x: opType === 'START' ? 608 : 232, y: 275 };
+      store.updateActiveProject((project) => ({
+        ...project,
+        nodes: [anchor, neighbor],
+        edges: [],
+      }));
+      store.setSelectedNodeId(neighbor.id);
+      render(<TuringCanvas />);
 
-    fireEvent.contextMenu(screen.getByTestId(`rf__node-${anchor.id}`), { clientX: 450, clientY: 300 });
-    fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
-    fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
+      fireEvent.contextMenu(screen.getByTestId(`rf__node-${anchor.id}`), {
+        clientX: 450,
+        clientY: 300,
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
+      fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
 
-    const { nodes, edges } = store.getActiveProject();
-    const [first, last] = nodes.slice(2);
-    expect(first.position.y).toBe(anchor.position.y);
-    expect(last.position.y).toBe(anchor.position.y);
-    expect(first.position.x).toBeLessThan(last.position.x);
-    const [source, target] = opType === 'START' ? [anchor, first] : [last, anchor];
-    if (opType === 'START') {
-      expect(first.position.x).toBeGreaterThan(neighbor.position.x);
-    } else {
-      expect(last.position.x).toBeLessThan(neighbor.position.x);
+      const { nodes, edges } = store.getActiveProject();
+      const [first, last] = nodes.slice(2);
+      expect(first.position.y).toBe(anchor.position.y);
+      expect(last.position.y).toBe(anchor.position.y);
+      expect(first.position.x).toBeLessThan(last.position.x);
+      const [source, target] = opType === 'START' ? [anchor, first] : [last, anchor];
+      if (opType === 'START') {
+        expect(first.position.x).toBeGreaterThan(neighbor.position.x);
+      } else {
+        expect(last.position.x).toBeLessThan(neighbor.position.x);
+      }
+      expect(edges).toEqual([
+        expect.objectContaining({ source: first.id, target: last.id }),
+        expect.objectContaining({ source: source.id, target: target.id }),
+      ]);
+      for (const edge of edges) {
+        expect(edge.data?.rules).toEqual([
+          expect.objectContaining({ readSymbol: '*', isWildcard: true }),
+        ]);
+      }
+
+      act(() => store.undoEditor());
+      expect(store.getActiveProject().nodes.map((node) => node.id)).toEqual([
+        anchor.id,
+        neighbor.id,
+      ]);
+      expect(store.getActiveProject().edges).toHaveLength(0);
     }
-    expect(edges).toEqual([
-      expect.objectContaining({ source: first.id, target: last.id }),
-      expect.objectContaining({ source: source.id, target: target.id }),
-    ]);
-    for (const edge of edges) {
-      expect(edge.data?.rules).toEqual([expect.objectContaining({ readSymbol: '*', isWildcard: true })]);
-    }
-
-    act(() => store.undoEditor());
-    expect(store.getActiveProject().nodes.map((node) => node.id)).toEqual([anchor.id, neighbor.id]);
-    expect(store.getActiveProject().edges).toHaveLength(0);
-  });
+  );
 
   it('defaults a new operational transition to Any', () => {
     const store = useTuringStore.getState();
-    const { nodes } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }], 'any-default');
+    const { nodes } = buildVTMCodeFragment(
+      [{ opType: 'START' }, { opType: 'FINISH' }],
+      'any-default'
+    );
     store.updateActiveProject((project) => ({ ...project, nodes, edges: [] }));
     store.openRuleModal({ sourceNodeId: nodes[0].id, targetNodeId: nodes[1].id });
     render(<RuleModal />);
@@ -142,7 +164,10 @@ describe('React UI Components', () => {
     const before = store.getActiveProject();
     const { container } = render(<TuringCanvas />);
 
-    fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, { clientX: 410, clientY: 260 });
+    fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, {
+      clientX: 410,
+      clientY: 260,
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Добавить функцию из проекта…' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Добавить функцию из проекта' }));
     fireEvent.change(dialog.getByLabelText('Проект'), { target: { value: source.id } });
@@ -158,7 +183,9 @@ describe('React UI Components', () => {
     fireEvent.change(code, { target: { value: suggestedCode } });
     fireEvent.click(add);
 
-    expect(screen.queryByRole('dialog', { name: 'Добавить функцию из проекта' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Добавить функцию из проекта' })
+    ).not.toBeInTheDocument();
     const after = store.getActiveProject();
     const imported = after.subMachines.find((machine) => machine.code === suggestedCode);
     expect(imported?.name).toBe(source.name);
@@ -188,7 +215,9 @@ describe('React UI Components', () => {
     store.updateActiveProject((project) => ({
       ...project,
       edges: [
-        ...project.edges.map((edge) => edge.id === entry.id ? { ...edge, target: caller.id } : edge),
+        ...project.edges.map((edge) =>
+          edge.id === entry.id ? { ...edge, target: caller.id } : edge
+        ),
         { ...entry, id: 'return-from-k', source: caller.id },
       ],
     }));
@@ -197,7 +226,10 @@ describe('React UI Components', () => {
 
     const { container } = render(<TuringCanvas />);
     const highlightedNode = () =>
-      container.querySelector('[data-export-current-node]')?.closest('.react-flow__node')?.getAttribute('data-id');
+      container
+        .querySelector('[data-export-current-node]')
+        ?.closest('.react-flow__node')
+        ?.getAttribute('data-id');
     act(() => store.stepForward());
     expect(highlightedNode()).toBe(caller.id);
     expect(getRootExecutionEdgeId(useTuringStore.getState().runtime)).toBe(entry.id);
@@ -294,22 +326,19 @@ describe('React UI Components', () => {
   it('BatchTestRunner adds a test case, runs all tests, and loads input onto tape', () => {
     render(<BatchTestRunner />);
 
-    fireEvent.change(screen.getByPlaceholderText('Название (опц.)'), { target: { value: 'Новый тест' } });
+    fireEvent.change(screen.getByPlaceholderText('Название (опц.)'), {
+      target: { value: 'Новый тест' },
+    });
     fireEvent.change(screen.getByPlaceholderText('Вход (Input)'), { target: { value: '111#' } });
-    fireEvent.change(screen.getByPlaceholderText('Ожидание (Exp)'), { target: { value: '111#111' } });
+    fireEvent.change(screen.getByPlaceholderText('Ожидание (Exp)'), {
+      target: { value: '111#111' },
+    });
     fireEvent.click(screen.getByText('Добавить тест в набор'));
 
     expect(screen.getByText('Новый тест')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Запустить все тесты'));
     expect(screen.getByText('3')).toBeInTheDocument();
-
-    // Add a test requiring accept halt
-    fireEvent.change(screen.getByPlaceholderText('Название (опц.)'), { target: { value: 'Accept тест' } });
-    fireEvent.change(screen.getByLabelText('Ожидаемый останов'), { target: { value: 'accept' } });
-    fireEvent.change(screen.getByPlaceholderText('Вход (Input)'), { target: { value: '1' } });
-    fireEvent.click(screen.getByText('Добавить тест в набор'));
-    expect(screen.getByText('accept')).toBeInTheDocument();
 
     const loadButtons = screen.getAllByText('На ленту');
     fireEvent.click(loadButtons[0]);
@@ -331,8 +360,18 @@ describe('React UI Components', () => {
       nodes,
       edges,
       testCases: [
-        { id: 'normalized', name: 'Нормированный', inputTape: normalizedTape, expectedTape: normalizedTape },
-        { id: 'non-normalized', name: 'Ненормированный', inputTape: nonNormalizedTape, expectedTape: nonNormalizedTape },
+        {
+          id: 'normalized',
+          name: 'Нормированный',
+          inputTape: normalizedTape,
+          expectedTape: normalizedTape,
+        },
+        {
+          id: 'non-normalized',
+          name: 'Ненормированный',
+          inputTape: nonNormalizedTape,
+          expectedTape: nonNormalizedTape,
+        },
       ],
     }));
 
@@ -373,7 +412,9 @@ describe('React UI Components', () => {
       ...prev,
       nodes,
       edges,
-      testCases: [{ id: 'changed-input', name: 'Изменённый вход', inputTape: '1_1', expectedTape: '101' }],
+      testCases: [
+        { id: 'changed-input', name: 'Изменённый вход', inputTape: '1_1', expectedTape: '101' },
+      ],
     }));
     act(() => {
       store.runAllTestCases();
@@ -390,7 +431,9 @@ describe('React UI Components', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Check\./ }));
     fireEvent.click(screen.getByRole('button', { name: /Быстрый запуск/ }));
     const check = within(screen.getByRole('dialog', { name: 'Check и Тесты' }));
-    expect(check.getByText('Результат не нормирован. Изменены входные данные (ячейка 1).')).toBeInTheDocument();
+    expect(
+      check.getByText('Результат не нормирован. Изменены входные данные (ячейка 1).')
+    ).toBeInTheDocument();
     expect(useTuringStore.getState().runtime.headPosition).toBe(3);
   });
 
@@ -436,7 +479,9 @@ describe('React UI Components', () => {
   });
 
   it('opens Export and Appearance as full-height right drawers', async () => {
-    useTuringStore.getState().updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
+    useTuringStore
+      .getState()
+      .updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
     render(<App />);
     const exportButton = screen.getByRole('button', { name: 'Экспорт' });
     const settingsButton = screen.getByRole('button', { name: 'Настройки оформления диаграммера' });
@@ -451,25 +496,37 @@ describe('React UI Components', () => {
     fireEvent.click(within(exportDrawer).getByRole('button', { name: 'Закрыть экспорт' }));
 
     fireEvent.click(settingsButton);
-    const settingsDrawer = await screen.findByRole('dialog', { name: 'Настройки оформления диаграммера' });
+    const settingsDrawer = await screen.findByRole('dialog', {
+      name: 'Настройки оформления диаграммера',
+    });
     expect(settingsDrawer).toHaveClass('h-full', 'max-w-xl');
     expect(settingsDrawer.parentElement).toHaveClass('fixed', 'justify-end', 'backdrop-blur-sm');
     fireEvent.mouseDown(settingsDrawer.parentElement!);
     expect(settingsDrawer).not.toBeInTheDocument();
 
     fireEvent.click(exportButton);
-    expect(await screen.findByRole('dialog', { name: 'Экспорт проекта и отчётов' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('dialog', { name: 'Экспорт проекта и отчётов' })
+    ).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Экспорт проекта и отчётов' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Экспорт проекта и отчётов' })
+    ).not.toBeInTheDocument();
     expect(exportButton).toHaveFocus();
   });
 
   it('switches the interface to English and opens the alphabet as a right drawer', async () => {
-    useTuringStore.getState().updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
+    useTuringStore
+      .getState()
+      .updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Настройки оформления диаграммера' }));
-    const settings = await screen.findByRole('dialog', { name: 'Настройки оформления диаграммера' });
-    fireEvent.change(within(settings).getByLabelText('Язык интерфейса'), { target: { value: 'en' } });
+    const settings = await screen.findByRole('dialog', {
+      name: 'Настройки оформления диаграммера',
+    });
+    fireEvent.change(within(settings).getByLabelText('Язык интерфейса'), {
+      target: { value: 'en' },
+    });
 
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getByRole('button', { name: 'Run [Enter]' })).toBeInTheDocument();
@@ -491,15 +548,24 @@ describe('React UI Components', () => {
     const [unreachable] = buildVTMCodeFragment([{ opType: 'SHIFT_R' }], 'unreachable').nodes;
     store.updateActiveProject((prev) => ({ ...prev, nodes, edges }));
     render(<HeaderNavbar />);
-    expect(screen.getByRole('button', { name: 'Check. Ошибки: 0, Предупреждения: 0, Инфо: 0' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Check. Ошибки: 0, Предупреждения: 0, Инфо: 0' })
+    ).toBeInTheDocument();
 
-    act(() => store.updateActiveProject((prev) => ({
-      ...prev,
-      alphabet: { ...prev.alphabet, symbols: [...prev.alphabet.symbols, '1', 'L'] },
-      nodes: [...prev.nodes, unreachable],
-      edges: [...prev.edges, { ...edges[0], id: 'unreachable_to_finish', source: unreachable.id }],
-    })));
-    const check = within(screen.getByRole('button', { name: 'Check. Ошибки: 1, Предупреждения: 1, Инфо: 1' }));
+    act(() =>
+      store.updateActiveProject((prev) => ({
+        ...prev,
+        alphabet: { ...prev.alphabet, symbols: [...prev.alphabet.symbols, '1', 'L'] },
+        nodes: [...prev.nodes, unreachable],
+        edges: [
+          ...prev.edges,
+          { ...edges[0], id: 'unreachable_to_finish', source: unreachable.id },
+        ],
+      }))
+    );
+    const check = within(
+      screen.getByRole('button', { name: 'Check. Ошибки: 1, Предупреждения: 1, Инфо: 1' })
+    );
     expect(check.getByTitle('Ошибки: 1')).toHaveTextContent('1');
     expect(check.getByTitle('Предупреждения: 1')).toHaveTextContent('1');
     expect(check.getByTitle('Инфо: 1')).toHaveTextContent('1');
@@ -510,14 +576,21 @@ describe('React UI Components', () => {
     const brand = screen.getByRole('button', { name: 'nojstd' });
     fireEvent.click(brand);
     expect(screen.getByText(/Александр Ведышев и Иван Харьков/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Репозиторий на GitHub/ })).toHaveAttribute('href', 'https://github.com/aleksandrvd131/nojstd8');
+    expect(screen.getByRole('link', { name: /Репозиторий на GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/aleksandrvd131/nojstd8'
+    );
     fireEvent.keyDown(brand, { key: 'Escape' });
     expect(screen.queryByRole('region', { name: 'О проекте nojstd' })).not.toBeInTheDocument();
   });
 
   it('shows an unsuccessful halt in red and places fast run after step', () => {
     useTuringStore.setState((state) => ({
-      runtime: { ...state.runtime, status: 'halted', statusMessage: "Останов: из узла 'r' нет перехода для символа '_'." },
+      runtime: {
+        ...state.runtime,
+        status: 'halted',
+        statusMessage: "Останов: из узла 'r' нет перехода для символа '_'.",
+      },
     }));
     render(<DebuggerControls />);
     expect(screen.getByRole('alert')).toHaveClass('text-rose-700');
@@ -526,60 +599,70 @@ describe('React UI Components', () => {
     expect(step.compareDocumentPosition(fast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it.each(['hl3', 'half-life 3'])('drops a crowbar for %s without bypassing tape validation', (word) => {
-    render(<InfiniteTapeDock />);
-    const input = screen.getByPlaceholderText(/Входное слово на ленту/i);
-    fireEvent.change(input, { target: { value: word } });
-    fireEvent.submit(input.closest('form')!);
-    expect(screen.getByTestId('falling-crowbar')).toBeInTheDocument();
-    expect(useTuringStore.getState().tapeError).toBeTruthy();
-    fireEvent.animationEnd(screen.getByTestId('falling-crowbar'));
-    expect(screen.queryByTestId('falling-crowbar')).not.toBeInTheDocument();
-  });
+  it.each(['hl3', 'half-life 3'])(
+    'drops a crowbar for %s without bypassing tape validation',
+    (word) => {
+      render(<InfiniteTapeDock />);
+      const input = screen.getByPlaceholderText(/Входное слово на ленту/i);
+      fireEvent.change(input, { target: { value: word } });
+      fireEvent.submit(input.closest('form')!);
+      expect(screen.getByTestId('falling-crowbar')).toBeInTheDocument();
+      expect(useTuringStore.getState().tapeError).toBeTruthy();
+      fireEvent.animationEnd(screen.getByTestId('falling-crowbar'));
+      expect(screen.queryByTestId('falling-crowbar')).not.toBeInTheDocument();
+    }
+  );
 
-  it.each(['isRunning', 'isFastRunning'] as const)('locks tape editing while %s is active', (runFlag) => {
-    const store = useTuringStore.getState();
-    store.setTapeString('10');
-    const before = useTuringStore.getState().runtime;
-    const project = store.getActiveProject();
-    useTuringStore.setState({ [runFlag]: true });
-    const { container } = render(
-      <>
-        <InfiniteTapeDock />
-        <BatchTestRunner />
-      </>
-    );
+  it.each(['isRunning', 'isFastRunning'] as const)(
+    'locks tape editing while %s is active',
+    (runFlag) => {
+      const store = useTuringStore.getState();
+      store.setTapeString('10');
+      const before = useTuringStore.getState().runtime;
+      const project = store.getActiveProject();
+      useTuringStore.setState({ [runFlag]: true });
+      const { container } = render(
+        <>
+          <InfiniteTapeDock />
+          <BatchTestRunner />
+        </>
+      );
 
-    expect(screen.getByPlaceholderText(/Входное слово на ленту/)).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Загрузить' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'В буфер' })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'На ленту' }).every((button) => button.hasAttribute('disabled'))).toBe(true);
+      expect(screen.getByPlaceholderText(/Входное слово на ленту/)).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Загрузить' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'В буфер' })).toBeDisabled();
+      expect(
+        screen
+          .getAllByRole('button', { name: 'На ленту' })
+          .every((button) => button.hasAttribute('disabled'))
+      ).toBe(true);
 
-    const strip = container.querySelector('[data-tape-strip]')!;
-    fireEvent.keyDown(strip, { key: '0' });
-    fireEvent.keyDown(strip, { key: 'Backspace' });
-    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
-    fireEvent.click(screen.getByTitle('Ячейка [0]'));
-    act(() => {
-      store.setTapeCell(0, '0');
-      store.setTapeString('11');
-      store.clearTape();
-      store.setHeadPosition(0);
-      store.saveTapeToInitialBuffer();
-      store.resetTapeFromInitialBuffer();
-      store.refactorSymbol('1', 'a');
-    });
-    expect(useTuringStore.getState().runtime).toBe(before);
-    expect(store.getActiveProject()).toBe(project);
+      const strip = container.querySelector('[data-tape-strip]')!;
+      fireEvent.keyDown(strip, { key: '0' });
+      fireEvent.keyDown(strip, { key: 'Backspace' });
+      fireEvent.keyDown(strip, { key: 'ArrowLeft' });
+      fireEvent.click(screen.getByTitle('Ячейка [0]'));
+      act(() => {
+        store.setTapeCell(0, '0');
+        store.setTapeString('11');
+        store.clearTape();
+        store.setHeadPosition(0);
+        store.saveTapeToInitialBuffer();
+        store.resetTapeFromInitialBuffer();
+        store.refactorSymbol('1', 'a');
+      });
+      expect(useTuringStore.getState().runtime).toBe(before);
+      expect(store.getActiveProject()).toBe(project);
 
-    act(() => store.pauseRunning());
-    expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeEnabled();
-    fireEvent.keyDown(strip, { key: 'ArrowLeft' });
-    fireEvent.keyDown(strip, { key: '1' });
-    expect(useTuringStore.getState().runtime.headPosition).toBe(1);
-    expect(useTuringStore.getState().runtime.tape[1]).toBe('1');
-  });
+      act(() => store.pauseRunning());
+      expect(screen.getByRole('button', { name: 'Очистить ленту' })).toBeEnabled();
+      fireEvent.keyDown(strip, { key: 'ArrowLeft' });
+      fireEvent.keyDown(strip, { key: '1' });
+      expect(useTuringStore.getState().runtime.headPosition).toBe(1);
+      expect(useTuringStore.getState().runtime.tape[1]).toBe('1');
+    }
+  );
 
   it('InfiniteTapeDock sets head after word, supports keyboard-only cell editing, routes errors to DebuggerControls, and hides Reset Tape', () => {
     render(
@@ -631,7 +714,11 @@ describe('React UI Components', () => {
 
   it('ignores incidental keys and keeps Enter, Q, and E working when the tape is focused', () => {
     const store = useTuringStore.getState();
-    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'SHIFT_R' },
+      { opType: 'FINISH' },
+    ]);
     store.updateActiveProject((project) => ({ ...project, nodes, edges }));
     store.setTapeString('1');
     renderHook(() => useKeyboardShortcuts());
@@ -678,7 +765,11 @@ describe('React UI Components', () => {
     const strip = screen.getByLabelText(/Лента Тьюринга/i);
     const workspace = screen.getByTestId('workspace');
     const action = screen.getByRole('button', { name: 'Workspace action' });
-    const { runtime: { headPosition, stepCount }, editorUndoStack, editorRedoStack } = useTuringStore.getState();
+    const {
+      runtime: { headPosition, stepCount },
+      editorUndoStack,
+      editorRedoStack,
+    } = useTuringStore.getState();
 
     fireEvent.keyDown(workspace, { key: 'ArrowRight', code: 'ArrowRight' });
     expect(strip).toHaveFocus();
@@ -709,13 +800,19 @@ describe('React UI Components', () => {
 
   it('runs on Enter after clicking a workspace button and preserves keyboard button activation', () => {
     const store = useTuringStore.getState();
-    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'SHIFT_R' },
+      { opType: 'FINISH' },
+    ]);
     store.updateActiveProject((project) => ({ ...project, nodes, edges }));
     renderHook(() => useKeyboardShortcuts());
     const action = vi.fn();
     render(
       <>
-        <button type="button" onClick={action}>Workspace action</button>
+        <button type="button" onClick={action}>
+          Workspace action
+        </button>
         <button type="button">Other action</button>
       </>
     );
@@ -737,7 +834,11 @@ describe('React UI Components', () => {
 
   it('starts playback with Enter after loading the tape or clicking Reset', () => {
     const store = useTuringStore.getState();
-    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'SHIFT_R' }, { opType: 'FINISH' }]);
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'SHIFT_R' },
+      { opType: 'FINISH' },
+    ]);
     store.updateActiveProject((project) => ({ ...project, nodes, edges }));
     renderHook(() => useKeyboardShortcuts());
     render(
@@ -780,9 +881,14 @@ describe('React UI Components', () => {
       const id = useTuringStore.getState().runtime.currentNodeId;
       useTuringStore.getState().updateActiveProject((project) => ({
         ...project,
-        nodes: project.nodes.map((node) => node.id === id
-          ? { ...node, data: { ...node.data, opType: 'COMPLEX_MACHINE', subMachineId: 'missing' } }
-          : node),
+        nodes: project.nodes.map((node) =>
+          node.id === id
+            ? {
+                ...node,
+                data: { ...node.data, opType: 'COMPLEX_MACHINE', subMachineId: 'missing' },
+              }
+            : node
+        ),
       }));
     });
     const startId = useTuringStore.getState().runtime.currentNodeId;
@@ -794,13 +900,25 @@ describe('React UI Components', () => {
   });
 
   it('shows imported function code and project description on its node', () => {
-    const source = { ...INITIAL_PROJECTS[0], id: 'source-for-s', name: 'Source', description: 'Описание исходной машины' };
+    const source = {
+      ...INITIAL_PROJECTS[0],
+      id: 'source-for-s',
+      name: 'Source',
+      description: 'Описание исходной машины',
+    };
     useTuringStore.setState((state) => ({ projects: [...state.projects, source] }));
     expect(useTuringStore.getState().addProjectFunction(source.id, 'S')).toBe(true);
-    const node = useTuringStore.getState().getActiveProject().nodes.find((n) => n.data.subMachineName === source.name)!;
+    const node = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.find((n) => n.data.subMachineName === source.name)!;
     render(
       <ReactFlowProvider>
-        <OperationNode {...({ id: node.id, data: node.data, selected: false } as any)} />
+        <OperationNode
+          {...({ id: node.id, data: node.data, selected: false } as unknown as ComponentProps<
+            typeof OperationNode
+          >)}
+        />
       </ReactFlowProvider>
     );
     expect(screen.getAllByText('S').length).toBeGreaterThan(0);
@@ -815,7 +933,10 @@ describe('React UI Components', () => {
     const labelInput = screen.getByDisplayValue('Запись [*]');
     fireEvent.change(labelInput, { target: { value: 'Маркер [*]' } });
 
-    const node = useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === 'vtm_mark_x');
+    const node = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.find((n) => n.id === 'vtm_mark_x');
     expect(node?.data.label).toBe('Маркер [*]');
   });
 
@@ -847,7 +968,7 @@ describe('React UI Components', () => {
   });
 
   it('SessionManagerDrawer confirms deletion inline without native confirm and creates VTM projects', () => {
-    useTuringStore.getState().createProject('4-tuple', 'operational', 'Вторая ВТМ');
+    useTuringStore.getState().createProject('Вторая ВТМ');
     useTuringStore.getState().setSessionDrawerOpen(true);
     render(<SessionManagerDrawer />);
 
@@ -868,10 +989,20 @@ describe('React UI Components', () => {
         <DiagramSettingsModal />
         <ReactFlowProvider>
           <ReactFlow
-            nodeTypes={{ operationNode: OperationNode, stateNode: StateNode }}
+            nodeTypes={{ operationNode: OperationNode }}
             nodes={[
-              { id: 'a', type: 'operationNode', position: { x: 0, y: 0 }, data: { label: 'Move', opType: 'SHIFT_R' } },
-              { id: 'b', type: 'stateNode', position: { x: 300, y: 0 }, data: { label: 'Step', stateType: 'normal', description: 'State details' } },
+              {
+                id: 'a',
+                type: 'operationNode',
+                position: { x: 0, y: 0 },
+                data: { label: 'Move', opType: 'SHIFT_R' },
+              },
+              {
+                id: 'b',
+                type: 'operationNode',
+                position: { x: 300, y: 0 },
+                data: { label: 'Step', opType: 'COMPLEX_MACHINE', description: 'State details' },
+              },
             ]}
             edges={[]}
           />
@@ -893,18 +1024,22 @@ describe('React UI Components', () => {
                   subMode: 'operational',
                   rules: [{ id: 'r_test', readSymbol: '*', isWildcard: true }],
                 },
-              } as any)}
+              } as unknown as ComponentProps<typeof CustomTransitionEdge>)}
             />
           </svg>
         </ReactFlowProvider>
       </>
     );
 
-    expect(screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })
+    ).not.toBeInTheDocument();
     expect(screen.getByTitle('Нажмите для редактирования правила')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Настройки оформления диаграммера' }));
-    expect(screen.getByRole('dialog', { name: 'Настройки оформления диаграммера' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Настройки оформления диаграммера' })
+    ).toBeInTheDocument();
 
     // Theme switching
     fireEvent.click(screen.getByRole('button', { name: 'Светлая' }));
@@ -965,6 +1100,8 @@ describe('React UI Components', () => {
 
     // Escape closes the settings popup
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })
+    ).not.toBeInTheDocument();
   });
 });

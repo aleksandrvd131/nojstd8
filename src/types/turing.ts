@@ -1,9 +1,7 @@
 import { Node, Edge } from '@xyflow/react';
 
-export type TuringMode = '5-tuple' | '4-tuple';
-export type FourTupleSubMode = 'state-graph' | 'operational';
-
-export type MoveDirection = 'L' | 'R' | 'N';
+export type TuringMode = '4-tuple';
+export type FourTupleSubMode = 'operational';
 
 export type BlankSymbolType = 'λ' | '_' | '␣' | 'a0';
 
@@ -12,23 +10,26 @@ export interface AlphabetConfig {
   blankSymbol: BlankSymbolType;
 }
 
-export type StateNodeType = 'initial' | 'normal' | 'halt' | 'accept' | 'reject';
-
 export type OperationalNodeType =
   | 'START'
   | 'FINISH'
-  | 'SHIFT_L'    // l
-  | 'SHIFT_R'    // r
-  | 'SEARCH_L'   // L (to the next blank)
-  | 'SEARCH_R'   // R (to the next blank)
-  | 'WRITE_SYM'  // [a]
+  | 'SHIFT_L' // l
+  | 'SHIFT_R' // r
+  | 'SEARCH_L' // L (to the next blank)
+  | 'SEARCH_R' // R (to the next blank)
+  | 'WRITE_SYM' // [a]
   | 'COMPLEX_MACHINE'; // Nested sub-machine call
 
 export type CodeOperation = 'SHIFT_L' | 'SHIFT_R' | 'SEARCH_L' | 'SEARCH_R';
 export const MAX_OPERATION_REPEAT = 100;
 
 export function operationRepeatCount(value: unknown): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= MAX_OPERATION_REPEAT ? value : 1;
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAX_OPERATION_REPEAT
+    ? value
+    : 1;
 }
 
 export interface ParsedCodeOp {
@@ -40,28 +41,12 @@ export interface ParsedCodeOp {
   repeatCount?: number;
 }
 
-export interface FiveTupleRule {
-  id: string;
-  fromState: string;
-  readSymbol: string;
-  writeSymbol: string;
-  move: MoveDirection;
-  toState: string;
-}
-
 export interface FourTupleRule {
   id: string;
   fromState: string;
   readSymbol: string;
   command: string; // writeSymbol or 'L' | 'R' | 'N'
   toState: string;
-}
-
-export interface StateNodeData extends Record<string, unknown> {
-  label: string;
-  stateType: StateNodeType;
-  description?: string;
-  isCurrent?: boolean;
 }
 
 export interface OperationNodeData extends Record<string, unknown> {
@@ -75,17 +60,11 @@ export interface OperationNodeData extends Record<string, unknown> {
   isCurrent?: boolean;
 }
 
-export type TuringNode = Node<StateNodeData | OperationNodeData>;
+export type TuringNode = Node<OperationNodeData>;
 
 export interface EdgeRuleItem {
   id: string;
   readSymbol: string;
-  // For 5-tuple
-  writeSymbol?: string;
-  move?: MoveDirection;
-  // For 4-tuple state graph
-  command?: string;
-  // For operational diagram (VTM)
   isWildcard?: boolean; // '*'
   isComplement?: boolean; // '¬a'
 }
@@ -121,7 +100,6 @@ export interface TestCase {
   initialHeadPos?: number;
   expectedTape?: string;
   expectedHeadPos?: number;
-  expectedHalt?: 'accept' | 'reject' | 'any';
   lastActualTape?: string;
   lastActualHeadPos?: number;
   lastStepsCount?: number;
@@ -136,7 +114,6 @@ export interface CallStackFrame {
   subMachineId: string;
   subMachineName: string;
   callerNodeId: string;
-  returnNodeId: string;
   repeatRemaining?: number;
 }
 
@@ -184,7 +161,6 @@ export interface ProjectSession {
   alphabet: AlphabetConfig;
   nodes: TuringNode[];
   edges: TuringEdge[];
-  rules5: FiveTupleRule[];
   rules4: FourTupleRule[];
   subMachines: SubMachine[];
   initialTape: SparseTape;

@@ -14,7 +14,12 @@ export type PortRolesValue = PortRoleMap | PortRolesStore;
 
 export const PortRoles = createContext<PortRolesValue>(new Map());
 export const PortInternalsUpdate = createContext<((id: string) => void) | null>(null);
-const positions = { left: Position.Left, right: Position.Right, top: Position.Top, bottom: Position.Bottom };
+const positions = {
+  left: Position.Left,
+  right: Position.Right,
+  top: Position.Top,
+  bottom: Position.Bottom,
+};
 
 export function portSignature(roles?: Partial<Record<Side, Role>>): string {
   return sides.map((side) => roles?.[side] ?? '-').join();
@@ -80,15 +85,31 @@ export function NodePorts({ id }: { id: string }) {
   const signature = portSignature(roles);
   const update = useUpdateNodeInternals();
   const enqueueUpdate = useContext(PortInternalsUpdate) ?? update;
-  useLayoutEffect(() => { enqueueUpdate(id); }, [id, signature, enqueueUpdate]);
+  useLayoutEffect(() => {
+    enqueueUpdate(id);
+  }, [id, signature, enqueueUpdate]);
 
-  return <>{sides.map(side => {
-    const role = roles?.[side];
-    return <Handle key={side} id={side} position={positions[side]}
-      type={role === 'in' ? 'target' : 'source'}
-      title={role === 'in' ? t("Вход") : role === 'out' ? t("Выход") : t("Свободная точка")}
-      className={`!w-2.5 !h-2.5 !border-2 !border-white dark:!border-zinc-900 ${
-        role === 'in' ? '!bg-sky-500 !rounded-full' : role === 'out' ? '!bg-amber-500 !rounded-sm' : '!bg-zinc-400 !rounded-full'
-      }`} />;
-  })}</>;
+  return (
+    <>
+      {sides.map((side) => {
+        const role = roles?.[side];
+        return (
+          <Handle
+            key={side}
+            id={side}
+            position={positions[side]}
+            type={role === 'in' ? 'target' : 'source'}
+            title={role === 'in' ? t('Вход') : role === 'out' ? t('Выход') : t('Свободная точка')}
+            className={`!w-2.5 !h-2.5 !border-2 !border-white dark:!border-zinc-900 ${
+              role === 'in'
+                ? '!bg-sky-500 !rounded-full'
+                : role === 'out'
+                  ? '!bg-amber-500 !rounded-sm'
+                  : '!bg-zinc-400 !rounded-full'
+            }`}
+          />
+        );
+      })}
+    </>
+  );
 }

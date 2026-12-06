@@ -14,30 +14,48 @@ describe('optimized wire layout', () => {
     for (let trial = 0; trial < 100; trial++) {
       const count = 2 + Math.floor(random() * 17);
       const nodes: TuringNode[] = Array.from({ length: count }, (_, i) => ({
-        id: `n${i}`, type: 'operationNode',
+        id: `n${i}`,
+        type: 'operationNode',
         // Includes overlapping boxes, aligned rows, negative coordinates and cell boundaries.
         position: { x: Math.floor(random() * 8 - 4) * 128, y: Math.floor(random() * 8 - 4) * 128 },
-        measured: { width: [52, 132, 256][Math.floor(random() * 3)], height: [40, 52, 128][Math.floor(random() * 3)] },
+        measured: {
+          width: [52, 132, 256][Math.floor(random() * 3)],
+          height: [40, 52, 128][Math.floor(random() * 3)],
+        },
         data: { label: `node${i}`, opType: 'SHIFT_R' },
       }));
       if (trial % 10 === 0) nodes[0].measured = { width: 2_000_000, height: 52 };
-      const edges: TuringEdge[] = Array.from({ length: count + Math.floor(random() * count) }, (_, i) => ({
-        id: `e${i}`, source: `n${Math.floor(random() * count)}`, target: `n${Math.floor(random() * count)}`,
-        data: { mode: '4-tuple', subMode: 'operational', rules: Array.from({ length: i % 4 }, (_, j) => ({
-          id: `r${i}-${j}`, readSymbol: 'a'.repeat(j + 1),
-        })) },
-      }));
+      const edges: TuringEdge[] = Array.from(
+        { length: count + Math.floor(random() * count) },
+        (_, i) => ({
+          id: `e${i}`,
+          source: `n${Math.floor(random() * count)}`,
+          target: `n${Math.floor(random() * count)}`,
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: Array.from({ length: i % 4 }, (_, j) => ({
+              id: `r${i}-${j}`,
+              readSymbol: 'a'.repeat(j + 1),
+            })),
+          },
+        })
+      );
       const resolved = resolvePorts(nodes, edges).edges;
       for (const interactive of [false, true]) {
-        expect([...layoutWires(nodes, resolved, { interactive })], `trial ${trial}, interactive ${interactive}`)
-          .toEqual([...referenceLayoutWires(nodes, resolved, { interactive })]);
+        expect(
+          [...layoutWires(nodes, resolved, { interactive })],
+          `trial ${trial}, interactive ${interactive}`
+        ).toEqual([...referenceLayoutWires(nodes, resolved, { interactive })]);
       }
     }
   });
 
   it('preserves pinned ports, reverse edges, self-loops, and missing endpoints', () => {
     const nodes: TuringNode[] = Array.from({ length: 3 }, (_, i) => ({
-      id: `n${i}`, type: 'operationNode', position: { x: i * 300, y: 0 },
+      id: `n${i}`,
+      type: 'operationNode',
+      position: { x: i * 300, y: 0 },
       data: { label: `n${i}`, opType: 'SHIFT_R' },
     }));
     const edges: TuringEdge[] = [
@@ -47,7 +65,9 @@ describe('optimized wire layout', () => {
       { id: 'd', source: 'n2', target: 'missing', sourceHandle: 'right', targetHandle: 'left' },
     ];
     for (const interactive of [false, true]) {
-      expect([...layoutWires(nodes, edges, { interactive })]).toEqual([...referenceLayoutWires(nodes, edges, { interactive })]);
+      expect([...layoutWires(nodes, edges, { interactive })]).toEqual([
+        ...referenceLayoutWires(nodes, edges, { interactive }),
+      ]);
     }
   });
 
@@ -58,7 +78,9 @@ describe('optimized wire layout', () => {
       { x: -256.125, y: -256.125 },
       { x: 255.875, y: 255.875 },
     ].map((position, i) => ({
-      id: `n${i}`, type: 'operationNode', position,
+      id: `n${i}`,
+      type: 'operationNode',
+      position,
       measured: { width: 132.25, height: 52.5 },
       data: { label: `node${i}`, opType: 'SHIFT_R' },
     }));
@@ -75,8 +97,14 @@ describe('optimized wire layout', () => {
         expect(result.size).toBe(edges.length);
         for (const { points } of result.values()) {
           expect(points.length).toBeGreaterThan(1);
-          expect(points.every(({ x, y }, i) => Number.isFinite(x) && Number.isFinite(y)
-            && (i === 0 || x === points[i - 1].x || y === points[i - 1].y))).toBe(true);
+          expect(
+            points.every(
+              ({ x, y }, i) =>
+                Number.isFinite(x) &&
+                Number.isFinite(y) &&
+                (i === 0 || x === points[i - 1].x || y === points[i - 1].y)
+            )
+          ).toBe(true);
         }
       }
     }
@@ -84,14 +112,21 @@ describe('optimized wire layout', () => {
 
   it('routes a 500-node hub graph cleanly with finite points and labels', () => {
     const hubNodes: TuringNode[] = Array.from({ length: 500 }, (_, i) => ({
-      id: `h${i}`, type: 'operationNode',
+      id: `h${i}`,
+      type: 'operationNode',
       position: { x: (i % 23) * 250, y: Math.floor(i / 23) * 150 },
       measured: { width: 190, height: 52 },
       data: { label: `h${i}`, opType: i === 0 ? 'START' : 'SHIFT_R' },
     }));
     const hubEdges: TuringEdge[] = Array.from({ length: 499 }, (_, i) => ({
-      id: `he${i}`, source: 'h0', target: `h${i + 1}`,
-      data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: `hr${i}`, readSymbol: '*', isWildcard: true }] },
+      id: `he${i}`,
+      source: 'h0',
+      target: `h${i + 1}`,
+      data: {
+        mode: '4-tuple',
+        subMode: 'operational',
+        rules: [{ id: `hr${i}`, readSymbol: '*', isWildcard: true }],
+      },
     }));
     const resolved = resolvePorts(hubNodes, hubEdges).edges;
     const wires = layoutWires(hubNodes, resolved);

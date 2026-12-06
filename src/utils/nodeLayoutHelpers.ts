@@ -1,6 +1,9 @@
-import { FourTupleRule, TuringNode, OperationNodeData, StateNodeData } from '../types/turing';
+import { TuringNode } from '../types/turing';
 
-export function computeNonOverlappingPosition(existingNodes: TuringNode[]): { x: number; y: number } {
+export function computeNonOverlappingPosition(existingNodes: TuringNode[]): {
+  x: number;
+  y: number;
+} {
   if (existingNodes.length === 0) return { x: 120, y: 150 };
 
   const lastNode = existingNodes[existingNodes.length - 1];
@@ -30,41 +33,4 @@ export function computeNonOverlappingPosition(existingNodes: TuringNode[]): { x:
   }
 
   return { x: Math.round(candidateX), y: Math.round(candidateY) };
-}
-
-export function convertOperationNodesToStateNodes(
-  nodes: TuringNode[],
-  compiledRules: FourTupleRule[] = [],
-): TuringNode[] {
-  const stateNodes = nodes.map((n) => {
-    if (n.type === 'operationNode') {
-      const opData = n.data as OperationNodeData;
-      const isInitial = opData.opType === 'START';
-      const isHalt = opData.opType === 'FINISH';
-      return {
-        id: n.id,
-        type: 'stateNode' as const,
-        position: { ...n.position },
-        data: {
-          label: opData.label || n.id,
-          stateType: isInitial ? 'initial' : isHalt ? 'halt' : 'normal',
-          description: opData.description,
-        } satisfies StateNodeData,
-      };
-    }
-    return n;
-  });
-
-  const existingIds = new Set(stateNodes.map((node) => node.id));
-  const compiledIds = new Set(compiledRules.flatMap((rule) => [rule.fromState, rule.toState]));
-  for (const id of compiledIds) {
-    if (existingIds.has(id)) continue;
-    stateNodes.push({
-      id,
-      type: 'stateNode',
-      position: computeNonOverlappingPosition(stateNodes),
-      data: { label: id, stateType: 'normal' },
-    });
-  }
-  return stateNodes;
 }

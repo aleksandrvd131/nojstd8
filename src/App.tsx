@@ -35,11 +35,7 @@ const ConfirmModal = lazy(() =>
   }))
 );
 
-import {
-  ShieldCheck,
-  CheckSquare,
-  X,
-} from 'lucide-react';
+import { ShieldCheck, CheckSquare, X } from 'lucide-react';
 
 export const App: React.FC = () => {
   const { language, t } = useTranslation();
@@ -91,7 +87,7 @@ export const App: React.FC = () => {
             <div
               data-inspector-dropdown=""
               role="dialog"
-              aria-label={t("Check и Тесты")}
+              aria-label={t('Check и Тесты')}
               className="absolute top-2 right-2.5 z-30 w-[420px] max-w-[calc(100%-1.25rem)] h-[480px] max-h-[calc(100%-1rem)] flex flex-col rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-2xl overflow-hidden"
             >
               {/* Dropdown Tab Bar & Close Button */}
@@ -120,15 +116,15 @@ export const App: React.FC = () => {
                     }`}
                   >
                     <CheckSquare className="w-3.5 h-3.5" />
-                    <span>{t("Тесты")}</span>
+                    <span>{t('Тесты')}</span>
                   </button>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setInspectorOpen(false)}
-                  aria-label={t("Закрыть меню")}
-                  title={t("Закрыть (Esc)")}
+                  aria-label={t('Закрыть меню')}
+                  title={t('Закрыть (Esc)')}
                   className="p-1.5 mr-0.5 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors"
                 >
                   <X className="w-4 h-4" />

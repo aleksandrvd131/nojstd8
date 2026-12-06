@@ -5,14 +5,25 @@ import { autoLayoutGraph } from '../utils/autoLayout';
 import type { TuringEdge, TuringNode } from '../types/turing';
 
 const nodes: TuringNode[] = Array.from({ length: 7 }, (_, i) => ({
-  id: `n${i}`, type: 'operationNode',
-  position: { x: 0, y: 0 }, measured: { width: 190, height: 52 },
+  id: `n${i}`,
+  type: 'operationNode',
+  position: { x: 0, y: 0 },
+  measured: { width: 190, height: 52 },
   data: { label: `n${i}`, opType: 'SHIFT_R' },
 }));
 const edges: TuringEdge[] = nodes.slice(1).map((node, i) => ({
-  id: `e${i}`, source: nodes[i].id, target: node.id,
-  sourceHandle: 'right', targetHandle: 'left',
-  data: { mode: '4-tuple', subMode: 'operational', rules: [], sourcePortMode: 'auto', targetPortMode: 'auto' },
+  id: `e${i}`,
+  source: nodes[i].id,
+  target: node.id,
+  sourceHandle: 'right',
+  targetHandle: 'left',
+  data: {
+    mode: '4-tuple',
+    subMode: 'operational',
+    rules: [],
+    sourcePortMode: 'auto',
+    targetPortMode: 'auto',
+  },
 }));
 
 describe('wrapped chain routing', () => {
@@ -29,10 +40,20 @@ describe('wrapped chain routing', () => {
 
   it('keeps explicitly selected ports', () => {
     const layout = autoLayoutGraph(nodes, edges);
-    const pinned = edges.map((edge, i) => i === 5 ? {
-      ...edge, sourceHandle: 'right', targetHandle: 'left',
-      data: { ...edge.data!, sourcePortMode: 'manual' as const, targetPortMode: 'manual' as const },
-    } : edge);
+    const pinned = edges.map((edge, i) =>
+      i === 5
+        ? {
+            ...edge,
+            sourceHandle: 'right',
+            targetHandle: 'left',
+            data: {
+              ...edge.data!,
+              sourcePortMode: 'manual' as const,
+              targetPortMode: 'manual' as const,
+            },
+          }
+        : edge
+    );
     const resolved = resolvePorts(layout, pinned).edges;
     expect([resolved[5].sourceHandle, resolved[5].targetHandle]).toEqual(['right', 'left']);
   });
@@ -43,7 +64,9 @@ describe('wrapped chain routing', () => {
       { id: 'loop', source: 'n3', target: 'n3', data: { mode: '4-tuple', rules: [] } },
     ];
     const layout = autoLayoutGraph(nodes, [...edges, ...extra]);
-    expect(layout.map(n => n.position)).toEqual(autoLayoutGraph(nodes, edges).map(n => n.position));
+    expect(layout.map((n) => n.position)).toEqual(
+      autoLayoutGraph(nodes, edges).map((n) => n.position)
+    );
     const resolved = resolvePorts(layout, [...edges, ...extra]);
     expect(resolved.conflicts.size).toBe(0);
     expect(layoutWires(layout, resolved.edges).size).toBe(edges.length + extra.length);
@@ -53,7 +76,7 @@ describe('wrapped chain routing', () => {
   it('orders the backbone by transitions rather than input node order', () => {
     const shuffled = [...nodes].reverse();
     const layout = autoLayoutGraph(shuffled, edges);
-    const positions = new Map(layout.map(node => [node.id, node.position]));
+    const positions = new Map(layout.map((node) => [node.id, node.position]));
     expect(positions.get('n0')!.x).toBeLessThan(positions.get('n1')!.x);
     expect(positions.get('n3')!.x).toBe(positions.get('n4')!.x);
   });
@@ -64,13 +87,16 @@ describe('wrapped chain routing', () => {
       { id: 'return', source: 'n4', target: 'n2', data: { mode: '4-tuple', rules: [] } },
     ];
     const layout = autoLayoutGraph(nodes, [...edges, ...extra]);
-    expect(new Set(layout.map(node => node.position.y)).size).toBe(2);
-    expect(layout.map(node => node.position)).toEqual(autoLayoutGraph(nodes, edges).map(node => node.position));
+    expect(new Set(layout.map((node) => node.position.y)).size).toBe(2);
+    expect(layout.map((node) => node.position)).toEqual(
+      autoLayoutGraph(nodes, edges).map((node) => node.position)
+    );
   });
 
   it('routes an adjacent return on one side of both cards', () => {
     const adjacent = nodes.slice(0, 2).map((node, i) => ({
-      ...node, position: { x: i * 300, y: 0 },
+      ...node,
+      position: { x: i * 300, y: 0 },
     }));
     const forward = { ...edges[0], sourceHandle: undefined, targetHandle: undefined };
     const back = { ...forward, id: 'back', source: 'n1', target: 'n0' };

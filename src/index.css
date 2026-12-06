@@ -12,18 +12,29 @@
 }
 
 @keyframes crowbar-fall {
-  0% { transform: translate(-50%, 0) rotate(-60deg); opacity: 1; }
-  78% { opacity: 1; }
-  100% { transform: translate(-50%, calc(100vh + 220px)) rotate(420deg); opacity: 0; }
+  0% {
+    transform: translate(-50%, 0) rotate(-60deg);
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, calc(100vh + 220px)) rotate(420deg);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .crowbar-easter-egg { animation-duration: 0.01ms; }
+  .crowbar-easter-egg {
+    animation-duration: 0.01ms;
+  }
 }
 
 @layer base {
   :root {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     line-height: 1.5;
     font-weight: 400;
     color-scheme: light dark;
@@ -87,11 +98,16 @@
 }
 
 /* Keep card dimensions and port positions stable when overview detail changes. */
-[data-compact-canvas] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) {
+[data-compact-canvas]
+  .react-flow__node:not(.selected)
+  [data-canvas-node-card]:not([data-export-current-node]) {
   box-shadow: none;
 }
 
-[data-compact-canvas] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) [data-canvas-node-detail] {
+[data-compact-canvas]
+  .react-flow__node:not(.selected)
+  [data-canvas-node-card]:not([data-export-current-node])
+  [data-canvas-node-detail] {
   visibility: hidden;
 }
 
@@ -99,16 +115,24 @@
   vector-effect: non-scaling-stroke;
 }
 
-[data-canvas-overview] .react-flow__edge:not(.selected) .react-flow__edge-path:not(.export-active-edge) {
+[data-canvas-overview]
+  .react-flow__edge:not(.selected)
+  .react-flow__edge-path:not(.export-active-edge) {
   stroke-width: 1px !important;
   marker-end: none;
 }
 
-[data-canvas-overview] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) [data-canvas-node-content] {
+[data-canvas-overview]
+  .react-flow__node:not(.selected)
+  [data-canvas-node-card]:not([data-export-current-node])
+  [data-canvas-node-content] {
   visibility: hidden;
 }
 
-[data-canvas-overview] .react-flow__node:not(.selected) [data-canvas-node-card]:not([data-export-current-node]) .react-flow__handle:not(.connecting, .valid) {
+[data-canvas-overview]
+  .react-flow__node:not(.selected)
+  [data-canvas-node-card]:not([data-export-current-node])
+  .react-flow__handle:not(.connecting, .valid) {
   opacity: 0;
 }
 

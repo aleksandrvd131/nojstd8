@@ -41,7 +41,7 @@ export const ConfirmModal: React.FC = () => {
             type="button"
             onClick={closeConfirmModal}
             className="p-1 rounded text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-            aria-label={t("Закрыть")}
+            aria-label={t('Закрыть')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -57,14 +57,14 @@ export const ConfirmModal: React.FC = () => {
             onClick={closeConfirmModal}
             className="px-3 py-1.5 rounded font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
-            {t("Отмена")}
+            {t('Отмена')}
           </button>
           <button
             type="button"
             onClick={handleConfirm}
             className="px-3 py-1.5 rounded font-semibold bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-colors"
           >
-            {confirmModal.confirmLabel ? message(confirmModal.confirmLabel) : t("Продолжить")}
+            {confirmModal.confirmLabel ? message(confirmModal.confirmLabel) : t('Продолжить')}
           </button>
         </div>
       </div>

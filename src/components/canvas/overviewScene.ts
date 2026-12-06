@@ -25,16 +25,21 @@ export function createOverviewScene(nodes: TuringNode[], edges: TuringEdge[]) {
   }
   const wires = new Map<string, { edge: TuringEdge; points: Point[] }>();
   for (const edge of edges) {
-    const source = cards.get(edge.source), target = cards.get(edge.target);
+    const source = cards.get(edge.source),
+      target = cards.get(edge.target);
     if (edge.hidden || !source || !target) continue;
     const center = centerOf(source);
-    const points = (edge.data?.wire as Wire | undefined)?.points ?? (source === target ? [
-      { x: center.x, y: source.y },
-      { x: center.x, y: source.y - 20 },
-      { x: source.x + source.width + 20, y: source.y - 20 },
-      { x: source.x + source.width + 20, y: center.y },
-      { x: source.x + source.width, y: center.y },
-    ] : [faceToward(source, centerOf(target)), faceToward(target, center)]);
+    const points =
+      (edge.data?.wire as Wire | undefined)?.points ??
+      (source === target
+        ? [
+            { x: center.x, y: source.y },
+            { x: center.x, y: source.y - 20 },
+            { x: source.x + source.width + 20, y: source.y - 20 },
+            { x: source.x + source.width + 20, y: center.y },
+            { x: source.x + source.width, y: center.y },
+          ]
+        : [faceToward(source, centerOf(target)), faceToward(target, center)]);
     wires.set(edge.id, { edge, points });
   }
   return { cards, wires, bounds: getCanvasBounds(nodes) };
@@ -43,9 +48,12 @@ export function createOverviewScene(nodes: TuringNode[], edges: TuringEdge[]) {
 export type OverviewScene = ReturnType<typeof createOverviewScene>;
 
 function squaredSegmentDistance(point: Point, start: Point, end: Point) {
-  const dx = end.x - start.x, dy = end.y - start.y;
+  const dx = end.x - start.x,
+    dy = end.y - start.y;
   const length = dx * dx + dy * dy;
-  const t = length ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length)) : 0;
+  const t = length
+    ? Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length))
+    : 0;
   return (point.x - start.x - dx * t) ** 2 + (point.y - start.y - dy * t) ** 2;
 }
 

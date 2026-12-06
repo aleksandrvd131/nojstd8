@@ -5,12 +5,10 @@ import {
   FourTupleSubMode,
   BlankSymbolType,
   AlphabetConfig,
-  FiveTupleRule,
   FourTupleRule,
   TuringNode,
   TuringEdge,
   TestCase,
-  StateNodeType,
   OperationalNodeType,
   RuntimeStats,
   SubMachine,
@@ -28,7 +26,6 @@ export interface EditorSnapshot {
   alphabet: AlphabetConfig;
   nodes: TuringNode[];
   edges: TuringEdge[];
-  rules5: FiveTupleRule[];
   rules4: FourTupleRule[];
   subMachines?: SubMachine[];
 }
@@ -111,7 +108,7 @@ export interface ProjectSlice {
   getActiveProject: () => ProjectSession;
   updateActiveProject: (updater: (prev: ProjectSession) => ProjectSession) => void;
   switchProject: (id: string) => void;
-  createProject: (mode?: TuringMode, subMode?: FourTupleSubMode, name?: string) => void;
+  createProject: (name?: string) => void;
   duplicateProject: (id: string) => void;
   renameProject: (id: string, name: string) => void;
   updateProjectDescription: (id: string, description: string) => void;
@@ -138,7 +135,6 @@ export interface GraphSlice {
   onEdgesChange: (changes: EdgeChange<TuringEdge>[]) => void;
   onConnect: (connection: Connection) => void;
   reconnectEdge: (edgeId: string, connection: Connection, moved?: 'source' | 'target') => void;
-  addStateNode: (type: StateNodeType, label?: string, position?: { x: number; y: number }) => void;
   addOperationNode: (
     opType: OperationalNodeType,
     label?: string,
@@ -161,22 +157,11 @@ export interface GraphSlice {
 }
 
 export interface RulesSlice {
-  setMode: (mode: TuringMode) => void;
-  setSubMode: (subMode: FourTupleSubMode, force?: boolean) => void;
-  switchMode: (mode: TuringMode, subMode?: FourTupleSubMode, force?: boolean) => void;
-
   setAlphabetSymbols: (symbols: string[]) => void;
   setBlankSymbol: (blank: BlankSymbolType) => void;
   applyAlphabetPreset: (presetKey: string) => void;
   refactorSymbol: (oldSymbol: string, newSymbol: string) => void;
 
-  addFiveTupleRule: (rule: Omit<FiveTupleRule, 'id'>) => void;
-  updateFiveTupleRule: (id: string, rule: Partial<FiveTupleRule>) => void;
-  deleteFiveTupleRule: (id: string) => void;
-
-  addFourTupleRule: (rule: Omit<FourTupleRule, 'id'>) => void;
-  updateFourTupleRule: (id: string, rule: Partial<FourTupleRule>) => void;
-  deleteFourTupleRule: (id: string) => void;
   deleteEdgeRule: (edgeId: string, ruleId: string) => void;
   upsertOperationalEdgeRule: (params: {
     edgeId?: string;

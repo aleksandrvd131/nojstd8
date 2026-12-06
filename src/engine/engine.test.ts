@@ -1,21 +1,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { ProjectSession, TuringNode, TuringEdge } from '../types/turing';
-import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3 } from '../store/demoProjects';
+import { FourTupleRule, ProjectSession, TuringNode, TuringEdge } from '../types/turing';
+import { DEMO_PROJECT_3 } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { autoLayoutGraph } from '../utils/autoLayout';
-import { convertOperationNodesToStateNodes } from '../utils/nodeLayoutHelpers';
 import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 import { runTestCase, initRuntimeState, stepMachine, stepBackMachine } from './simulator';
 import {
-  convert5TupleTo4Tuple,
-  convert4TupleTo5Tuple,
   compileOperationalDiagramTo4Tuples,
-  buildEdgesFromRules,
   compileVTMCode,
   parseVTMCodeDetailed,
-  assignNearestEdgeHandles,
   findFeedbackEdgeIds,
 } from './transpiler';
+import { resolvePorts } from './ports';
 import { validateMachine, validateMachineCached } from './validator';
 import {
   exportToLaTeX,
@@ -27,9 +23,7 @@ import {
 } from './exporter';
 
 function resetStore() {
-  const freshProjects: ProjectSession[] = JSON.parse(
-    JSON.stringify([DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3])
-  );
+  const freshProjects: ProjectSession[] = JSON.parse(JSON.stringify([DEMO_PROJECT_3]));
   useTuringStore.setState({
     projects: freshProjects,
     activeProjectId: freshProjects[0].id,
@@ -46,13 +40,37 @@ function resetStore() {
   });
 }
 
+function run4Tuples(
+  rules: FourTupleRule[],
+  startState: string,
+  inputTape: string,
+  headPos: number,
+  blank: string,
+  maxSteps = 50
+) {
+  let state = startState;
+  let head = headPos;
+  const tape: Record<number, string> = {};
+  for (let i = 0; i < inputTape.length; i++) tape[i] = inputTape[i];
+  for (let step = 0; step < maxSteps; step++) {
+    const sym = tape[head] ?? blank;
+    const rule = rules.find((r) => r.fromState === state && r.readSymbol === sym);
+    if (!rule) break;
+    if (rule.command === 'L') head -= 1;
+    else if (rule.command === 'R') head += 1;
+    else if (rule.command !== 'N') tape[head] = rule.command;
+    state = rule.toState;
+  }
+  return { state, head, tape };
+}
+
 describe('compact operation repetition', () => {
   it('keeps repetitions in one node and compiles the intermediate operations', () => {
-    const result = compileVTMCode('r^5 R^5 0^2', DEMO_PROJECT_1.alphabet);
+    const result = compileVTMCode('r^5 R^5 0^2', DEMO_PROJECT_3.alphabet);
     expect(result.nodes).toHaveLength(3);
-    expect(result.nodes.map(node => node.data.repeatCount)).toEqual([5, 5, 2]);
-    expect(result.rules4.some(rule => rule.fromState.includes('__repeat_'))).toBe(true);
-    expect(parseVTMCodeDetailed('R^101', DEMO_PROJECT_1.alphabet).errors).toHaveLength(1);
+    expect(result.nodes.map((node) => node.data.repeatCount)).toEqual([5, 5, 2]);
+    expect(result.rules4.some((rule) => rule.fromState.includes('__repeat_'))).toBe(true);
+    expect(parseVTMCodeDetailed('R^101', DEMO_PROJECT_3.alphabet).errors).toHaveLength(1);
   });
 });
 
@@ -181,7 +199,6 @@ const subMachineProject: ProjectSession = {
       ],
     },
   ],
-  rules5: [],
   rules4: [],
   initialTape: { 0: '0', 1: '0' },
   initialHeadPosition: 0,
@@ -244,7 +261,6 @@ const searchProject: ProjectSession = {
       },
     },
   ],
-  rules5: [],
   rules4: [],
   subMachines: [],
   initialTape: {},
@@ -258,8 +274,9 @@ describe('Simulator & Demo Projects', () => {
   it('repeats a submachine call without falsely detecting a cycle', () => {
     const project = {
       ...subMachineProject,
-      nodes: subMachineProject.nodes.map(node => node.id === 'main_complex'
-        ? { ...node, data: { ...node.data, repeatCount: 3 } } : node),
+      nodes: subMachineProject.nodes.map((node) =>
+        node.id === 'main_complex' ? { ...node, data: { ...node.data, repeatCount: 3 } } : node
+      ),
     };
     let state = initRuntimeState(project, '00', 0);
     for (let i = 0; i < 30 && state.status !== 'halted' && state.status !== 'error'; i++) {
@@ -269,19 +286,6 @@ describe('Simulator & Demo Projects', () => {
     expect(state.headPosition).toBe(3);
     expect(state.tape[1]).toBe('1');
     expect(state.tape[3]).toBe('1');
-  });
-  it('passes all test cases for Demo Project 1 (5-Tuple)', () => {
-    for (const tc of DEMO_PROJECT_1.testCases) {
-      const result = runTestCase(DEMO_PROJECT_1, tc);
-      expect(result.status).toBe('passed');
-    }
-  });
-
-  it('passes all test cases for Demo Project 2 (4-Tuple Increment)', () => {
-    for (const tc of DEMO_PROJECT_2.testCases) {
-      const result = runTestCase(DEMO_PROJECT_2, tc);
-      expect(result.status).toBe('passed');
-    }
   });
 
   it('executes Demo Project 3 (Operational VTM) and passes all its copy test cases', () => {
@@ -341,45 +345,59 @@ describe('Simulator & Demo Projects', () => {
     ['SEARCH_R', '_10_01_', 0, 6],
     ['SEARCH_L', '_10_01_', 6, 0],
     ['SEARCH_R', '_10', 0, 4],
-  ] as const)('executes repeated %s on %s from %i to %i in both modes', (
-    opType, inputTape, initialHeadPos, expectedHeadPos,
-  ) => {
-    const project: ProjectSession = {
-      ...searchProject,
-      nodes: searchProject.nodes.map((node) => node.id === 'sr_search'
-        ? { ...node, data: { ...node.data, opType, repeatCount: 2 } }
-        : node),
-    };
-    const started = stepMachine(project, initRuntimeState(project, inputTape, initialHeadPos));
-    const searched = stepMachine(project, started);
-    expect(searched.currentNodeId).toBe('sr_finish');
-    expect(searched.headPosition).toBe(expectedHeadPos);
-    expect(searched.visitedPositions).toHaveLength(Math.abs(expectedHeadPos - initialHeadPos) + 1);
-    expect(stepBackMachine(searched).headPosition).toBe(initialHeadPos);
+  ] as const)(
+    'executes repeated %s on %s from %i to %i in both VTM and compiled 4-tuples',
+    (opType, inputTape, initialHeadPos, expectedHeadPos) => {
+      const project: ProjectSession = {
+        ...searchProject,
+        nodes: searchProject.nodes.map((node) =>
+          node.id === 'sr_search'
+            ? { ...node, data: { ...node.data, opType, repeatCount: 2 } }
+            : node
+        ),
+      };
+      const started = stepMachine(project, initRuntimeState(project, inputTape, initialHeadPos));
+      const searched = stepMachine(project, started);
+      expect(searched.currentNodeId).toBe('sr_finish');
+      expect(searched.headPosition).toBe(expectedHeadPos);
+      expect(searched.visitedPositions).toHaveLength(
+        Math.abs(expectedHeadPos - initialHeadPos) + 1
+      );
+      expect(stepBackMachine(searched).headPosition).toBe(initialHeadPos);
 
-    const rules4 = compileOperationalDiagramTo4Tuples(project.nodes, project.edges, project.alphabet);
-    const compiled: ProjectSession = {
-      ...project,
-      subMode: 'state-graph',
-      rules4,
-      nodes: convertOperationNodesToStateNodes(project.nodes, rules4),
-      edges: buildEdgesFromRules(rules4, '4-tuple', 'state-graph'),
-    };
-    let state = initRuntimeState(compiled, inputTape, initialHeadPos);
-    for (let step = 0; step < 20 && state.status !== 'halted' && state.status !== 'error'; step++) {
-      state = stepMachine(compiled, state);
+      const rules4 = compileOperationalDiagramTo4Tuples(
+        project.nodes,
+        project.edges,
+        project.alphabet
+      );
+      const vm = run4Tuples(rules4, 'sr_start', inputTape, initialHeadPos, '_');
+      expect(vm).toMatchObject({ state: 'sr_finish', head: expectedHeadPos });
     }
-    expect(state).toMatchObject({ status: 'halted', currentNodeId: 'sr_finish', headPosition: expectedHeadPos });
-  });
+  );
 
   it('prioritizes exact operational matches over wildcard edges regardless of edge order', () => {
     const wildcardOrderProject: ProjectSession = {
       ...searchProject,
       id: 'wildcard-order-test',
       nodes: [
-        { id: 'w_start', type: 'operationNode', position: { x: 0, y: 0 }, data: { label: 'START', opType: 'START' } },
-        { id: 'w_fin_wild', type: 'operationNode', position: { x: 100, y: 0 }, data: { label: 'FINISH', opType: 'FINISH' } },
-        { id: 'w_fin_exact', type: 'operationNode', position: { x: 100, y: 80 }, data: { label: 'FINISH', opType: 'FINISH' } },
+        {
+          id: 'w_start',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'START', opType: 'START' },
+        },
+        {
+          id: 'w_fin_wild',
+          type: 'operationNode',
+          position: { x: 100, y: 0 },
+          data: { label: 'FINISH', opType: 'FINISH' },
+        },
+        {
+          id: 'w_fin_exact',
+          type: 'operationNode',
+          position: { x: 100, y: 80 },
+          data: { label: 'FINISH', opType: 'FINISH' },
+        },
       ],
       edges: [
         {
@@ -387,7 +405,11 @@ describe('Simulator & Demo Projects', () => {
           source: 'w_start',
           target: 'w_fin_wild',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'rw', readSymbol: '*', isWildcard: true }] },
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'rw', readSymbol: '*', isWildcard: true }],
+          },
         },
         {
           id: 'e_exact',
@@ -399,51 +421,37 @@ describe('Simulator & Demo Projects', () => {
       ],
     };
 
-    const nextState = stepMachine(wildcardOrderProject, initRuntimeState(wildcardOrderProject, '1', 0));
+    const nextState = stepMachine(
+      wildcardOrderProject,
+      initRuntimeState(wildcardOrderProject, '1', 0)
+    );
     expect(nextState.currentNodeId).toBe('w_fin_exact');
-  });
-
-  it('checks expectedHalt in runTestCase', () => {
-    const acceptRejectProj: ProjectSession = {
-      ...DEMO_PROJECT_1,
-      id: 'accept-reject-test',
-      nodes: [
-        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
-        { id: 'q_acc', type: 'stateNode', position: { x: 100, y: 0 }, data: { label: 'q_acc', stateType: 'accept' } },
-      ],
-      edges: [],
-      rules5: [
-        { id: 'ar1', fromState: 'q0', readSymbol: '1', writeSymbol: '1', move: 'N', toState: 'q_acc' },
-      ],
-    };
-
-    const acceptPass = runTestCase(acceptRejectProj, {
-      id: 't_acc',
-      name: 'Accept check',
-      inputTape: '1',
-      expectedHalt: 'accept',
-    });
-    const acceptFail = runTestCase(acceptRejectProj, {
-      id: 't_rej',
-      name: 'Reject check',
-      inputTape: '1',
-      expectedHalt: 'reject',
-    });
-
-    expect(acceptPass.status).toBe('passed');
-    expect(acceptFail.status).toBe('failed');
   });
 
   it('detects repeating configuration cycles early in stepMachine and runTestCase', () => {
     const loopProj: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...searchProject,
       id: 'loop-cycle-proj',
       nodes: [
-        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
+        {
+          id: 's0',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'START', opType: 'START' },
+        },
       ],
-      edges: [],
-      rules5: [
-        { id: 'l1', fromState: 'q0', readSymbol: '1', writeSymbol: '1', move: 'N', toState: 'q0' },
+      edges: [
+        {
+          id: 'e_loop',
+          source: 's0',
+          target: 's0',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'l1', readSymbol: '*', isWildcard: true }],
+          },
+        },
       ],
     };
 
@@ -466,34 +474,142 @@ describe('Simulator & Demo Projects', () => {
 
   it('does not report a cycle when a symbol contains tape-entry delimiters', () => {
     const project: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...searchProject,
       alphabet: { symbols: ['a', 'b', 'a,1:b'], blankSymbol: '_' },
       nodes: [
-        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
-        { id: 'q1', type: 'stateNode', position: { x: 200, y: 0 }, data: { label: 'q1', stateType: 'normal' } },
+        {
+          id: 's',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'START', opType: 'START' },
+        },
+        {
+          id: 'wa',
+          type: 'operationNode',
+          position: { x: 100, y: 0 },
+          data: { label: '[a]', opType: 'WRITE_SYM', symbolToWrite: 'a' },
+        },
+        {
+          id: 'sr',
+          type: 'operationNode',
+          position: { x: 200, y: 0 },
+          data: { label: 'r', opType: 'SHIFT_R' },
+        },
+        {
+          id: 'wb',
+          type: 'operationNode',
+          position: { x: 300, y: 0 },
+          data: { label: '[b]', opType: 'WRITE_SYM', symbolToWrite: 'b' },
+        },
+        {
+          id: 'sl',
+          type: 'operationNode',
+          position: { x: 400, y: 0 },
+          data: { label: 'l', opType: 'SHIFT_L' },
+        },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          source: 's',
+          target: 'wa',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r1', readSymbol: 'a,1:b' }],
+          },
+        },
+        {
+          id: 'e2',
+          source: 'wa',
+          target: 'sr',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r2', readSymbol: '*', isWildcard: true }],
+          },
+        },
+        {
+          id: 'e3',
+          source: 'sr',
+          target: 'wb',
+          type: 'customTransition',
+          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r3', readSymbol: '_' }] },
+        },
+        {
+          id: 'e4',
+          source: 'wb',
+          target: 'sl',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r4', readSymbol: '*', isWildcard: true }],
+          },
+        },
+        {
+          id: 'e5',
+          source: 'sl',
+          target: 's',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r5', readSymbol: '*', isWildcard: true }],
+          },
+        },
       ],
       initialTape: { 0: 'a,1:b' },
-      rules5: [
-        { id: 'r0', fromState: 'q0', readSymbol: 'a,1:b', writeSymbol: 'a', move: 'R', toState: 'q1' },
-        { id: 'r1', fromState: 'q1', readSymbol: '_', writeSymbol: 'b', move: 'L', toState: 'q0' },
-      ],
     };
-    const initial = initRuntimeState(project, undefined, 0);
-    const next = stepMachine(project, stepMachine(project, initial));
-    expect(next.tape).toEqual({ 0: 'a', 1: 'b' });
-    expect(next.status).toBe('running');
+    let state = initRuntimeState(project, undefined, 0);
+    for (let i = 0; i < 5; i++) state = stepMachine(project, state);
+    expect(state.tape).toEqual({ 0: 'a', 1: 'b' });
+    expect(state.status).toBe('running');
   });
 
   it('restores the cycle window when rewinding across its limit and caps step history', () => {
     const project: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...searchProject,
       initialTape: {},
       nodes: [
-        { id: 'q0', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'q0', stateType: 'initial' } },
+        {
+          id: 's',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'START', opType: 'START' },
+        },
+        {
+          id: 'r',
+          type: 'operationNode',
+          position: { x: 100, y: 0 },
+          data: { label: 'r', opType: 'SHIFT_R' },
+        },
       ],
-      rules5: [
-        { id: 'r', fromState: 'q0', readSymbol: DEMO_PROJECT_1.alphabet.blankSymbol,
-          writeSymbol: DEMO_PROJECT_1.alphabet.blankSymbol, move: 'R', toState: 'q0' },
+      edges: [
+        {
+          id: 'e1',
+          source: 's',
+          target: 'r',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r1', readSymbol: '*', isWildcard: true }],
+          },
+        },
+        {
+          id: 'e2',
+          source: 'r',
+          target: 'r',
+          type: 'customTransition',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'r2', readSymbol: '*', isWildcard: true }],
+          },
+        },
       ],
     };
     let state = initRuntimeState(project, undefined, 0);
@@ -513,16 +629,6 @@ describe('Simulator & Demo Projects', () => {
 });
 
 describe('Transpiler', () => {
-  it('converts 5-tuple <-> 4-tuple and avoids aux ID collisions', () => {
-    const existing = new Set(['q_aux_1']);
-    const { rules4, auxiliaryNodes } = convert5TupleTo4Tuple(DEMO_PROJECT_1.rules5, existing);
-    expect(rules4.length).toBeGreaterThan(0);
-    expect(auxiliaryNodes.some((n) => n.id === 'q_aux_1')).toBe(false);
-
-    const backTo5 = convert4TupleTo5Tuple(rules4);
-    expect(backTo5.length).toBe(rules4.length);
-  });
-
   it('compiles operational VTM diagrams including SEARCH_R loops', () => {
     const compiledOps = compileOperationalDiagramTo4Tuples(
       DEMO_PROJECT_3.nodes,
@@ -549,61 +655,10 @@ describe('Transpiler', () => {
     );
     expect(compiledRules4.some((r) => r.toState.includes('__sub_inc__sub_start'))).toBe(true);
 
-    const stateIds = new Set<string>();
-    for (const r of compiledRules4) {
-      stateIds.add(r.fromState);
-      stateIds.add(r.toState);
-    }
-    const compiledAsStateGraph: ProjectSession = {
-      ...subMachineProject,
-      mode: '4-tuple',
-      subMode: 'state-graph',
-      nodes: Array.from(stateIds).map((id) => ({
-        id,
-        type: 'stateNode',
-        position: { x: 0, y: 0 },
-        data: {
-          label: id,
-          stateType: id === 'main_start' ? 'initial' : id === 'main_finish' ? 'halt' : 'normal',
-        },
-      })),
-      edges: buildEdgesFromRules(compiledRules4, '4-tuple', 'state-graph'),
-      rules4: compiledRules4,
-      subMachines: [],
-    };
-
-    const res = runTestCase(compiledAsStateGraph, {
-      id: 'tc_inlined',
-      name: 'Inlined submachine',
-      inputTape: '00',
-      expectedTape: '01',
-    });
-    expect(res.status).toBe('passed');
-  });
-
-  it('preserves existing edge handles, IDs, and labelOffset in buildEdgesFromRules', () => {
-    const existing = [
-      {
-        id: 'custom_edge_id',
-        source: 'q0',
-        target: 'q_halt',
-        sourceHandle: 'right',
-        targetHandle: 'left',
-        type: 'customTransition',
-        data: {
-          mode: '5-tuple' as const,
-          rules: [],
-          labelOffset: { x: 24, y: -16 },
-        },
-      },
-    ];
-
-    const rebuilt = buildEdgesFromRules(DEMO_PROJECT_1.rules5, '5-tuple', 'state-graph', existing);
-    const preserved = rebuilt.find((e) => e.source === 'q0' && e.target === 'q_halt')!;
-    expect(preserved.id).toBe('custom_edge_id');
-    expect(preserved.sourceHandle).toBe('right');
-    expect(preserved.targetHandle).toBe('left');
-    expect(preserved.data?.labelOffset).toEqual({ x: 24, y: -16 });
+    const vm = run4Tuples(compiledRules4, 'main_start', '00', 0, '_');
+    expect(vm.state).toBe('main_finish');
+    expect(vm.tape[0]).toBe('0');
+    expect(vm.tape[1]).toBe('1');
   });
 });
 
@@ -611,51 +666,103 @@ describe('Validator', () => {
   it('reuses diagnostics for geometry changes but invalidates semantic edits', () => {
     const project = subMachineProject;
     const first = validateMachineCached(project);
-    const moved = { ...project, nodes: project.nodes.map(node => ({
-      ...node, position: { x: node.position.x + 20, y: node.position.y },
-    })) };
+    const moved = {
+      ...project,
+      nodes: project.nodes.map((node) => ({
+        ...node,
+        position: { x: node.position.x + 20, y: node.position.y },
+      })),
+    };
     expect(validateMachineCached(moved)).toBe(first);
-    const edited = { ...moved, nodes: moved.nodes.map((node, index) => index === 0
-      ? { ...node, data: { ...node.data, label: 'Changed' } } : node) };
+    const edited = {
+      ...moved,
+      nodes: moved.nodes.map((node, index) =>
+        index === 0 ? { ...node, data: { ...node.data, label: 'Changed' } } : node
+      ),
+    };
     expect(validateMachineCached(edited)).not.toBe(first);
   });
-  it('validates clean demo projects with 0 errors', () => {
-    expect(validateMachine(DEMO_PROJECT_1).filter((i) => i.severity === 'error')).toHaveLength(0);
-    expect(validateMachine(DEMO_PROJECT_2).filter((i) => i.severity === 'error')).toHaveLength(0);
+
+  it('validates clean demo project with 0 errors', () => {
+    expect(validateMachine(DEMO_PROJECT_3).filter((i) => i.severity === 'error')).toHaveLength(0);
   });
 
-  it('detects missing initial state and non-determinism', () => {
+  it('detects missing START and non-determinism', () => {
     const invalidProject: ProjectSession = {
-      ...DEMO_PROJECT_1,
-      nodes: [],
-      rules5: [
-        { id: '1', fromState: 'q0', readSymbol: '0', writeSymbol: '1', move: 'R', toState: 'q1' },
-        { id: '2', fromState: 'q0', readSymbol: '0', writeSymbol: '0', move: 'L', toState: 'q2' },
+      ...DEMO_PROJECT_3,
+      nodes: [
+        {
+          id: 'n1',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'r', opType: 'SHIFT_R' },
+        },
+      ],
+      edges: [
+        {
+          id: 'e1',
+          source: 'n1',
+          target: 'n1',
+          type: 'customTransition',
+          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r1', readSymbol: '0' }] },
+        },
+        {
+          id: 'e2',
+          source: 'n1',
+          target: 'n1',
+          type: 'customTransition',
+          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r2', readSymbol: '0' }] },
+        },
       ],
     };
     const issues = validateMachine(invalidProject);
-    expect(issues.some((i) => i.id === 'no_initial_state')).toBe(true);
-    expect(issues.some((i) => i.id.startsWith('non_det_'))).toBe(true);
+    expect(issues.some((i) => i.id === 'no_start_op')).toBe(true);
+    expect(issues.some((i) => i.id.startsWith('non_det_op_'))).toBe(true);
   });
 
-  it('flags disconnected cycle states as unreachable via BFS', () => {
+  it('flags disconnected cycle nodes as unreachable via BFS', () => {
     const cycleTestProject: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...DEMO_PROJECT_3,
       id: 'cycle-project',
       nodes: [
-        ...DEMO_PROJECT_1.nodes,
-        { id: 'cycle_a', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'cycle_a', stateType: 'normal' } },
-        { id: 'cycle_b', type: 'stateNode', position: { x: 10, y: 10 }, data: { label: 'cycle_b', stateType: 'normal' } },
+        ...DEMO_PROJECT_3.nodes,
+        {
+          id: 'cycle_a',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'cycle_a', opType: 'SHIFT_R' },
+        },
+        {
+          id: 'cycle_b',
+          type: 'operationNode',
+          position: { x: 10, y: 10 },
+          data: { label: 'cycle_b', opType: 'SHIFT_L' },
+        },
       ],
       edges: [
-        ...DEMO_PROJECT_1.edges,
-        { id: 'e_ca_cb', source: 'cycle_a', target: 'cycle_b', type: 'customTransition', data: { mode: '5-tuple', rules: [] } },
-        { id: 'e_cb_ca', source: 'cycle_b', target: 'cycle_a', type: 'customTransition', data: { mode: '5-tuple', rules: [] } },
+        ...DEMO_PROJECT_3.edges,
+        {
+          id: 'e_ca_cb',
+          source: 'cycle_a',
+          target: 'cycle_b',
+          type: 'customTransition',
+          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+        },
+        {
+          id: 'e_cb_ca',
+          source: 'cycle_b',
+          target: 'cycle_a',
+          type: 'customTransition',
+          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+        },
       ],
     };
     const issues = validateMachine(cycleTestProject);
     expect(
-      issues.some((i) => (i.id.includes('cycle_a') || i.id.includes('cycle_b')) && i.id.includes('unreachable'))
+      issues.some(
+        (i) =>
+          (i.id.includes('cycle_a') || i.id.includes('cycle_b')) && i.id.includes('unreachable')
+      )
     ).toBe(true);
   });
 
@@ -669,14 +776,25 @@ describe('Validator', () => {
           source: 'main_start',
           target: 'main_finish',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'rw2', readSymbol: '*', isWildcard: true }] },
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'rw2', readSymbol: '*', isWildcard: true }],
+          },
         },
       ],
       subMachines: [
         {
           id: 'sub_inc',
           name: 'Broken Sub',
-          nodes: [{ id: 's_fin', type: 'operationNode', position: { x: 0, y: 0 }, data: { label: 'FINISH', opType: 'FINISH' } }],
+          nodes: [
+            {
+              id: 's_fin',
+              type: 'operationNode',
+              position: { x: 0, y: 0 },
+              data: { label: 'FINISH', opType: 'FINISH' },
+            },
+          ],
           edges: [],
         },
       ],
@@ -695,14 +813,22 @@ describe('Validator', () => {
           source: 'main_start',
           target: 'main_complex',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'rc1', readSymbol: '0', isComplement: true }] },
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'rc1', readSymbol: '0', isComplement: true }],
+          },
         },
         {
           id: 'e_c2',
           source: 'main_start',
           target: 'main_finish',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'rc2', readSymbol: '1', isComplement: true }] },
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'rc2', readSymbol: '1', isComplement: true }],
+          },
         },
       ],
       subMachines: [
@@ -710,8 +836,18 @@ describe('Validator', () => {
           id: 'sub_inc',
           name: 'Recursive Sub',
           nodes: [
-            { id: 's0', type: 'operationNode', position: { x: 0, y: 0 }, data: { label: 'START', opType: 'START' } },
-            { id: 's1', type: 'operationNode', position: { x: 50, y: 0 }, data: { label: 'Self', opType: 'COMPLEX_MACHINE', subMachineId: 'sub_inc' } },
+            {
+              id: 's0',
+              type: 'operationNode',
+              position: { x: 0, y: 0 },
+              data: { label: 'START', opType: 'START' },
+            },
+            {
+              id: 's1',
+              type: 'operationNode',
+              position: { x: 50, y: 0 },
+              data: { label: 'Self', opType: 'COMPLEX_MACHINE', subMachineId: 'sub_inc' },
+            },
           ],
           edges: [],
         },
@@ -727,7 +863,7 @@ describe('Validator', () => {
     expect(issues.some((i) => i.id === 'unknown_test_symbols_tc_bad')).toBe(true);
   });
 
-  it('flags outgoing transitions from FINISH and terminal halt/accept/reject states as errors', () => {
+  it('flags outgoing transitions from FINISH as errors', () => {
     const finishOutgoingProj: ProjectSession = {
       ...DEMO_PROJECT_3,
       edges: [
@@ -750,46 +886,23 @@ describe('Validator', () => {
     expect(finishIssue).toBeDefined();
     expect(finishIssue?.severity).toBe('error');
     expect(finishIssue?.edgeId).toBe('e_finish_back');
-
-    const haltOutgoingProj: ProjectSession = {
-      ...DEMO_PROJECT_1,
-      edges: [
-        ...DEMO_PROJECT_1.edges,
-        {
-          id: 'e_halt_back',
-          source: 'q_halt',
-          target: 'q0',
-          type: 'customTransition',
-          data: { mode: '5-tuple', subMode: 'state-graph', rules: [] },
-        },
-      ],
-    };
-    const stateIssues = validateMachine(haltOutgoingProj);
-    const haltIssue = stateIssues.find((i) => i.id === 'terminal_outgoing_q_halt');
-    expect(haltIssue).toBeDefined();
-    expect(haltIssue?.severity).toBe('error');
   });
 });
 
 describe('Exporters', () => {
-  it('supports JSON round-trip, LaTeX escaping, PlantUML, and Markdown', () => {
-    const jsonStr = exportProjectToJSON(DEMO_PROJECT_1);
+  it('supports JSON round-trip, LaTeX escaping, TikZ, PlantUML, and Markdown', () => {
+    const jsonStr = exportProjectToJSON(DEMO_PROJECT_3);
     const reimported = importProjectFromJSON(jsonStr);
-    expect(reimported.name).toBe(DEMO_PROJECT_1.name);
+    expect(reimported.name).toBe(DEMO_PROJECT_3.name);
 
     const specialProject: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...DEMO_PROJECT_3,
       id: 'special-char-project',
       name: 'Test # $ % & _ in LaTeX',
       alphabet: {
         symbols: ['0', '1', '#', '$', '%', '&'],
         blankSymbol: '_',
       },
-      rules5: [
-        { id: 'sp1', fromState: 'q0', readSymbol: '#', writeSymbol: '$', move: 'R', toState: 'q0' },
-        { id: 'sp2', fromState: 'q0', readSymbol: '%', writeSymbol: '&', move: 'L', toState: 'q_halt' },
-        { id: 'sp3', fromState: 'q0', readSymbol: '_', writeSymbol: '_', move: 'N', toState: 'q_halt' },
-      ],
     };
     const specialLatex = exportToLaTeX(specialProject);
     expect(specialLatex).toContain('\\begin{table}');
@@ -799,18 +912,18 @@ describe('Exporters', () => {
     expect(specialLatex).toContain('\\&');
     expect(specialLatex).toContain('\\_');
 
-    const puml = exportToPlantUML(DEMO_PROJECT_1);
+    const puml = exportToPlantUML(DEMO_PROJECT_3);
     expect(puml).toContain('@startuml');
     expect(puml).toContain('@enduml');
 
-    const md = exportToMarkdown(DEMO_PROJECT_1);
+    const md = exportToMarkdown(DEMO_PROJECT_3);
     expect(md).toContain('| Состояние $q$ |');
 
     const vtmLatex = exportToLaTeX(DEMO_PROJECT_3);
     expect(vtmLatex).toContain('Операционная диаграмма VTM');
     expect(vtmLatex).toContain('\\neg');
 
-    const tikz = exportToTikZ(DEMO_PROJECT_1);
+    const tikz = exportToTikZ(DEMO_PROJECT_3);
     expect(tikz).toContain('\\begin{tikzpicture}');
     expect(tikz).toContain('\\end{tikzpicture}');
     expect(tikz).toContain('loop above');
@@ -824,23 +937,23 @@ describe('Zustand Store Reactivity & Mutations', () => {
 
   it('updates node position reactively on drag and after auto-layout', () => {
     const store = useTuringStore.getState();
-    const initialQ0 = store.getActiveProject().nodes.find((n) => n.id === 'q0')!;
-    const initialPos = { ...initialQ0.position };
+    const initialStart = store.getActiveProject().nodes.find((n) => n.id === 'vtm_start')!;
+    const initialPos = { ...initialStart.position };
 
     let subscriptionFired = false;
     let subscribedX = 0;
     const unsubscribe = useTuringStore.subscribe((state) => {
       const p = state.projects.find((proj) => proj.id === state.activeProjectId);
-      const q0 = p?.nodes.find((n) => n.id === 'q0');
-      if (q0) {
+      const node = p?.nodes.find((n) => n.id === 'vtm_start');
+      if (node) {
         subscriptionFired = true;
-        subscribedX = q0.position.x;
+        subscribedX = node.position.x;
       }
     });
 
     store.onNodesChange([
       {
-        id: 'q0',
+        id: 'vtm_start',
         type: 'position',
         position: { x: initialPos.x + 150, y: initialPos.y + 200 },
         dragging: true,
@@ -852,43 +965,48 @@ describe('Zustand Store Reactivity & Mutations', () => {
     expect(subscribedX).toBe(initialPos.x + 150);
 
     store.applyAutoLayout();
-    const autoPos = { ...useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === 'q0')!.position };
+    const autoPos = {
+      ...useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.find((n) => n.id === 'vtm_start')!.position,
+    };
     store.onNodesChange([
       {
-        id: 'q0',
+        id: 'vtm_start',
         type: 'position',
         position: { x: autoPos.x + 50, y: autoPos.y + 50 },
         dragging: false,
       },
     ]);
-    const q0After = useTuringStore.getState().getActiveProject().nodes.find((n) => n.id === 'q0')!;
-    expect(q0After.position.x).toBe(autoPos.x + 50);
-    expect(q0After.position.y).toBe(autoPos.y + 50);
-  });
-
-  it('generates unique node IDs and cleans up edges/rules on deletion', () => {
-    const store = useTuringStore.getState();
-    store.addStateNode('normal');
-    store.addStateNode('halt');
-
-    const ids = useTuringStore.getState().getActiveProject().nodes.map((n) => n.id);
-    expect(new Set(ids).size).toBe(ids.length);
-
-    const edgeToDelete = useTuringStore
+    const after = useTuringStore
       .getState()
       .getActiveProject()
-      .edges.find((e) => e.source === 'q0' && e.target === 'q_halt')!;
+      .nodes.find((n) => n.id === 'vtm_start')!;
+    expect(after.position.x).toBe(autoPos.x + 50);
+    expect(after.position.y).toBe(autoPos.y + 50);
+  });
+
+  it('generates unique node IDs and cleans up edges on deletion', () => {
+    const store = useTuringStore.getState();
+    store.addOperationNode('SHIFT_R', 'r');
+    store.addOperationNode('SHIFT_L', 'l');
+
+    const ids = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.map((n) => n.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const edgeToDelete = useTuringStore.getState().getActiveProject().edges[0];
     store.onEdgesChange([{ id: edgeToDelete.id, type: 'remove' }]);
 
     const after = useTuringStore.getState().getActiveProject();
     expect(after.edges.some((e) => e.id === edgeToDelete.id)).toBe(false);
-    expect(after.rules5.filter((r) => r.fromState === 'q0' && r.toState === 'q_halt')).toHaveLength(0);
   });
 
   it('deletes operational edge rule and refactors WRITE_SYM nodes', () => {
     const store = useTuringStore.getState();
-    store.switchProject('demo-project-vtm-copy');
-
     const opEdge = useTuringStore
       .getState()
       .getActiveProject()
@@ -896,7 +1014,10 @@ describe('Zustand Store Reactivity & Mutations', () => {
     const ruleToDelete = opEdge.data!.rules[0];
     store.deleteEdgeRule(opEdge.id, ruleToDelete.id);
 
-    const updatedEdge = useTuringStore.getState().getActiveProject().edges.find((e) => e.id === opEdge.id);
+    const updatedEdge = useTuringStore
+      .getState()
+      .getActiveProject()
+      .edges.find((e) => e.id === opEdge.id);
     expect(updatedEdge?.data?.rules?.some((r) => r.id === ruleToDelete.id)).toBe(false);
 
     store.refactorSymbol('*', 'X');
@@ -904,7 +1025,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
       .getState()
       .getActiveProject()
       .nodes.find((n) => n.id === 'vtm_mark_x');
-    expect((writeNodeAfter?.data as any).symbolToWrite).toBe('X');
+    expect(writeNodeAfter?.data.symbolToWrite).toBe('X');
   });
 
   it('tokenizes multi-char symbols in setTapeString and resets stepCount', () => {
@@ -918,18 +1039,6 @@ describe('Zustand Store Reactivity & Mutations', () => {
     expect(rt.tape[2]).toBe('1');
     expect(rt.headPosition).toBe(3);
     expect(rt.stepCount).toBe(0);
-  });
-
-  it('converts operationNodes to stateNodes when switching VTM -> 5-tuple', () => {
-    const store = useTuringStore.getState();
-    store.switchProject('demo-project-vtm-copy');
-    store.switchMode('5-tuple');
-
-    const converted = useTuringStore.getState().getActiveProject();
-    expect(converted.mode).toBe('5-tuple');
-    expect(converted.subMode).toBe('state-graph');
-    expect(converted.nodes.every((n) => n.type === 'stateNode')).toBe(true);
-    expect(converted.rules5.length).toBeGreaterThan(0);
   });
 
   it('computes runtime stats and keeps keyboard shortcuts enabled by default', () => {
@@ -970,29 +1079,47 @@ describe('Zustand Store Reactivity & Mutations', () => {
 
   it('uses vertical space for an excessively wide branching diagram', () => {
     const nodes = ['start', 'shift', 'branch', 'finish'].map((id, index) => ({
-      id, type: 'operationNode', position: { x: index * 300, y: 0 },
-      measured: { width: 190, height: 52 }, data: { label: id, opType: 'SHIFT_R' },
+      id,
+      type: 'operationNode',
+      position: { x: index * 300, y: 0 },
+      measured: { width: 190, height: 52 },
+      data: { label: id, opType: 'SHIFT_R' as const },
     })) as TuringNode[];
     const edges = [
-      ['start', 'shift'], ['shift', 'finish'], ['shift', 'branch'], ['branch', 'finish'],
+      ['start', 'shift'],
+      ['shift', 'finish'],
+      ['shift', 'branch'],
+      ['branch', 'finish'],
     ].map(([source, target], i) => ({
-      id: `e${i}`, source, target, data: { mode: '4-tuple', rules: [] },
+      id: `e${i}`,
+      source,
+      target,
+      data: { mode: '4-tuple' as const, rules: [] },
     })) as TuringEdge[];
     const horizontal = autoLayoutGraph(nodes, edges, 'LR');
     const balanced = autoLayoutGraph(nodes, edges);
-    const width = (layout: TuringNode[]) => Math.max(...layout.map((n) => n.position.x)) - Math.min(...layout.map((n) => n.position.x));
+    const width = (layout: TuringNode[]) =>
+      Math.max(...layout.map((n) => n.position.x)) - Math.min(...layout.map((n) => n.position.x));
     expect(width(balanced)).toBeLessThan(width(horizontal));
     expect(new Set(balanced.map((n) => n.position.y)).size).toBeGreaterThan(1);
-    expect(balanced.find((n) => n.id === 'start')!.position.x).toBeLessThan(balanced.find((n) => n.id === 'shift')!.position.x);
+    expect(balanced.find((n) => n.id === 'start')!.position.x).toBeLessThan(
+      balanced.find((n) => n.id === 'shift')!.position.x
+    );
   });
 
   it('wraps a long linear machine into horizontal rows', () => {
     const nodes = Array.from({ length: 7 }, (_, i) => ({
-      id: `n${i}`, type: 'operationNode', position: { x: 0, y: 0 },
-      measured: { width: 190, height: 52 }, data: { label: `n${i}`, opType: 'SHIFT_R' },
+      id: `n${i}`,
+      type: 'operationNode',
+      position: { x: 0, y: 0 },
+      measured: { width: 190, height: 52 },
+      data: { label: `n${i}`, opType: 'SHIFT_R' as const },
     })) as TuringNode[];
     const edges = nodes.slice(1).map((node, i) => ({
-      id: `e${i}`, source: nodes[i].id, target: node.id, data: { mode: '4-tuple', rules: [] },
+      id: `e${i}`,
+      source: nodes[i].id,
+      target: node.id,
+      data: { mode: '4-tuple' as const, rules: [] },
     })) as TuringEdge[];
     const layout = autoLayoutGraph(nodes, edges);
     expect(new Set(layout.map((node) => node.position.y)).size).toBe(2);
@@ -1003,29 +1130,26 @@ describe('Zustand Store Reactivity & Mutations', () => {
 
   it('parses, compiles, creates, inserts VTM code fragments and handles Delete/Backspace', () => {
     const store = useTuringStore.getState();
-    const parsedVtm = parseVTMCodeDetailed('r^3 R 0', DEMO_PROJECT_1.alphabet);
+    const parsedVtm = parseVTMCodeDetailed('r^3 R 0', DEMO_PROJECT_3.alphabet);
     expect(parsedVtm.errors).toHaveLength(0);
     expect(parsedVtm.ops).toHaveLength(3);
-    expect(parsedVtm.ops.map((o) => o.opType).join(',')).toBe(
-      'SHIFT_R,SEARCH_R,WRITE_SYM'
-    );
+    expect(parsedVtm.ops.map((o) => o.opType).join(',')).toBe('SHIFT_R,SEARCH_R,WRITE_SYM');
     expect(parsedVtm.ops[0].repeatCount).toBe(3);
     expect(parsedVtm.ops[2].symbolToWrite).toBe('0');
 
-    const invalidVtm = parseVTMCodeDetailed('r^0 X', DEMO_PROJECT_1.alphabet);
+    const invalidVtm = parseVTMCodeDetailed('r^0 X', DEMO_PROJECT_3.alphabet);
     expect(invalidVtm.errors).toHaveLength(2);
 
-    const compiledVtm = compileVTMCode('r^3 R 0', DEMO_PROJECT_1.alphabet);
+    const compiledVtm = compileVTMCode('r^3 R 0', DEMO_PROJECT_3.alphabet);
     expect(compiledVtm.nodes).toHaveLength(3);
     expect(compiledVtm.edges).toHaveLength(2);
     expect(
-      compiledVtm.edges.every((edge) => edge.sourceHandle === 'right' && edge.targetHandle === 'left')
+      compiledVtm.edges.every(
+        (edge) => edge.sourceHandle === 'right' && edge.targetHandle === 'left'
+      )
     ).toBe(true);
     expect(
-      compiledVtm.nodes.every((n) => {
-        const opType = (n.data as any).opType;
-        return opType !== 'START' && opType !== 'FINISH';
-      })
+      compiledVtm.nodes.every((n) => n.data.opType !== 'START' && n.data.opType !== 'FINISH')
     ).toBe(true);
     expect(compiledVtm.rules4.length).toBeGreaterThan(0);
 
@@ -1068,21 +1192,26 @@ describe('Zustand Store Reactivity & Mutations', () => {
     const vtmFullNodes = [vtmStartNode, ...compiledVtm.nodes, vtmFinishNode];
     const vtmFullEdges = [vtmStartEdge, ...compiledVtm.edges, vtmFinishEdge];
     const vtmCodeProject: ProjectSession = {
-      ...DEMO_PROJECT_1,
+      ...DEMO_PROJECT_3,
       id: 'test-vtm-code-project',
-      mode: '4-tuple',
-      subMode: 'operational',
       nodes: vtmFullNodes,
       edges: vtmFullEdges,
-      rules4: compileOperationalDiagramTo4Tuples(vtmFullNodes, vtmFullEdges, DEMO_PROJECT_1.alphabet),
-      rules5: [],
+      rules4: compileOperationalDiagramTo4Tuples(
+        vtmFullNodes,
+        vtmFullEdges,
+        DEMO_PROJECT_3.alphabet
+      ),
       subMachines: [],
       initialTape: { 0: '1', 1: '1', 2: '1', 3: '1' },
       initialHeadPosition: 0,
     };
     let vtmCodeState = initRuntimeState(vtmCodeProject, undefined, 0);
     let vtmCodeSteps = 0;
-    while (vtmCodeState.status !== 'halted' && vtmCodeState.status !== 'error' && vtmCodeSteps < 50) {
+    while (
+      vtmCodeState.status !== 'halted' &&
+      vtmCodeState.status !== 'error' &&
+      vtmCodeSteps < 50
+    ) {
       vtmCodeState = stepMachine(vtmCodeProject, vtmCodeState);
       vtmCodeSteps++;
     }
@@ -1119,7 +1248,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
     const firstInsertedVtmNode = insertProjectAfter.nodes.find(
       (n) => n.id === useTuringStore.getState().selectedNodeId
     );
-    expect((firstInsertedVtmNode?.data as any)?.opType).toBe('SHIFT_R');
+    expect(firstInsertedVtmNode?.data.opType).toBe('SHIFT_R');
 
     expect(store.insertVTMCode('r ?')).toBe(false);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(nodesBeforeInsert + 3);
@@ -1131,7 +1260,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
         key: 'Delete',
         target: { tagName: 'BODY' },
         preventDefault() {},
-      } as any)
+      } as unknown as KeyboardEvent)
     ).toBe(true);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(
       nodesBeforeDeleteKey - 1
@@ -1146,7 +1275,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
         key: 'Backspace',
         target: { tagName: 'BODY' },
         preventDefault() {},
-      } as any)
+      } as unknown as KeyboardEvent)
     ).toBe(true);
     expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(
       edgesBeforeBackspace - 1
@@ -1156,133 +1285,148 @@ describe('Zustand Store Reactivity & Mutations', () => {
   it('supports positioned node creation, edge reconnection, project functions, and nearest edge ports', () => {
     const store = useTuringStore.getState();
 
-    store.switchProject(DEMO_PROJECT_3.id);
     store.addOperationNode('SHIFT_R', 'r', undefined, { x: 777, y: 333 });
     const positionedOperation = useTuringStore.getState().getActiveProject().nodes.slice(-1)[0];
     expect(positionedOperation.position).toEqual({ x: 777, y: 333 });
 
-    store.addStateNode('normal', 'q_ctx', { x: 888, y: 444 });
-    const positionedState = useTuringStore.getState().getActiveProject().nodes.slice(-1)[0];
-    expect(positionedState.position).toEqual({ x: 888, y: 444 });
-
-    store.switchProject(DEMO_PROJECT_1.id);
-    store.reconnectEdge('edge_q0_q0', {
-      source: 'q0',
-      target: 'q_halt',
-      sourceHandle: null,
-      targetHandle: null,
-    });
-    const reconnectedProject = useTuringStore.getState().getActiveProject();
-    const reconnectedEdge = reconnectedProject.edges.find((edge) => edge.id === 'edge_q0_q0');
-    expect(reconnectedEdge?.source).toBe('q0');
-    expect(reconnectedEdge?.target).toBe('q_halt');
-    expect(
-      reconnectedProject.rules5
-        .filter((rule) => rule.id.startsWith('r'))
-        .every((rule) => rule.toState === 'q_halt')
-    ).toBe(true);
-
-    store.onConnect({
-      source: 'q0',
-      target: 'q_halt',
-      sourceHandle: 'bottom',
-      targetHandle: 'left',
-    });
-    store.addFiveTupleRule({
-      fromState: 'q0',
-      readSymbol: '0',
-      writeSymbol: '0',
-      move: 'R',
-      toState: 'q_halt',
-    });
-    const positionedWire = useTuringStore
-      .getState()
-      .getActiveProject()
-      .edges.find((edge) => edge.source === 'q0' && edge.target === 'q_halt');
-    expect(positionedWire?.sourceHandle).toBe('bottom');
-    expect(positionedWire?.targetHandle).toBe('left');
-    store.closeRuleModal();
-
-    store.createProject('4-tuple', 'operational', 'Function host');
+    store.createProject('Function host');
     const functionHostId = useTuringStore.getState().activeProjectId;
     expect(Object.keys(useTuringStore.getState().getActiveProject().initialTape)).toHaveLength(0);
     expect(store.addProjectFunction(DEMO_PROJECT_3.id, 'K', { x: 420, y: 240 })).toBe(true);
     const functionHost = useTuringStore.getState().getActiveProject();
     const importedFunction = functionHost.subMachines.find((fn) => fn.code === 'K');
-    const functionNode = functionHost.nodes.find(
-      (node) => (node.data as any).opType === 'COMPLEX_MACHINE'
-    );
+    const functionNode = functionHost.nodes.find((node) => node.data.opType === 'COMPLEX_MACHINE');
     expect(Boolean(importedFunction)).toBe(true);
-    expect((functionNode?.data as any)?.subMachineId).toBe(importedFunction?.id);
+    expect(functionNode?.data.subMachineId).toBe(importedFunction?.id);
 
     const functionCodeResult = compileVTMCode('K r', functionHost.alphabet, {
       functions: functionHost.subMachines,
     });
     expect(functionCodeResult.errors).toHaveLength(0);
-    expect((functionCodeResult.nodes[0]?.data as any)?.opType).toBe('COMPLEX_MACHINE');
-    expect((functionCodeResult.nodes[0]?.data as any)?.subMachineId).toBe(importedFunction?.id);
+    expect(functionCodeResult.nodes[0]?.data.opType).toBe('COMPLEX_MACHINE');
+    expect(functionCodeResult.nodes[0]?.data.subMachineId).toBe(importedFunction?.id);
     expect(useTuringStore.getState().activeProjectId).toBe(functionHostId);
 
-    const nearestPorts = assignNearestEdgeHandles(
+    const nearestPorts = resolvePorts(
       [
-        { id: 'left_node', type: 'stateNode', position: { x: 0, y: 0 }, data: { label: 'left', stateType: 'normal' } },
-        { id: 'right_node', type: 'stateNode', position: { x: 300, y: 0 }, data: { label: 'right', stateType: 'normal' } },
-        { id: 'lower_node', type: 'stateNode', position: { x: 0, y: 240 }, data: { label: 'lower', stateType: 'normal' } },
-      ] as TuringNode[],
+        {
+          id: 'left_node',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'left', opType: 'START' },
+        },
+        {
+          id: 'right_node',
+          type: 'operationNode',
+          position: { x: 300, y: 0 },
+          data: { label: 'right', opType: 'SHIFT_R' },
+        },
+        {
+          id: 'lower_node',
+          type: 'operationNode',
+          position: { x: 0, y: 240 },
+          data: { label: 'lower', opType: 'FINISH' },
+        },
+      ],
       [
         {
           id: 'horizontal',
           source: 'left_node',
           target: 'right_node',
           type: 'customTransition',
-          data: { mode: '5-tuple', rules: [] },
+          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
         },
         {
           id: 'vertical',
           source: 'left_node',
           target: 'lower_node',
           type: 'customTransition',
-          data: { mode: '5-tuple', rules: [] },
+          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
         },
-      ] as TuringEdge[]
-    );
+      ]
+    ).edges;
     expect(nearestPorts[0].sourceHandle).toBe('right');
     expect(nearestPorts[0].targetHandle).toBe('left');
     expect(nearestPorts[1].sourceHandle).toBe('bottom');
     expect(nearestPorts[1].targetHandle).toBe('top');
 
-    const diagonalPorts = assignNearestEdgeHandles(
+    const diagonalPorts = resolvePorts(
       [
-        { id: 'a', type: 'operationNode', position: { x: 0, y: 400 }, data: {} },
-        { id: 'b', type: 'operationNode', position: { x: 200, y: 0 }, data: {} },
-      ] as TuringNode[],
-      [{ id: 'diagonal', source: 'a', target: 'b', data: { mode: '4-tuple', rules: [] } }] as TuringEdge[]
-    );
+        {
+          id: 'a',
+          type: 'operationNode',
+          position: { x: 0, y: 400 },
+          data: { label: 'a', opType: 'SHIFT_R' },
+        },
+        {
+          id: 'b',
+          type: 'operationNode',
+          position: { x: 200, y: 0 },
+          data: { label: 'b', opType: 'SHIFT_L' },
+        },
+      ],
+      [{ id: 'diagonal', source: 'a', target: 'b', data: { mode: '4-tuple', rules: [] } }]
+    ).edges;
     expect(diagonalPorts[0].sourceHandle).toBe('right');
     expect(diagonalPorts[0].targetHandle).toBe('left');
 
-    const fanOutPorts = assignNearestEdgeHandles(
+    const fanOutPorts = resolvePorts(
       [
-        { id: 'fan_source', type: 'operationNode', position: { x: 0, y: 0 }, data: {} },
-        { id: 'fan_upper', type: 'operationNode', position: { x: 300, y: -100 }, data: {} },
-        { id: 'fan_lower', type: 'operationNode', position: { x: 300, y: 100 }, data: {} },
-      ] as TuringNode[],
+        {
+          id: 'fan_source',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 's', opType: 'START' },
+        },
+        {
+          id: 'fan_upper',
+          type: 'operationNode',
+          position: { x: 300, y: -100 },
+          data: { label: 'u', opType: 'SHIFT_R' },
+        },
+        {
+          id: 'fan_lower',
+          type: 'operationNode',
+          position: { x: 300, y: 100 },
+          data: { label: 'l', opType: 'SHIFT_L' },
+        },
+      ],
       [
-        { id: 'fan_upper_edge', source: 'fan_source', target: 'fan_upper', data: {} },
-        { id: 'fan_lower_edge', source: 'fan_source', target: 'fan_lower', data: {} },
-      ] as TuringEdge[]
-    );
+        {
+          id: 'fan_upper_edge',
+          source: 'fan_source',
+          target: 'fan_upper',
+          data: { mode: '4-tuple', rules: [] },
+        },
+        {
+          id: 'fan_lower_edge',
+          source: 'fan_source',
+          target: 'fan_lower',
+          data: { mode: '4-tuple', rules: [] },
+        },
+      ]
+    ).edges;
     expect(fanOutPorts[0].sourceHandle).toBe(fanOutPorts[1].sourceHandle);
 
-    const reciprocalNodes = [
-      { id: 'left', type: 'operationNode', position: { x: 0, y: 0 }, data: {} },
-      { id: 'right', type: 'operationNode', position: { x: 420, y: 0 }, data: {} },
-    ] as TuringNode[];
-    const reciprocalEdges = [
-      { id: 'forward', source: 'left', target: 'right', data: {} },
-      { id: 'return', source: 'right', target: 'left', data: {} },
-    ] as TuringEdge[];
-    const reciprocalPorts = assignNearestEdgeHandles(reciprocalNodes, reciprocalEdges);
+    const reciprocalNodes: TuringNode[] = [
+      {
+        id: 'left',
+        type: 'operationNode',
+        position: { x: 0, y: 0 },
+        data: { label: 'l', opType: 'START' },
+      },
+      {
+        id: 'right',
+        type: 'operationNode',
+        position: { x: 420, y: 0 },
+        data: { label: 'r', opType: 'SHIFT_R' },
+      },
+    ];
+    const reciprocalEdges: TuringEdge[] = [
+      { id: 'forward', source: 'left', target: 'right', data: { mode: '4-tuple', rules: [] } },
+      { id: 'return', source: 'right', target: 'left', data: { mode: '4-tuple', rules: [] } },
+    ];
+    const reciprocalPorts = resolvePorts(reciprocalNodes, reciprocalEdges).edges;
     expect(reciprocalPorts[0].sourceHandle).not.toBe(reciprocalPorts[1].targetHandle);
     expect(reciprocalPorts[0].targetHandle).not.toBe(reciprocalPorts[1].sourceHandle);
     expect(findFeedbackEdgeIds(reciprocalNodes, reciprocalEdges).has('return')).toBe(true);
@@ -1306,7 +1450,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
     });
     expect(useTuringStore.getState().portError).toBeTruthy();
 
-    // Outgoing connections from FINISH (and halt states) must be rejected with portError
+    // Outgoing connections from FINISH must be rejected with portError
     store.clearPortError();
     store.onConnect({
       source: 'vtm_finish',
@@ -1325,18 +1469,11 @@ describe('Zustand Store Reactivity & Mutations', () => {
     });
     expect(useTuringStore.getState().portError).toMatch(/FINISH/i);
     expect(
-      useTuringStore.getState().getActiveProject().edges.find((e) => e.id === 'e_vtm_1')?.source
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .edges.find((e) => e.id === 'e_vtm_1')?.source
     ).toBe('vtm_start');
-
-    store.switchProject(DEMO_PROJECT_1.id);
-    store.onConnect({
-      source: 'q_halt',
-      target: 'q0',
-      sourceHandle: 'left',
-      targetHandle: 'right',
-    });
-    expect(useTuringStore.getState().isRuleModalOpen).toBe(false);
-    expect(useTuringStore.getState().portError).toMatch(/q_halt/);
   });
 
   it('wraps long VTM code chains without node overlap, truncates title, and exports operational Markdown when rules4 is empty', () => {

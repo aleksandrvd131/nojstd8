@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ProjectSession, RuntimeStats } from '../types/turing';
 import { EXAMPLE_PROJECTS } from './exampleProjects';
-import { debouncedPersistStorage, deferredProjectStorage, safeStorage } from './storage';
+import { deferredProjectStorage, safeStorage } from './storage';
 import { TuringStoreState } from './types';
 import { createUiSlice } from './slices/uiSlice';
 import { createProjectSlice } from './slices/projectSlice';
@@ -10,13 +10,7 @@ import { createGraphSlice } from './slices/graphSlice';
 import { createRulesSlice, ALPHABET_PRESETS } from './slices/rulesSlice';
 import { createRuntimeSlice, getRuntimeStats, isPlaybackActive } from './slices/runtimeSlice';
 
-export {
-  ALPHABET_PRESETS,
-  safeStorage,
-  debouncedPersistStorage,
-  getRuntimeStats,
-  isPlaybackActive,
-};
+export { ALPHABET_PRESETS, safeStorage, getRuntimeStats, isPlaybackActive };
 export type { TuringStoreState } from './types';
 
 export const useTuringStore = create<TuringStoreState>()(
@@ -72,9 +66,7 @@ export const useTuringStore = create<TuringStoreState>()(
 export const useActiveProject = (): ProjectSession => {
   return useTuringStore((s) => {
     return (
-      s.projects.find((p) => p.id === s.activeProjectId) ||
-      s.projects[0] ||
-      EXAMPLE_PROJECTS[0]
+      s.projects.find((p) => p.id === s.activeProjectId) || s.projects[0] || EXAMPLE_PROJECTS[0]
     );
   });
 };

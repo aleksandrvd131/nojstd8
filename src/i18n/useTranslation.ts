@@ -11,7 +11,12 @@ function interpolate(template: string, values: readonly unknown[]): string {
 
 function makeTranslator(language: Language) {
   return (source: string, ...values: unknown[]): string =>
-    interpolate(language === 'en' && Object.prototype.hasOwnProperty.call(english, source) ? english[source] : source, values);
+    interpolate(
+      language === 'en' && Object.prototype.hasOwnProperty.call(english, source)
+        ? english[source]
+        : source,
+      values
+    );
 }
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -20,13 +25,22 @@ const messagePatterns = Object.entries(messages)
   .map(([source, translation]) => {
     const parts = source.split(/\{\d+\}/g).map(escapeRegExp);
     const ending = parts[parts.length - 1] ? '' : '$';
-    return { pattern: new RegExp(parts.join('(.*?)') + ending, 'g'), translation, argumentsCount: parts.length - 1 };
+    return {
+      pattern: new RegExp(parts.join('(.*?)') + ending, 'g'),
+      translation,
+      argumentsCount: parts.length - 1,
+    };
   });
 
 function translateMessageEnglish(message: string): string {
   if (Object.prototype.hasOwnProperty.call(messages, message)) return messages[message];
-  return messagePatterns.reduce((text, { pattern, translation, argumentsCount }) =>
-    text.replace(pattern, (...args) => interpolate(translation, args.slice(1, argumentsCount + 1))), message);
+  return messagePatterns.reduce(
+    (text, { pattern, translation, argumentsCount }) =>
+      text.replace(pattern, (...args) =>
+        interpolate(translation, args.slice(1, argumentsCount + 1))
+      ),
+    message
+  );
 }
 
 const translators = {

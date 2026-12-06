@@ -1,4 +1,12 @@
-# Keep generated dependency lockfiles out of the Graphify freshness corpus.
+# Keep the knowledge graph focused on application source code and build config.
+# Repo docs and coursework skills stay intact on disk, just excluded from the graph.
+skills/
+docs/
+graphify-out/
+index.html
+PROJECT_MAP.md
+CHECKLIST_ROADMAP.md
+README.md
 package-lock.json
-yarn.lock
-pnpm-lock.yaml
+*.docx
+*.pptx

@@ -9,39 +9,76 @@ import { autoLayoutGraph } from '../src/utils/autoLayout';
 import { useTuringStore } from '../src/store/useTuringStore';
 import type { TuringEdge, TuringNode } from '../src/types/turing';
 
-const [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'] = process.argv.slice(2);
-const size = Number(sizeArg), samples = Number(samplesArg);
-if (!Number.isSafeInteger(size) || size < 1 || !Number.isSafeInteger(samples) || samples < 1 ||
-    !['isolated', 'chain', 'grid', 'hub', 'loops'].includes(shape) ||
-    !['ports', 'route', 'drag', 'layout', 'compile', 'history', 'serialize'].includes(operation)) {
-  throw new Error('Usage: perf-graph.ts ports|route|drag|layout|compile|history|serialize isolated|chain|grid|hub|loops <positive nodes> [positive samples]');
+const [operation = 'ports', shape = 'chain', sizeArg = '100', samplesArg = '3'] =
+  process.argv.slice(2);
+const size = Number(sizeArg),
+  samples = Number(samplesArg);
+if (
+  !Number.isSafeInteger(size) ||
+  size < 1 ||
+  !Number.isSafeInteger(samples) ||
+  samples < 1 ||
+  !['isolated', 'chain', 'grid', 'hub', 'loops'].includes(shape) ||
+  !['ports', 'route', 'drag', 'layout', 'compile', 'history', 'serialize'].includes(operation)
+) {
+  throw new Error(
+    'Usage: perf-graph.ts ports|route|drag|layout|compile|history|serialize isolated|chain|grid|hub|loops <positive nodes> [positive samples]'
+  );
 }
 
 const columns = Math.ceil(Math.sqrt(size));
 const nodes: TuringNode[] = Array.from({ length: size }, (_, i) => ({
-  id: `n${i}`, type: 'operationNode',
-  position: shape === 'chain' ? { x: i * 250, y: 0 } : { x: (i % columns) * 250, y: Math.floor(i / columns) * 150 },
+  id: `n${i}`,
+  type: 'operationNode',
+  position:
+    shape === 'chain'
+      ? { x: i * 250, y: 0 }
+      : { x: (i % columns) * 250, y: Math.floor(i / columns) * 150 },
   measured: { width: 132, height: 52 },
   data: { label: `Node ${i}`, opType: i === 0 ? 'START' : i === size - 1 ? 'FINISH' : 'SHIFT_R' },
 }));
 const edges: TuringEdge[] = [];
 function add(source: number, target: number) {
   edges.push({
-    id: `e${edges.length}`, source: `n${source}`, target: `n${target}`,
-    data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: `r${edges.length}`, readSymbol: '*', isWildcard: true }] },
+    id: `e${edges.length}`,
+    source: `n${source}`,
+    target: `n${target}`,
+    data: {
+      mode: '4-tuple',
+      subMode: 'operational',
+      rules: [{ id: `r${edges.length}`, readSymbol: '*', isWildcard: true }],
+    },
   });
 }
 if (shape !== 'isolated') {
   for (let i = 1; i < size; i++) add(shape === 'hub' ? 0 : i - 1, i);
   if (shape === 'grid') for (let i = columns; i < size; i++) add(i - columns, i);
-  if (shape === 'loops') for (let i = 0; i < size; i += 5) { add(i, i); if (i > 0) add(i, i - 1); }
+  if (shape === 'loops')
+    for (let i = 0; i < size; i += 5) {
+      add(i, i);
+      if (i > 0) add(i, i - 1);
+    }
 }
 
 // Setup is excluded from timing: routing measures the router, not port resolution.
-const resolved = operation === 'route' || operation === 'drag' ? resolvePorts(nodes, edges).edges : [];
+const resolved =
+  operation === 'route' || operation === 'drag' ? resolvePorts(nodes, edges).edges : [];
 const store = useTuringStore.getState();
-const project = { ...store.getActiveProject(), id: 'perf-project', nodes, edges, rules4: [], rules5: [], subMachines: [] };
-if (operation === 'history') useTuringStore.setState({ projects: [project], activeProjectId: project.id, editorUndoStack: [], editorRedoStack: [] });
+const project = {
+  ...store.getActiveProject(),
+  id: 'perf-project',
+  nodes,
+  edges,
+  rules4: [],
+  subMachines: [],
+};
+if (operation === 'history')
+  useTuringStore.setState({
+    projects: [project],
+    activeProjectId: project.id,
+    editorUndoStack: [],
+    editorRedoStack: [],
+  });
 
 function run() {
   switch (operation) {
@@ -54,13 +91,19 @@ function run() {
     case 'drag': {
       const result = layoutWires(nodes, resolved, { interactive: operation === 'drag' });
       assert.equal(result.size, edges.length, 'all edges must have routes');
-      for (const wire of result.values()) assert.ok(wire.points.length >= 2 && wire.points.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
+      for (const wire of result.values())
+        assert.ok(
+          wire.points.length >= 2 &&
+            wire.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+        );
       break;
     }
     case 'layout': {
       const result = autoLayoutGraph(nodes, edges);
       assert.equal(result.length, nodes.length);
-      assert.ok(result.every(n => Number.isFinite(n.position.x) && Number.isFinite(n.position.y)));
+      assert.ok(
+        result.every((n) => Number.isFinite(n.position.x) && Number.isFinite(n.position.y))
+      );
       break;
     }
     case 'compile':
@@ -82,9 +125,15 @@ for (let i = 0; i < samples; i++) {
   durations.push(performance.now() - start);
 }
 durations.sort((a, b) => a - b);
-console.log(JSON.stringify({
-  operation, shape, nodes: nodes.length, edges: edges.length, samples,
-  milliseconds: durations.map(n => Math.round(n * 100) / 100),
-  medianMs: Math.round(durations[Math.floor(durations.length / 2)] * 100) / 100,
-  heapUsedMiB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024 * 100) / 100,
-}));
+console.log(
+  JSON.stringify({
+    operation,
+    shape,
+    nodes: nodes.length,
+    edges: edges.length,
+    samples,
+    milliseconds: durations.map((n) => Math.round(n * 100) / 100),
+    medianMs: Math.round(durations[Math.floor(durations.length / 2)] * 100) / 100,
+    heapUsedMiB: Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 100) / 100,
+  })
+);

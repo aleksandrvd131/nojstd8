@@ -1,8 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProjectSession } from '../types/turing';
-import { DEMO_PROJECT_1, DEMO_PROJECT_2, DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
+import { DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
 import { initRuntimeState } from '../engine/simulator';
-import { createDebouncedStorage, createDeferredJSONStorage, hasStoragePersistError, safeStorage, subscribeStoragePersistError } from './storage';
+import {
+  createDeferredJSONStorage,
+  hasStoragePersistError,
+  safeStorage,
+  subscribeStoragePersistError,
+} from './storage';
 import { useTuringStore } from './useTuringStore';
 import { handleDebuggerKeyboardShortcut } from '../hooks/useKeyboardShortcuts';
 
@@ -32,9 +37,15 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     const store = useTuringStore.getState();
     const original = store.getActiveProject().nodes;
     const moved = original.slice(0, 2);
-    store.onNodesChange(moved.map(node => ({
-      type: 'position', id: node.id, position: { x: node.position.x + 200, y: node.position.y }, dragging: false,
-    })), true);
+    store.onNodesChange(
+      moved.map((node) => ({
+        type: 'position',
+        id: node.id,
+        position: { x: node.position.x + 200, y: node.position.y },
+        dragging: false,
+      })),
+      true
+    );
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
     expect(store.getActiveProject().nodes[0].position.x).toBe(moved[0].position.x + 200);
     expect(store.getActiveProject().nodes[1].position.x).toBe(moved[1].position.x + 200);
@@ -44,7 +55,7 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
 
   it('inserts a wrapped 500-operation VTM fragment as one undoable edit', () => {
     const store = useTuringStore.getState();
-    store.createProject(undefined, undefined, 'Large VTM');
+    store.createProject('Large VTM');
     const original = store.getActiveProject();
     const code = Array(500).fill('r').join(' ');
     expect(store.insertVTMCode(code)).toBe(true);
@@ -53,22 +64,34 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(inserted.edges).toHaveLength(original.edges.length + 499);
     expect(inserted.rules4.length).toBeGreaterThan(0);
     const fragment = inserted.nodes.slice(original.nodes.length);
-    expect(new Set(fragment.map(node => node.position.y)).size).toBeGreaterThan(1);
-    expect(inserted.edges.slice(original.edges.length).every((edge, i) =>
-      edge.source === fragment[i].id && edge.target === fragment[i + 1].id)).toBe(true);
+    expect(new Set(fragment.map((node) => node.position.y)).size).toBeGreaterThan(1);
+    expect(
+      inserted.edges
+        .slice(original.edges.length)
+        .every((edge, i) => edge.source === fragment[i].id && edge.target === fragment[i + 1].id)
+    ).toBe(true);
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
     store.undoEditor();
     expect(store.getActiveProject().nodes).toEqual(original.nodes);
     store.redoEditor();
-    expect(store.getActiveProject()).toMatchObject({ nodes: inserted.nodes, edges: inserted.edges, rules4: inserted.rules4 });
+    expect(store.getActiveProject()).toMatchObject({
+      nodes: inserted.nodes,
+      edges: inserted.edges,
+      rules4: inserted.rules4,
+    });
   });
 
   it('defers serialization as well as storage writes and flushes the latest value', () => {
     vi.useFakeTimers();
     const setItem = vi.fn();
-    const storage = createDeferredJSONStorage<{ count: number }>({
-      getItem: () => null, setItem, removeItem: () => {},
-    }, 250);
+    const storage = createDeferredJSONStorage<{ count: number }>(
+      {
+        getItem: () => null,
+        setItem,
+        removeItem: () => {},
+      },
+      250
+    );
     const toJSON = vi.fn(() => ({ count: 2 }));
     const latest = { count: 2, toJSON };
     storage.setItem('project', { state: { count: 1 }, version: 0 });
@@ -78,7 +101,10 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(storage.getItem('project')).toMatchObject({ state: { count: 2 } });
     storage.flush();
     expect(toJSON).toHaveBeenCalledTimes(1);
-    expect(setItem).toHaveBeenCalledWith('project', JSON.stringify({ state: { count: 2 }, version: 0 }));
+    expect(setItem).toHaveBeenCalledWith(
+      'project',
+      JSON.stringify({ state: { count: 2 }, version: 0 })
+    );
     vi.useRealTimers();
   });
 
@@ -99,16 +125,24 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     input.dispatchEvent(key);
 
     expect(handleDebuggerKeyboardShortcut(key)).toBe(false);
-    expect(useTuringStore.getState().runtime.tape).toEqual(initRuntimeState(useTuringStore.getState().getActiveProject()).tape);
+    expect(useTuringStore.getState().runtime.tape).toEqual(
+      initRuntimeState(useTuringStore.getState().getActiveProject()).tape
+    );
   });
 
   it('copies selected nodes with only their internal edges and supports undo', () => {
     const project = useTuringStore.getState().getActiveProject();
     const edge = project.edges.find((e) => e.source !== e.target)!;
     const ids = [edge.source, edge.target];
-    useTuringStore.getState().onNodesChange(ids.map((id) => ({ id, type: 'select', selected: true })));
-    expect(handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'KeyC', ctrlKey: true }))).toBe(true);
-    expect(handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'KeyV', ctrlKey: true }))).toBe(true);
+    useTuringStore
+      .getState()
+      .onNodesChange(ids.map((id) => ({ id, type: 'select', selected: true })));
+    expect(
+      handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'KeyC', ctrlKey: true }))
+    ).toBe(true);
+    expect(
+      handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'KeyV', ctrlKey: true }))
+    ).toBe(true);
     const result = useTuringStore.getState().getActiveProject();
     const pasted = result.nodes.filter((n) => n.selected);
     expect(pasted).toHaveLength(2);
@@ -117,8 +151,19 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(addedEdges.length).toBeGreaterThan(0);
     expect(addedEdges.every((e) => pastedIds.has(e.source) && pastedIds.has(e.target))).toBe(true);
     const moved = pasted[0];
-    useTuringStore.getState().onNodesChange([{ id: moved.id, type: 'position', position: moved.position, dragging: true }]);
-    useTuringStore.getState().onNodesChange([{ id: moved.id, type: 'position', position: { x: moved.position.x + 50, y: moved.position.y }, dragging: false }]);
+    useTuringStore
+      .getState()
+      .onNodesChange([
+        { id: moved.id, type: 'position', position: moved.position, dragging: true },
+      ]);
+    useTuringStore.getState().onNodesChange([
+      {
+        id: moved.id,
+        type: 'position',
+        position: { x: moved.position.x + 50, y: moved.position.y },
+        dragging: false,
+      },
+    ]);
     useTuringStore.getState().undoEditor();
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(project.nodes.length);
   });
@@ -129,10 +174,19 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     const rule = edge.data!.rules[0];
     const before = edge.data!.rules.length;
     store.upsertOperationalEdgeRule({
-      edgeId: edge.id, sourceNodeId: edge.source, targetNodeId: edge.target,
-      readSymbol: rule.readSymbol, isWildcard: !!rule.isWildcard, isComplement: !!rule.isComplement,
+      edgeId: edge.id,
+      sourceNodeId: edge.source,
+      targetNodeId: edge.target,
+      readSymbol: rule.readSymbol,
+      isWildcard: !!rule.isWildcard,
+      isComplement: !!rule.isComplement,
     });
-    expect(useTuringStore.getState().getActiveProject().edges.find((e) => e.id === edge.id)!.data!.rules).toHaveLength(before);
+    expect(
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .edges.find((e) => e.id === edge.id)!.data!.rules
+    ).toHaveLength(before);
   });
 
   it('absorbs other conditions only on the transition receiving a wildcard', () => {
@@ -142,18 +196,30 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     const other = project.edges[1];
     const otherRules = JSON.stringify(other.data?.rules);
     store.upsertOperationalEdgeRule({
-      edgeId: edge.id, sourceNodeId: edge.source, targetNodeId: edge.target,
-      readSymbol: '*', isWildcard: true, isComplement: false,
+      edgeId: edge.id,
+      sourceNodeId: edge.source,
+      targetNodeId: edge.target,
+      readSymbol: '*',
+      isWildcard: true,
+      isComplement: false,
     });
     let updated = useTuringStore.getState().getActiveProject();
-    expect(updated.edges.find(e => e.id === edge.id)!.data!.rules).toMatchObject([{ readSymbol: '*', isWildcard: true }]);
-    expect(JSON.stringify(updated.edges.find(e => e.id === other.id)!.data?.rules)).toBe(otherRules);
+    expect(updated.edges.find((e) => e.id === edge.id)!.data!.rules).toMatchObject([
+      { readSymbol: '*', isWildcard: true },
+    ]);
+    expect(JSON.stringify(updated.edges.find((e) => e.id === other.id)!.data?.rules)).toBe(
+      otherRules
+    );
     store.upsertOperationalEdgeRule({
-      edgeId: edge.id, sourceNodeId: edge.source, targetNodeId: edge.target,
-      readSymbol: '0', isWildcard: false, isComplement: false,
+      edgeId: edge.id,
+      sourceNodeId: edge.source,
+      targetNodeId: edge.target,
+      readSymbol: '0',
+      isWildcard: false,
+      isComplement: false,
     });
     updated = useTuringStore.getState().getActiveProject();
-    expect(updated.edges.find(e => e.id === edge.id)!.data!.rules).toHaveLength(1);
+    expect(updated.edges.find((e) => e.id === edge.id)!.data!.rules).toHaveLength(1);
   });
 
   it('starts custom input after the last token unless a head position is specified', () => {
@@ -163,16 +229,27 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
   });
 
   it('starts legacy tapes after the word but preserves an explicitly saved zero position', () => {
-    const project = { ...useTuringStore.getState().getActiveProject(), initialTape: { 0: '1', 1: '0', 2: '1', 3: '1' }, initialHeadPosition: 0 };
+    const project = {
+      ...useTuringStore.getState().getActiveProject(),
+      initialTape: { 0: '1', 1: '0', 2: '1', 3: '1' },
+      initialHeadPosition: 0,
+    };
     expect(initRuntimeState(project).headPosition).toBe(4);
-    expect(initRuntimeState({ ...project, initialHeadPositionExplicit: true }).headPosition).toBe(0);
+    expect(initRuntimeState({ ...project, initialHeadPositionExplicit: true }).headPosition).toBe(
+      0
+    );
   });
 
   it('resets on Escape while the tape is focused, but not under a modal', () => {
     const strip = document.createElement('div');
     strip.dataset.tapeStrip = '';
     const key = () => {
-      const event = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true });
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
       strip.dispatchEvent(event);
       return event;
     };
@@ -184,7 +261,10 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(useTuringStore.getState().runtime.tape).toEqual({ '-1': '1', 0: '#', 1: '1' });
     expect(handleDebuggerKeyboardShortcut(key())).toBe(true);
     expect(useTuringStore.getState().runtime).toMatchObject({
-      headPosition, currentNodeId, stepCount: 0, status: 'idle',
+      headPosition,
+      currentNodeId,
+      stepCount: 0,
+      status: 'idle',
     });
     expect(useTuringStore.getState().runtime.tape).toEqual(tape);
     useTuringStore.getState().setHeadPosition(42);
@@ -198,10 +278,16 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     const store = useTuringStore.getState();
     store.updateActiveProject((project) => ({
       ...project,
-      edges: project.edges.map((edge, i) => i === 0 ? {
-        ...edge, sourceHandle: 'right', targetHandle: 'left',
-        data: { ...edge.data!, sourcePortMode: 'manual', targetPortMode: 'manual' },
-      } : edge),
+      edges: project.edges.map((edge, i) =>
+        i === 0
+          ? {
+              ...edge,
+              sourceHandle: 'right',
+              targetHandle: 'left',
+              data: { ...edge.data!, sourcePortMode: 'manual', targetPortMode: 'manual' },
+            }
+          : edge
+      ),
     }));
     const before = useTuringStore.getState().getActiveProject();
     store.applyAutoLayout();
@@ -212,8 +298,15 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(after.edges[0].source).toBe(before.edges[0].source);
     expect(after.edges[0].target).toBe(before.edges[0].target);
     store.undoEditor();
-    expect(useTuringStore.getState().getActiveProject().edges[0].data?.sourcePortMode).toBe('manual');
-    expect(useTuringStore.getState().getActiveProject().nodes.map((node) => node.position)).toEqual(before.nodes.map((node) => node.position));
+    expect(useTuringStore.getState().getActiveProject().edges[0].data?.sourcePortMode).toBe(
+      'manual'
+    );
+    expect(
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.map((node) => node.position)
+    ).toEqual(before.nodes.map((node) => node.position));
   });
 
   it('undoes and redoes node addition, deletion, and rule mutations', () => {
@@ -254,17 +347,32 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     const origPos = { ...store.getActiveProject().nodes[0].position };
 
     store.onNodesChange([
-      { id: targetId, type: 'position', position: { x: origPos.x + 20, y: origPos.y + 10 }, dragging: true },
+      {
+        id: targetId,
+        type: 'position',
+        position: { x: origPos.x + 20, y: origPos.y + 10 },
+        dragging: true,
+      },
     ]);
     store.onNodesChange([
-      { id: targetId, type: 'position', position: { x: origPos.x + 60, y: origPos.y + 30 }, dragging: true },
+      {
+        id: targetId,
+        type: 'position',
+        position: { x: origPos.x + 60, y: origPos.y + 30 },
+        dragging: true,
+      },
     ]);
     // Still dragging -> undo stack should not grow yet
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(0);
 
     // Drag finishes
     store.onNodesChange([
-      { id: targetId, type: 'position', position: { x: origPos.x + 100, y: origPos.y + 50 }, dragging: false },
+      {
+        id: targetId,
+        type: 'position',
+        position: { x: origPos.x + 100, y: origPos.y + 50 },
+        dragging: false,
+      },
     ]);
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
 
@@ -277,12 +385,16 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
   it('deletes a selected group and connected edges in one undo step', () => {
     const project = useTuringStore.getState().getActiveProject();
     const ids = project.nodes.slice(0, 2).map((node) => node.id);
-    useTuringStore.getState().onNodesChange(ids.map((id) => ({ id, type: 'select', selected: true })));
+    useTuringStore
+      .getState()
+      .onNodesChange(ids.map((id) => ({ id, type: 'select', selected: true })));
     const key = new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', cancelable: true });
     expect(handleDebuggerKeyboardShortcut(key)).toBe(true);
     const result = useTuringStore.getState().getActiveProject();
     expect(result.nodes.some((node) => ids.includes(node.id))).toBe(false);
-    expect(result.edges.some((edge) => ids.includes(edge.source) || ids.includes(edge.target))).toBe(false);
+    expect(
+      result.edges.some((edge) => ids.includes(edge.source) || ids.includes(edge.target))
+    ).toBe(false);
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
     useTuringStore.getState().undoEditor();
     expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(project.edges.length);
@@ -296,7 +408,6 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(cleared.nodes).toEqual([]);
     expect(cleared.edges).toEqual([]);
     expect(cleared.rules4).toEqual([]);
-    expect(cleared.rules5).toEqual([]);
     expect(cleared.alphabet).toEqual(before.alphabet);
     expect(cleared.testCases).toEqual(before.testCases);
     useTuringStore.getState().undoEditor();
@@ -319,7 +430,7 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
   });
 
   it('clears editor undo/redo history when switching projects', () => {
-    useTuringStore.getState().createProject(undefined, undefined, 'Вторая VTM');
+    useTuringStore.getState().createProject('Вторая VTM');
     const secondId = useTuringStore.getState().activeProjectId;
     useTuringStore.getState().addOperationNode('SHIFT_L', 'l');
     expect(useTuringStore.getState().editorUndoStack).toHaveLength(1);
@@ -331,41 +442,22 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(secondId).not.toBe(DEMO_PROJECT_3.id);
   });
 
-  it('coalesces rapid writes in createDebouncedStorage and supports flush()', () => {
-    vi.useFakeTimers();
-    const backing = new Map<string, string>();
-    const setSpy = vi.fn((k: string, v: string) => {
-      backing.set(k, v);
-    });
-    const debounced = createDebouncedStorage(
+  it('returns null without throwing when stored JSON is corrupted', () => {
+    const backing = new Map<string, string>([['k1', '{invalid json']]);
+    const storage = createDeferredJSONStorage(
       {
         getItem: (k) => backing.get(k) ?? null,
-        setItem: setSpy,
+        setItem: (k, v) => {
+          backing.set(k, v);
+        },
         removeItem: (k) => {
           backing.delete(k);
         },
       },
-      250
+      100
     );
 
-    debounced.setItem('k1', 'v1');
-    debounced.setItem('k1', 'v2');
-    debounced.setItem('k1', 'v3');
-
-    // Immediate getItem returns freshest pending value before flush
-    expect(debounced.getItem('k1')).toBe('v3');
-    expect(setSpy).not.toHaveBeenCalled();
-
-    vi.advanceTimersByTime(250);
-    expect(setSpy).toHaveBeenCalledTimes(1);
-    expect(setSpy).toHaveBeenCalledWith('k1', 'v3');
-
-    debounced.setItem('k1', 'v4');
-    debounced.flush();
-    expect(setSpy).toHaveBeenCalledTimes(2);
-    expect(backing.get('k1')).toBe('v4');
-
-    vi.useRealTimers();
+    expect(storage.getItem('k1')).toBeNull();
   });
 
   it('persists edge labelOffset across rule updates', () => {
@@ -402,9 +494,9 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
 
     // Should ignore Delete when a modal is open
     useTuringStore.setState({ isRuleModalOpen: true });
-    expect(
-      handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'Delete' }))
-    ).toBe(false);
+    expect(handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(
+      false
+    );
     expect(
       useTuringStore
         .getState()
@@ -414,9 +506,9 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
 
     // Close modal and press Delete
     useTuringStore.setState({ isRuleModalOpen: false });
-    expect(
-      handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'Delete' }))
-    ).toBe(true);
+    expect(handleDebuggerKeyboardShortcut(new KeyboardEvent('keydown', { code: 'Delete' }))).toBe(
+      true
+    );
 
     expect(
       useTuringStore
@@ -448,10 +540,6 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(handleDebuggerKeyboardShortcut(esc)).toBe(true);
     expect(useTuringStore.getState().isInspectorOpen).toBe(false);
     expect(useTuringStore.getState().runtime.stepCount).toBe(1);
-
-    // Keep legacy fixture references valid
-    expect(DEMO_PROJECT_1.mode).toBe('5-tuple');
-    expect(DEMO_PROJECT_2.mode).toBe('4-tuple');
   });
 
   it('deletes a selected edge on Delete even when Check/Tests dropdown is open unless focus is inside the dropdown', () => {
@@ -468,7 +556,11 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     dropdown.appendChild(innerBtn);
     document.body.appendChild(dropdown);
     try {
-      const blockedDel = new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', bubbles: true });
+      const blockedDel = new KeyboardEvent('keydown', {
+        key: 'Delete',
+        code: 'Delete',
+        bubbles: true,
+      });
       innerBtn.dispatchEvent(blockedDel);
       expect(handleDebuggerKeyboardShortcut(blockedDel)).toBe(false);
       expect(useTuringStore.getState().getActiveProject().edges).toHaveLength(edgesBefore);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_CALL_STACK_DEPTH,
   getConfigurationKey,
   initRuntimeState,
   runTestCase,
@@ -9,16 +10,11 @@ import {
 } from './simulator';
 import { validateMachine, validateMachineCached } from './validator';
 import {
-  assignNearestEdgeHandles,
-  buildEdgesFromRules,
   buildVTMCodeFragment,
   compileOperationalDiagramTo4Tuples,
   compileVTMCode,
   compileVTMCodeToNodesAndEdges,
-  convert4TupleTo5Tuple,
-  convert5TupleTo4Tuple,
   findFeedbackEdgeIds,
-  parseVTMCode,
   parseVTMCodeDetailed,
   prepareVTMCode,
   resolveVTMCode,
@@ -34,7 +30,6 @@ import {
 } from './exporter';
 import type {
   AlphabetConfig,
-  FiveTupleRule,
   FourTupleRule,
   OperationNodeData,
   ProjectSession,
@@ -54,7 +49,6 @@ function makeProject(overrides: Partial<ProjectSession> = {}): ProjectSession {
     alphabet: { symbols: ['0', '1', '#'], blankSymbol: 'λ' },
     nodes: [],
     edges: [],
-    rules5: [],
     rules4: [],
     initialTape: {},
     initialHeadPosition: 0,
@@ -79,21 +73,6 @@ function opNode(
     type: 'operationNode',
     position: { x, y },
     data: { label, opType, ...extra },
-  };
-}
-
-function stateNode(
-  id: string,
-  stateType: 'initial' | 'normal' | 'halt' | 'accept' | 'reject',
-  label = id,
-  x = 0,
-  y = 0
-): TuringNode {
-  return {
-    id,
-    type: 'stateNode',
-    position: { x, y },
-    data: { label, stateType },
   };
 }
 
@@ -126,12 +105,42 @@ function opEdge(
   };
 }
 
+/** Minimal reference 4-tuple VM to verify compiled 4-tuple rules match VTM simulation. */
+function runCompiled4Tuples(
+  rules: FourTupleRule[],
+  startState: string,
+  tapeInit: Record<number, string>,
+  headInit: number,
+  blank: string,
+  maxSteps = 200
+) {
+  let state = startState;
+  let head = headInit;
+  const tape: Record<number, string> = { ...tapeInit };
+  let steps = 0;
+  while (steps < maxSteps) {
+    const sym = tape[head] ?? blank;
+    const rule = rules.find((r) => r.fromState === state && r.readSymbol === sym);
+    if (!rule) break;
+    if (rule.command === 'L') head -= 1;
+    else if (rule.command === 'R') head += 1;
+    else if (rule.command !== 'N') tape[head] = rule.command;
+    state = rule.toState;
+    steps++;
+  }
+  return { state, head, tape, steps };
+}
+
 describe('simulator — tokenization, stepping, repeat, submachines, cycle detection & test runner', () => {
   it('tokenizeTapeInput matches longest multi-character symbols and handles blanks', () => {
     const alphabet: AlphabetConfig = { symbols: ['a', 'ab', 'abc', '0'], blankSymbol: 'λ' };
     expect(tokenizeTapeInput('', alphabet)).toEqual([]);
     expect(tokenizeTapeInput('abcab0aλ', alphabet)).toEqual(['abc', 'ab', '0', 'a', 'λ']);
-    expect(tokenizeTapeInput('xyz', { symbols: ['0', '1'], blankSymbol: '_' })).toEqual(['x', 'y', 'z']);
+    expect(tokenizeTapeInput('xyz', { symbols: ['0', '1'], blankSymbol: '_' })).toEqual([
+      'x',
+      'y',
+      'z',
+    ]);
   });
 
   it('initRuntimeState initializes tape map, head position, and detects missing entry node', () => {
@@ -157,18 +166,20 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     expect(customState.tape).toEqual({ 0: '1', 1: '0', 2: '1' });
   });
 
-  it('executes 5-tuple machine forward and steps back restoring full history', () => {
+  it('executes VTM forward and steps back restoring full history', () => {
     const proj = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
       nodes: [
-        stateNode('q0', 'initial', 'q0'),
-        stateNode('q1', 'normal', 'q1'),
-        stateNode('qf', 'accept', 'qf'),
+        opNode('s', 'START', 'START'),
+        opNode('w0', 'WRITE_SYM', '[0]', { symbolToWrite: '0' }),
+        opNode('r', 'SHIFT_R', 'r'),
+        opNode('w1', 'WRITE_SYM', '[1]', { symbolToWrite: '1' }),
+        opNode('f', 'FINISH', 'FINISH'),
       ],
-      rules5: [
-        { id: 'r1', fromState: 'q0', readSymbol: '1', writeSymbol: '0', move: 'R', toState: 'q1' },
-        { id: 'r2', fromState: 'q1', readSymbol: '0', writeSymbol: '1', move: 'N', toState: 'qf' },
+      edges: [
+        opEdge('e1', 's', 'w0', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e2', 'w0', 'r', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e3', 'r', 'w1', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e4', 'w1', 'f', [{ readSymbol: '*', isWildcard: true }]),
       ],
       initialTape: { 0: '1', 1: '0' },
       initialHeadPosition: 0,
@@ -178,60 +189,24 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     let rt = initRuntimeState(proj);
     const key0 = getConfigurationKey(rt, 'λ');
     rt = stepMachine(proj, rt);
-    expect(rt.currentNodeId).toBe('q1');
-    expect(rt.headPosition).toBe(1);
+    expect(rt.currentNodeId).toBe('w0');
+    rt = stepMachine(proj, rt);
     expect(rt.tape[0]).toBe('0');
-    expect(rt.stepCount).toBe(1);
     expect(getConfigurationKey(rt, 'λ')).not.toBe(key0);
-
+    rt = stepMachine(proj, rt);
+    expect(rt.headPosition).toBe(1);
+    rt = stepMachine(proj, rt);
+    expect(rt.tape[1]).toBe('1');
     rt = stepMachine(proj, rt);
     expect(rt.status).toBe('halted');
-    expect(rt.currentNodeId).toBe('qf');
-    expect(rt.tape[1]).toBe('1');
 
-    // Step back restores prior configurations cleanly
     rt = stepBackMachine(rt);
-    expect(rt.currentNodeId).toBe('q1');
     expect(rt.status).toBe('paused');
     expect(rt.tape[1]).toBe('0');
-
-    rt = stepBackMachine(rt);
-    expect(rt.currentNodeId).toBe('q0');
-    expect(rt.headPosition).toBe(0);
+    while (rt.history.length > 0) rt = stepBackMachine(rt);
+    expect(rt.currentNodeId).toBe('s');
     expect(rt.tape[0]).toBe('1');
-    // Stepping back when history is empty is a no-op
     expect(stepBackMachine(rt)).toBe(rt);
-  });
-
-  it('executes 4-tuple state-graph machine for move commands and write commands', () => {
-    const proj = makeProject({
-      mode: '4-tuple',
-      subMode: 'state-graph',
-      nodes: [
-        stateNode('q0', 'initial'),
-        stateNode('q1', 'normal'),
-        stateNode('qf', 'halt'),
-      ],
-      rules4: [
-        { id: 'r1', fromState: 'q0', readSymbol: '0', command: '1', toState: 'q1' },
-        { id: 'r2', fromState: 'q1', readSymbol: '1', command: 'L', toState: 'qf' },
-      ],
-      initialTape: { 0: '0' },
-      initialHeadPosition: 0,
-      initialHeadPositionExplicit: true,
-    });
-
-    let rt = initRuntimeState(proj);
-    rt = stepMachine(proj, rt);
-    expect(rt.currentNodeId).toBe('q1');
-    expect(rt.tape[0]).toBe('1');
-    expect(rt.headPosition).toBe(0);
-
-    rt = stepMachine(proj, rt);
-    expect(rt.status).toBe('halted');
-    expect(rt.currentNodeId).toBe('qf');
-    expect(rt.headPosition).toBe(-1);
-    expect(rt.visitedPositions).toEqual(expect.arrayContaining([0, -1]));
   });
 
   it('executes VTM SHIFT_R repeatCount, SEARCH_L, WRITE_SYM, and rule priority exact > complement > wildcard', () => {
@@ -259,27 +234,22 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     });
 
     let rt = initRuntimeState(proj);
-    // START -> sr2 (exact '0' wins over complement & wildcard)
     rt = stepMachine(proj, rt);
     expect(rt.currentNodeId).toBe('sr2');
-    // SHIFT_R repeatCount=2 performs both moves 0->2 in one tick and enters write
     rt = stepMachine(proj, rt);
     expect(rt.headPosition).toBe(2);
     expect(rt.currentNodeId).toBe('write');
-    // WRITE_SYM writes '1' at pos 2 and moves to sl1
     rt = stepMachine(proj, rt);
     expect(rt.tape[2]).toBe('1');
     expect(rt.currentNodeId).toBe('sl1');
-    // SEARCH_L scans left past non-blank cells to pos -1 in one tick and enters fin
     rt = stepMachine(proj, rt);
     expect(rt.headPosition).toBe(-1);
     expect(rt.currentNodeId).toBe('fin');
-    // Stepping on FINISH node halts the machine
     rt = stepMachine(proj, rt);
     expect(rt.status).toBe('halted');
   });
 
-  it('executes nested COMPLEX_MACHINE submachines with repeatCount and handles missing submachine error', () => {
+  it('executes nested COMPLEX_MACHINE submachines with repeatCount, conditional return routing, missing-edge halt & recursion guard', () => {
     const subMachine: SubMachine = {
       id: 'sub_inc',
       name: 'MarkAndRight',
@@ -316,11 +286,84 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
       inputTape: '00',
       expectedTape: '##',
       expectedHeadPos: 2,
-      expectedHalt: 'any',
     };
     const res = runTestCase(mainProj, tc);
     expect(res.status).toBe('passed');
     expect(res.lastActualTape).toBe('##');
+
+    // Conditional outgoing edges on COMPLEX_MACHINE must branch on the symbol AFTER submachine finishes
+    const branchProj = makeProject({
+      nodes: [
+        opNode('start', 'START', 'START'),
+        opNode('call', 'COMPLEX_MACHINE', 'F', { subMachineId: 'sub_inc' }),
+        opNode('w0', 'WRITE_SYM', '[0]', { symbolToWrite: '0' }),
+        opNode('w1', 'WRITE_SYM', '[1]', { symbolToWrite: '1' }),
+        opNode('fin', 'FINISH', 'FINISH'),
+      ],
+      edges: [
+        opEdge('e1', 'start', 'call', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e_if_0', 'call', 'w1', [{ readSymbol: '0' }]),
+        opEdge('e_if_1', 'call', 'w0', [{ readSymbol: '1' }]),
+        opEdge('e_f1', 'w1', 'fin', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e_f2', 'w0', 'fin', [{ readSymbol: '*', isWildcard: true }]),
+      ],
+      subMachines: [subMachine],
+    });
+    // Input "01": submachine writes '#' at 0 and moves right onto '1' -> must take e_if_1 -> write '0'
+    expect(
+      runTestCase(branchProj, { id: 'b1', name: 'branch1', inputTape: '01', expectedTape: '#0' })
+        .status
+    ).toBe('passed');
+    // Input "00": submachine writes '#' at 0 and moves right onto '0' -> must take e_if_0 -> write '1'
+    expect(
+      runTestCase(branchProj, { id: 'b2', name: 'branch0', inputTape: '00', expectedTape: '#1' })
+        .status
+    ).toBe('passed');
+
+    // COMPLEX_MACHINE with no outgoing edge must halt cleanly after returning (not self-loop)
+    const noExitProj = makeProject({
+      nodes: [
+        opNode('start', 'START', 'START'),
+        opNode('call', 'COMPLEX_MACHINE', 'F', { subMachineId: 'sub_inc' }),
+      ],
+      edges: [opEdge('e1', 'start', 'call', [{ readSymbol: '*', isWildcard: true }])],
+      subMachines: [subMachine],
+    });
+    const noExitRes = runTestCase(noExitProj, {
+      id: 'nx',
+      name: 'noExit',
+      inputTape: '0',
+      expectedTape: '#',
+    });
+    expect(noExitRes.status).toBe('passed');
+
+    // Direct recursion hits MAX_CALL_STACK_DEPTH error cleanly
+    const recSub: SubMachine = {
+      id: 'sub_rec',
+      name: 'Recursive',
+      nodes: [
+        opNode('rs', 'START', 'START'),
+        opNode('rr', 'SHIFT_R', 'r'),
+        opNode('rc', 'COMPLEX_MACHINE', 'Rec', { subMachineId: 'sub_rec' }),
+        opNode('rf', 'FINISH', 'FINISH'),
+      ],
+      edges: [
+        opEdge('re1', 'rs', 'rr', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('re2', 'rr', 'rc', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('re3', 'rc', 'rf', [{ readSymbol: '*', isWildcard: true }]),
+      ],
+    };
+    const recProj = makeProject({
+      nodes: [
+        opNode('start', 'START', 'START'),
+        opNode('call', 'COMPLEX_MACHINE', 'Rec', { subMachineId: 'sub_rec' }),
+      ],
+      edges: [opEdge('e1', 'start', 'call', [{ readSymbol: '*', isWildcard: true }])],
+      subMachines: [recSub],
+    });
+    const recRes = runTestCase(recProj, { id: 'rec', name: 'rec', inputTape: '' }, 5000);
+    expect(recRes.status).toBe('failed');
+    expect(recRes.errorMessage).toContain(String(MAX_CALL_STACK_DEPTH));
 
     // Missing submachine reports error cleanly
     const brokenProj = makeProject({
@@ -339,68 +382,61 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
 
   it('detects repeating configurations (cycle detection) and evaluates runTestCase pass/fail modes', () => {
     const loopingProj = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [stateNode('q0', 'initial'), stateNode('qf', 'halt')],
-      rules5: [
-        { id: 'r_loop', fromState: 'q0', readSymbol: 'λ', writeSymbol: 'λ', move: 'N', toState: 'q0' },
-      ],
+      nodes: [opNode('s', 'START', 'START')],
+      edges: [opEdge('e_loop', 's', 's', [{ readSymbol: '*', isWildcard: true }])],
     });
     let rt = initRuntimeState(loopingProj);
     rt = stepMachine(loopingProj, rt);
     expect(rt.status).toBe('error');
     expect(rt.statusMessage).toContain('зацикливание');
 
-    const tcLoop: TestCase = { id: 'tc1', name: 'loop', inputTape: '' };
-    const failedLoop = runTestCase(loopingProj, tcLoop);
+    const failedLoop = runTestCase(loopingProj, { id: 'tc1', name: 'loop', inputTape: '' });
     expect(failedLoop.status).toBe('failed');
     expect(failedLoop.errorMessage).toContain('зацикливание');
 
-    // Moving infinitely right without halting hits maxSteps timeout
     const infRight = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [stateNode('q0', 'initial')],
-      rules5: [
-        { id: 'r_r', fromState: 'q0', readSymbol: 'λ', writeSymbol: 'λ', move: 'R', toState: 'q0' },
+      nodes: [opNode('s', 'START', 'START'), opNode('r', 'SHIFT_R', 'r')],
+      edges: [
+        opEdge('e1', 's', 'r', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e2', 'r', 'r', [{ readSymbol: '*', isWildcard: true }]),
       ],
     });
     const failedMax = runTestCase(infRight, { id: 'tc2', name: 'max', inputTape: '' }, 25);
     expect(failedMax.status).toBe('failed');
     expect(failedMax.errorMessage).toContain('25');
 
-    // Accept / reject / headPos mismatch checks
-    const acceptProj = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [stateNode('q0', 'initial'), stateNode('qacc', 'accept')],
-      rules5: [
-        { id: 'r1', fromState: 'q0', readSymbol: '1', writeSymbol: '0', move: 'R', toState: 'qacc' },
+    const mismatchProj = makeProject({
+      nodes: [
+        opNode('s', 'START', 'START'),
+        opNode('w', 'WRITE_SYM', '[0]', { symbolToWrite: '0' }),
+        opNode('r', 'SHIFT_R', 'r'),
+        opNode('f', 'FINISH', 'FINISH'),
+      ],
+      edges: [
+        opEdge('e1', 's', 'w', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e2', 'w', 'r', [{ readSymbol: '*', isWildcard: true }]),
+        opEdge('e3', 'r', 'f', [{ readSymbol: '*', isWildcard: true }]),
       ],
     });
-    const mismatchRes = runTestCase(acceptProj, {
+    const mismatchRes = runTestCase(mismatchProj, {
       id: 'tc3',
       name: 'mismatch',
       inputTape: '1',
       expectedTape: '1',
       expectedHeadPos: 0,
-      expectedHalt: 'reject',
     });
     expect(mismatchRes.status).toBe('failed');
     expect(mismatchRes.errorMessage).toContain('Ожидалась лента');
     expect(mismatchRes.errorMessage).toContain('Ожидалась позиция головки');
-    expect(mismatchRes.errorMessage).toContain('reject');
   });
 });
 
 describe('validator — all diagnostic codes and cached invalidation', () => {
   it('flags alphabet blank collisions, reserved characters, duplicates, and unknown tape/test symbols', () => {
     const proj = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
       alphabet: { symbols: ['λ', 'R', '0', '0', '1'], blankSymbol: 'λ' },
-      nodes: [stateNode('q0', 'initial'), stateNode('qf', 'halt')],
-      rules5: [{ id: 'r1', fromState: 'q0', readSymbol: 'λ', writeSymbol: 'λ', move: 'N', toState: 'qf' }],
+      nodes: [opNode('s', 'START', 'START'), opNode('f', 'FINISH', 'FINISH')],
+      edges: [opEdge('e1', 's', 'f', [{ readSymbol: '*', isWildcard: true }])],
       initialTape: { 0: 'Z' },
       testCases: [{ id: 'tc1', name: 'bad sym', inputTape: '0Q', expectedTape: '0W' }],
     });
@@ -412,61 +448,19 @@ describe('validator — all diagnostic codes and cached invalidation', () => {
     expect(codes).toContain('unknown_initial_tape_symbols');
     expect(codes).toContain('unknown_test_symbols_tc1');
 
-    // Cache hit returns identical reference
     const first = validateMachineCached(proj);
     const second = validateMachineCached(proj);
     expect(second).toBe(first);
-  });
-
-  it('validates 5-tuple & 4-tuple state graphs: start/halt counts, terminal outgoing, determinism, reachability, completeness', () => {
-    const noStartOrHalt = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [stateNode('q1', 'normal'), stateNode('q2', 'normal')],
-    });
-    const ids1 = validateMachine(noStartOrHalt).map((i) => i.id);
-    expect(ids1).toContain('no_initial_state');
-    expect(ids1).toContain('no_halt_state');
-    expect(ids1).toContain('isolated_q1');
-
-    const conflictProj = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [
-        stateNode('q0a', 'initial'),
-        stateNode('q0b', 'initial'),
-        stateNode('qf', 'accept'),
-        stateNode('q_unreach', 'normal'),
-      ],
-      rules5: [
-        { id: 'r1', fromState: 'q0a', readSymbol: '0', writeSymbol: '1', move: 'R', toState: 'qf' },
-        { id: 'r2', fromState: 'q0a', readSymbol: '0', writeSymbol: '0', move: 'L', toState: 'q0b' },
-        { id: 'r_term', fromState: 'qf', readSymbol: 'λ', writeSymbol: 'λ', move: 'N', toState: 'q0a' },
-        { id: 'r_un', fromState: 'q_unreach', readSymbol: '1', writeSymbol: '1', move: 'N', toState: 'qf' },
-      ],
-      edges: buildEdgesFromRules(
-        [
-          { id: 'r1', fromState: 'q0a', readSymbol: '0', writeSymbol: '1', move: 'R', toState: 'qf' },
-          { id: 'r_term', fromState: 'qf', readSymbol: 'λ', writeSymbol: 'λ', move: 'N', toState: 'q0a' },
-          { id: 'r_un', fromState: 'q_unreach', readSymbol: '1', writeSymbol: '1', move: 'N', toState: 'qf' },
-        ],
-        '5-tuple',
-        'state-graph'
-      ),
-    });
-    const ids2 = validateMachine(conflictProj).map((i) => i.id);
-    expect(ids2).toContain('multiple_initial_states');
-    expect(ids2).toContain('non_det_q0a:::0');
-    expect(ids2).toContain('terminal_outgoing_qf');
-    expect(ids2).toContain('unreachable_q_unreach');
-    expect(ids2).toContain('incomplete_q0a');
   });
 
   it('validates VTM operational diagrams: START/FINISH, outgoing from FINISH, complement overlap, and submachine cycles', () => {
     const brokenSubA: SubMachine = {
       id: 'subA',
       name: 'SubA',
-      nodes: [opNode('sa_s', 'START', 'START'), opNode('sa_call', 'COMPLEX_MACHINE', 'B', { subMachineId: 'subB' })],
+      nodes: [
+        opNode('sa_s', 'START', 'START'),
+        opNode('sa_call', 'COMPLEX_MACHINE', 'B', { subMachineId: 'subB' }),
+      ],
       edges: [opEdge('e_ab', 'sa_s', 'sa_call', [{ readSymbol: '*', isWildcard: true }])],
     };
     const brokenSubB: SubMachine = {
@@ -527,28 +521,7 @@ describe('validator — all diagnostic codes and cached invalidation', () => {
   });
 });
 
-describe('transpiler — 5<->4 conversion, operational compilation, edges, feedback cycles & VTM parser', () => {
-  it('converts 5-tuple rules to 4-tuple (avoiding existing aux ID collisions) and back', () => {
-    const rules5: FiveTupleRule[] = [
-      { id: 'r_same', fromState: 'q0', readSymbol: '0', writeSymbol: '0', move: 'R', toState: 'q1' },
-      { id: 'r_stay', fromState: 'q0', readSymbol: '1', writeSymbol: '0', move: 'N', toState: 'q1' },
-      { id: 'r_both', fromState: 'q1', readSymbol: '0', writeSymbol: '1', move: 'L', toState: 'q2' },
-    ];
-    const { rules4: r4, auxiliaryNodes } = convert5TupleTo4Tuple(rules5, new Set(['q0', 'q1', 'q2', 'q_aux_1']));
-    expect(r4).toHaveLength(4);
-    expect(auxiliaryNodes.some((n) => n.id === 'q_aux_1')).toBe(false);
-    expect(r4.some((r) => r.toState === 'q_aux_1')).toBe(false);
-    expect(r4.some((r) => r.toState === 'q_aux_2')).toBe(true);
-
-    const directRules4: FourTupleRule[] = [
-      { id: 'a', fromState: 'q0', readSymbol: '0', command: '1', toState: 'q1' },
-      { id: 'b', fromState: 'q0', readSymbol: '1', command: 'R', toState: 'q2' },
-    ];
-    const backTo5 = convert4TupleTo5Tuple(directRules4);
-    expect(backTo5[0]).toMatchObject({ readSymbol: '0', writeSymbol: '1', move: 'N', toState: 'q1' });
-    expect(backTo5[1]).toMatchObject({ readSymbol: '1', writeSymbol: '1', move: 'R', toState: 'q2' });
-  });
-
+describe('transpiler — operational compilation, feedback cycles & VTM parser', () => {
   it('compiles operational diagram with repeatCount, SEARCH_R, complement and wildcard rules into 4-tuples', () => {
     const alphabet: AlphabetConfig = { symbols: ['0', '1'], blankSymbol: 'λ' };
     const nodes: TuringNode[] = [
@@ -567,57 +540,102 @@ describe('transpiler — 5<->4 conversion, operational compilation, edges, feedb
     ];
 
     const compiled = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet);
-    expect(compiled.some((r) => r.fromState === 's' && r.readSymbol === '0' && r.toState === 'r2')).toBe(true);
-    expect(compiled.some((r) => r.fromState === 's' && r.readSymbol === '1' && r.toState === 'f')).toBe(true);
-    expect(compiled.some((r) => r.fromState === 's' && r.readSymbol === 'λ' && r.toState === 'f')).toBe(true);
-    expect(compiled.some((r) => r.fromState === 'r2' && r.command === 'R' && r.toState === 'r2__repeat_1')).toBe(true);
-    // SEARCH_R leaves the starting cell, scans non-blanks, and exits on the next blank.
-    expect(compiled).toEqual(expect.arrayContaining([
-      expect.objectContaining({ fromState: 'sr', readSymbol: 'λ', command: 'R', toState: 'sr__scan' }),
-      expect.objectContaining({ fromState: 'sr__scan', readSymbol: '1', command: 'R', toState: 'sr__scan' }),
-      expect.objectContaining({ fromState: 'sr__scan', readSymbol: 'λ', command: 'N', toState: 'w' }),
-    ]));
+    expect(
+      compiled.some((r) => r.fromState === 's' && r.readSymbol === '0' && r.toState === 'r2')
+    ).toBe(true);
+    expect(
+      compiled.some((r) => r.fromState === 's' && r.readSymbol === '1' && r.toState === 'f')
+    ).toBe(true);
+    expect(
+      compiled.some((r) => r.fromState === 's' && r.readSymbol === 'λ' && r.toState === 'f')
+    ).toBe(true);
+    expect(
+      compiled.some(
+        (r) => r.fromState === 'r2' && r.command === 'R' && r.toState === 'r2__repeat_1'
+      )
+    ).toBe(true);
+    expect(compiled).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fromState: 'sr',
+          readSymbol: 'λ',
+          command: 'R',
+          toState: 'sr__scan',
+        }),
+        expect.objectContaining({
+          fromState: 'sr__scan',
+          readSymbol: '1',
+          command: 'R',
+          toState: 'sr__scan',
+        }),
+        expect.objectContaining({
+          fromState: 'sr__scan',
+          readSymbol: 'λ',
+          command: 'N',
+          toState: 'w',
+        }),
+      ])
+    );
   });
 
-  it('builds edges preserving handles/offsets, assigns nearest handles, and detects DFS feedback cycles', () => {
-    const rules4: FourTupleRule[] = [
-      { id: 'r1', fromState: 'q0', readSymbol: '0', command: 'R', toState: 'q1' },
-      { id: 'r2', fromState: 'q1', readSymbol: '1', command: 'L', toState: 'q0' },
+  it('compiles conditional post-SHIFT and post-WRITE branches to match VTM simulation semantics', () => {
+    const alphabet: AlphabetConfig = { symbols: ['0', '1'], blankSymbol: '_' };
+    const proj = makeProject({
+      alphabet,
+      nodes: [
+        opNode('s', 'START', 'START'),
+        opNode('r', 'SHIFT_R', 'r'),
+        opNode('w1', 'WRITE_SYM', '[1]', { symbolToWrite: '1' }),
+        opNode('w0', 'WRITE_SYM', '[0]', { symbolToWrite: '0' }),
+        opNode('f_a', 'FINISH', 'FINISH_A'),
+        opNode('f_b', 'FINISH', 'FINISH_B'),
+      ],
+      edges: [
+        opEdge('e1', 's', 'r', [{ readSymbol: '*', isWildcard: true }]),
+        // After SHIFT_R, branch on the NEW cell under head: '1' -> w0, '0' -> w1
+        opEdge('e_r_1', 'r', 'w0', [{ readSymbol: '1' }]),
+        opEdge('e_r_0', 'r', 'w1', [{ readSymbol: '0' }]),
+        // After WRITE_SYM writes '0', only the '0' edge matches -> f_a (never f_b)
+        opEdge('e_w0_a', 'w0', 'f_a', [{ readSymbol: '0' }]),
+        opEdge('e_w0_b', 'w0', 'f_b', [{ readSymbol: '1' }]),
+        opEdge('e_w1_b', 'w1', 'f_b', [{ readSymbol: '1' }]),
+      ],
+    });
+
+    const compiled = compileOperationalDiagramTo4Tuples(proj.nodes, proj.edges, alphabet);
+
+    // Tape "01", head=0: cell 0 is '0', cell 1 is '1'.
+    // SHIFT_R moves to pos 1 (sees '1') -> w0 writes '0' at pos 1 -> f_a.
+    let sim = initRuntimeState(proj, '01', 0);
+    for (let i = 0; i < 20 && sim.status !== 'halted'; i++) sim = stepMachine(proj, sim);
+    const vm1 = runCompiled4Tuples(compiled, 's', { 0: '0', 1: '1' }, 0, '_');
+    expect(sim.currentNodeId).toBe('f_a');
+    expect(vm1.state).toBe('f_a');
+    expect(vm1.tape[1]).toBe('0');
+
+    // Tape "10", head=0: cell 0 is '1', cell 1 is '0'.
+    // SHIFT_R moves to pos 1 (sees '0') -> w1 writes '1' at pos 1 -> f_b.
+    let sim2 = initRuntimeState(proj, '10', 0);
+    for (let i = 0; i < 20 && sim2.status !== 'halted'; i++) sim2 = stepMachine(proj, sim2);
+    const vm2 = runCompiled4Tuples(compiled, 's', { 0: '1', 1: '0' }, 0, '_');
+    expect(sim2.currentNodeId).toBe('f_b');
+    expect(vm2.state).toBe('f_b');
+    expect(vm2.tape[1]).toBe('1');
+  });
+
+  it('detects DFS feedback cycles', () => {
+    const nodes = [
+      opNode('s', 'START', 'START', {}, 0, 0),
+      opNode('r', 'SHIFT_R', 'r', {}, 300, 0),
     ];
-    const existing: TuringEdge[] = [
-      {
-        id: 'custom_e',
-        source: 'q0',
-        target: 'q1',
-        sourceHandle: 'right',
-        targetHandle: 'left',
-        type: 'customTransition',
-        data: {
-          mode: '4-tuple',
-          subMode: 'state-graph',
-          sourcePortMode: 'manual',
-          targetPortMode: 'manual',
-          labelOffset: { x: 10, y: -15 },
-          rules: [],
-        },
-      },
+    const edges = [
+      opEdge('e_fwd', 's', 'r', [{ readSymbol: '*', isWildcard: true }]),
+      opEdge('e_back', 'r', 's', [{ readSymbol: '*', isWildcard: true }]),
     ];
 
-    const built = buildEdgesFromRules(rules4, '4-tuple', 'state-graph', existing);
-    expect(built).toHaveLength(2);
-    const forward = built.find((e) => e.source === 'q0' && e.target === 'q1')!;
-    expect(forward.id).toBe('custom_e');
-    expect(forward.data?.isBiDirectional).toBe(true);
-    expect(forward.data?.labelOffset).toEqual({ x: 10, y: -15 });
-    expect(forward.sourceHandle).toBe('right');
-
-    const nodes = [stateNode('q0', 'initial', 'q0', 0, 0), stateNode('q1', 'normal', 'q1', 300, 0)];
-    const assigned = assignNearestEdgeHandles(nodes, built);
-    expect(assigned).toHaveLength(2);
-
-    const feedback = findFeedbackEdgeIds(nodes, built);
-    expect(feedback.has('edge_q1_q0')).toBe(true);
-    expect(feedback.has('custom_e')).toBe(false);
+    const feedback = findFeedbackEdgeIds(nodes, edges);
+    expect(feedback.has('e_back')).toBe(true);
+    expect(feedback.has('e_fwd')).toBe(false);
   });
 
   it('parses, prepares, resolves, and compiles VTM shorthand code across success and syntax error paths', () => {
@@ -639,7 +657,6 @@ describe('transpiler — 5<->4 conversion, operational compilation, edges, feedb
       'COMPLEX_MACHINE',
     ]);
     expect(preview.ops[0].repeatCount).toBe(2);
-    expect(parseVTMCode('r', alphabet)).toHaveLength(1);
 
     const bad = parseVTMCodeDetailed('^3 r^9999 ?unknown', alphabet);
     expect(bad.errors.length).toBe(3);
@@ -648,22 +665,22 @@ describe('transpiler — 5<->4 conversion, operational compilation, edges, feedb
     expect(frag.nodes).toHaveLength(7);
     expect(frag.edges).toHaveLength(6);
 
-    const directOps = compileVTMCodeToNodesAndEdges(preview.ops, alphabet, { idPrefix: 'c1', functions: [fn] });
+    const directOps = compileVTMCodeToNodesAndEdges(preview.ops, alphabet, {
+      idPrefix: 'c1',
+      functions: [fn],
+    });
     expect(directOps.nodes).toHaveLength(7);
     expect(directOps.rules4.length).toBeGreaterThan(0);
 
     const compiled = compileVTMCode('r 1', alphabet, { name: 'Write1' });
     expect(compiled.errors).toEqual([]);
     expect(compiled.projectName).toBe('Write1');
-    expect(compiled.nodes.map((n) => (n.data as OperationNodeData).opType)).toEqual([
-      'SHIFT_R',
-      'WRITE_SYM',
-    ]);
+    expect(compiled.nodes.map((n) => n.data.opType)).toEqual(['SHIFT_R', 'WRITE_SYM']);
   });
 });
 
 describe('exporter — JSON roundtrip, LaTeX/TikZ/PlantUML/Markdown generation', () => {
-  it('exports and re-imports project JSON with default hydration and validation on bad payloads', () => {
+  it('exports and re-imports VTM project JSON and rejects non-VTM or invalid payloads', () => {
     const proj = makeProject({
       nodes: [opNode('s', 'START', 'START'), opNode('f', 'FINISH', 'FINISH')],
       edges: [opEdge('e1', 's', 'f', [{ readSymbol: '0' }])],
@@ -685,15 +702,23 @@ describe('exporter — JSON roundtrip, LaTeX/TikZ/PlantUML/Markdown generation',
       nodes: [],
       edges: [],
     });
-    expect(importProjectFromJSON(minimalJson).subMode).toBe('state-graph');
+    expect(importProjectFromJSON(minimalJson).subMode).toBe('operational');
 
+    const legacy5Json = JSON.stringify({
+      id: 'old_5',
+      mode: '5-tuple',
+      alphabet: { symbols: ['0'], blankSymbol: '_' },
+      nodes: [],
+      edges: [],
+    });
+    expect(() => importProjectFromJSON(legacy5Json)).toThrow('VTM');
     expect(() => importProjectFromJSON('{bad json')).toThrow();
     expect(() => importProjectFromJSON(JSON.stringify({ name: 'Missing fields' }))).toThrow(
       'Некорректный формат'
     );
   });
 
-  it('escapes LaTeX special characters and renders LaTeX, TikZ, PlantUML, and Markdown across all machine modes', () => {
+  it('escapes LaTeX special characters and renders LaTeX, TikZ, PlantUML, and Markdown', () => {
     const escaped = escapeLatex('a_b #1 $2 % & \\ { }');
     expect(escaped).toContain('\\_');
     expect(escaped).toContain('\\#');
@@ -730,29 +755,6 @@ describe('exporter — JSON roundtrip, LaTeX/TikZ/PlantUML/Markdown generation',
 
     const mdOp = exportToMarkdown(opProj);
     expect(mdOp).toContain('### Таблица переходов машины Тьюринга: Ops_#1');
-    expect(mdOp).toContain('| Состояние $q$ | Символ $a$ | Команда $C$ | След. сост. $q\'$ |');
-
-    const proj5 = makeProject({
-      mode: '5-tuple',
-      subMode: 'state-graph',
-      nodes: [stateNode('q0', 'initial', 'q0'), stateNode('qa', 'accept', 'qa')],
-      rules5: [{ id: 'r5', fromState: 'q0', readSymbol: '1', writeSymbol: '0', move: 'L', toState: 'qa' }],
-      edges: [
-        {
-          id: 'e5',
-          source: 'q0',
-          target: 'qa',
-          type: 'customTransition',
-          data: {
-            mode: '5-tuple',
-            rules: [{ id: 'r5', readSymbol: '1', writeSymbol: '0', move: 'L' }],
-          },
-        },
-      ],
-    });
-    expect(exportToLaTeX(proj5)).toContain('5-кортежах');
-    expect(exportToTikZ(proj5)).toContain('1 -> 0, L');
-    expect(exportToPlantUML(proj5)).toContain('q0 --> qa : "1 -> 0, L"');
-    expect(exportToMarkdown(proj5)).toContain('Сдвиг $d$');
+    expect(mdOp).toContain("| Состояние $q$ | Символ $a$ | Команда $C$ | След. сост. $q'$ |");
   });
 });
