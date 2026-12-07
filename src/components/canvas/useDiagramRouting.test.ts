@@ -1,5 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { resolvePorts } from '../../engine/ports';
+import { layoutWires } from '../../engine/wireLayout';
 import type { TuringEdge, TuringNode } from '../../types/turing';
 import type { DiagramRoutingInput, DiagramRoutingOutput } from './diagramRouting.worker';
 import { useDiagramRouting } from './useDiagramRouting';
@@ -26,7 +28,19 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
     position: { x: i * 200, y: 0 },
     data: { label: `n${i}`, opType: 'SHIFT_R' },
   }));
-  const edges: TuringEdge[] = [{ id: 'e', source: 'n0', target: 'n1' }];
+  const edges: TuringEdge[] = [
+    {
+      id: 'e',
+      source: 'n0',
+      target: 'n1',
+      data: {
+        mode: '4-tuple',
+        subMode: 'operational',
+        rules: [{ id: 'rule', readSymbol: 'long-symbol' }],
+        labelOffset: { x: 8, y: 3 },
+      },
+    },
+  ];
   const { result, rerender, unmount } = renderHook(
     ({ id, geometry }) => useDiagramRouting(id, geometry, edges, false),
     { initialProps: { id: 'first', geometry: nodes } }
@@ -41,7 +55,7 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
   expect(worker.postMessage).toHaveBeenCalledTimes(1);
 
   const output: DiagramRoutingOutput = {
-    edges: [{ ...edges[0], sourceHandle: 'right' }],
+    edges: [{ sourceHandle: 'right' }],
     roles: new Map(),
     conflicts: new Set(),
     wires: new Map([
@@ -60,7 +74,18 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
   act(() => worker.finish(output));
   expect(result.current.pending).toBe(true);
   expect(result.current.wires).toBeUndefined();
-  expect(worker.postMessage).toHaveBeenLastCalledWith({ nodes: moved, edges, interactive: false });
+  const [request] = worker.postMessage.mock.lastCall!;
+  expect(request.interactive).toBe(false);
+  expect(request.nodes[0]).toMatchObject({ id: 'n0', position: moved[0].position });
+  expect(request.nodes[0]).not.toHaveProperty('data');
+  expect(request.edges[0].data?.rules).toEqual([{ readSymbol: 'long-symbol' }]);
+  expect(request.edges[0].data).not.toHaveProperty('labelOffset');
+  const workerPorts = resolvePorts(request.nodes, request.edges);
+  const originalPorts = resolvePorts(moved, edges);
+  expect(workerPorts.roles).toEqual(originalPorts.roles);
+  expect(layoutWires(request.nodes, workerPorts.edges)).toEqual(
+    layoutWires(moved, originalPorts.edges)
+  );
   act(() => worker.finish(output));
   expect(result.current.pending).toBe(false);
   expect(result.current.wires).toBe(output.wires);

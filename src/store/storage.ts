@@ -1,4 +1,5 @@
 import { PersistStorage, StateStorage, StorageValue } from 'zustand/middleware';
+import { shallow } from 'zustand/shallow';
 
 // Entries represent mutations that browser storage did not accept.
 // A null entry masks a stale browser value after an unsuccessful removal.
@@ -40,26 +41,28 @@ export const safeStorage: StateStorage = {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.setItem(name, value);
         memoryStorage.delete(name);
-        setStoragePersistFailed(false);
+        setStoragePersistFailed(memoryStorage.size > 0);
         return;
       }
     } catch {
-      // Fallback to in-memory storage when localStorage is unavailable or full
-      setStoragePersistFailed(true);
+      // Keep the new value accessible when browser storage rejects it.
     }
     memoryStorage.set(name, value);
+    if (typeof window !== 'undefined') setStoragePersistFailed(true);
   },
   removeItem: (name: string): void => {
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(name);
         memoryStorage.delete(name);
+        setStoragePersistFailed(memoryStorage.size > 0);
         return;
       }
     } catch {
       // Fallback to in-memory storage
     }
     memoryStorage.set(name, null);
+    if (typeof window !== 'undefined') setStoragePersistFailed(true);
   },
 };
 
@@ -76,9 +79,11 @@ function parseStoredJSON<T>(text: string | null): StorageValue<T> | null {
 // delays JSON.stringify itself until the write is actually flushed.
 export function createDeferredJSONStorage<T>(
   base: StateStorage = safeStorage,
-  delayMs = 250
+  delayMs = 250,
+  equalState?: (a: T, b: T) => boolean
 ): PersistStorage<T> & { flush: () => void } {
   const pending = new Map<string, StorageValue<T>>();
+  const lastScheduled = new Map<string, StorageValue<T>>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const flushKey = (name: string) => {
     const timer = timers.get(name);
@@ -100,6 +105,17 @@ export function createDeferredJSONStorage<T>(
         : parseStoredJSON<T>(stored);
     },
     setItem: (name, value) => {
+      if (equalState) {
+        const previous = lastScheduled.get(name);
+        if (
+          previous &&
+          previous.version === value.version &&
+          equalState(previous.state, value.state)
+        ) {
+          return;
+        }
+        lastScheduled.set(name, value);
+      }
       pending.set(name, value);
       const timer = timers.get(name);
       if (timer !== undefined) clearTimeout(timer);
@@ -115,6 +131,7 @@ export function createDeferredJSONStorage<T>(
       if (timer !== undefined) clearTimeout(timer);
       timers.delete(name);
       pending.delete(name);
+      lastScheduled.delete(name);
       return base.removeItem(name);
     },
     flush: () => {
@@ -123,8 +140,9 @@ export function createDeferredJSONStorage<T>(
   };
 }
 
-export const deferredProjectStorage =
-  createDeferredJSONStorage<Partial<import('./types').TuringStoreState>>();
+export const deferredProjectStorage = createDeferredJSONStorage<
+  Partial<import('./types').TuringStoreState>
+>(safeStorage, 250, shallow);
 
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeunload', () => {

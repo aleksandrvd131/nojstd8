@@ -19,6 +19,9 @@ export const messages: Readonly<Record<string, string>> = {
   'Шаг {0}: {1} -> перешли в {2}': 'Step {0}: {1} -> moved to {2}',
   'Шаг назад: вернулись на такт {0}.': 'Stepped back to tick {0}.',
   'Не найден START подмашины.': 'Submachine START node not found.',
+  "Повтор подмашины '{0}'.": "Repeating submachine '{0}'.",
+  'Поиск остановлен: бланк не найден за {0} ячеек.':
+    'Search stopped: no blank found within {0} cells.',
   "Возврат из подмашины '{0}' в узел '{1}'.": "Returned from submachine '{0}' to node '{1}'.",
   'Программа успешно завершена (узел FINISH).': 'Program completed successfully (FINISH node).',
   "Подмашина '{0}' не найдена.": "Submachine '{0}' not found.",

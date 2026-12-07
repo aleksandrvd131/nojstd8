@@ -249,6 +249,60 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     expect(rt.status).toBe('halted');
   });
 
+  it('records a terminal write, restores the incoming edge on rewind, and accepts a halt at the limit', () => {
+    const project = makeProject({
+      nodes: [
+        opNode('s', 'START', 'START'),
+        opNode('w', 'WRITE_SYM', '[1]', { symbolToWrite: '1' }),
+      ],
+      edges: [opEdge('sw', 's', 'w', [{ readSymbol: '*', isWildcard: true }])],
+    });
+    const before = stepMachine(project, initRuntimeState(project));
+    const halted = stepMachine(project, before);
+    expect(halted).toMatchObject({
+      status: 'halted',
+      stepCount: 2,
+      lastStep: { tapeChange: { position: 0, before: 'λ', after: '1' } },
+    });
+    expect(stepBackMachine(halted)).toMatchObject({
+      currentNodeId: 'w',
+      stepCount: 1,
+      activeEdgeId: 'sw',
+      tape: before.tape,
+    });
+    expect(stepBackMachine(halted, 2).stepCount).toBe(0);
+    expect(
+      runTestCase(
+        project,
+        { id: 'terminal', name: 'Terminal write', inputTape: '', expectedTape: '1' },
+        2
+      )
+    ).toMatchObject({ status: 'passed', lastStepsCount: 2 });
+  });
+
+  it('stops a search at the scan limit without taking a branch from a nonblank cell', () => {
+    const project = makeProject({
+      nodes: [
+        opNode('s', 'START', 'START'),
+        opNode('r', 'SEARCH_R', 'R'),
+        opNode('f', 'FINISH', 'FINISH'),
+      ],
+      edges: [
+        opEdge('sr', 's', 'r', [{ readSymbol: '*' }]),
+        opEdge('rf', 'r', 'f', [{ readSymbol: '*' }]),
+      ],
+      initialTape: Object.fromEntries(Array.from({ length: 100001 }, (_, index) => [index, '1'])),
+      initialHeadPositionExplicit: true,
+    });
+    const before = stepMachine(project, initRuntimeState(project));
+    expect(stepMachine(project, before)).toMatchObject({
+      status: 'error',
+      currentNodeId: 'r',
+      headPosition: 0,
+      statusMessage: expect.stringContaining('100000'),
+    });
+  });
+
   it('executes nested COMPLEX_MACHINE submachines with repeatCount, conditional return routing, missing-edge halt & recursion guard', () => {
     const subMachine: SubMachine = {
       id: 'sub_inc',
@@ -364,6 +418,16 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     const recRes = runTestCase(recProj, { id: 'rec', name: 'rec', inputTape: '' }, 5000);
     expect(recRes.status).toBe('failed');
     expect(recRes.errorMessage).toContain(String(MAX_CALL_STACK_DEPTH));
+    expect(() => exportToMarkdown(recProj, 'en')).toThrow(/recursive call/);
+    expect(() => exportToLaTeX(recProj, 'en')).toThrow(/recursive call/);
+    expect(
+      compileOperationalDiagramTo4Tuples(
+        recProj.nodes,
+        recProj.edges,
+        recProj.alphabet,
+        recProj.subMachines
+      ).some((rule) => rule.fromState.endsWith('__rc'))
+    ).toBe(false);
 
     // Missing submachine reports error cleanly
     const brokenProj = makeProject({
@@ -378,6 +442,15 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     rt = stepMachine(brokenProj, rt);
     expect(rt.status).toBe('error');
     expect(rt.statusMessage).toContain('не найдена');
+  });
+
+  it('finds feedback edges on a long chain without exhausting the call stack', () => {
+    const nodes = Array.from({ length: 12000 }, (_, index) => opNode(`n${index}`, 'SHIFT_R', 'r'));
+    const edges = nodes
+      .slice(1)
+      .map((node, index) => opEdge(`e${index}`, nodes[index].id, node.id, []));
+    edges.push(opEdge('back', nodes[nodes.length - 1].id, nodes[0].id, []));
+    expect(findFeedbackEdgeIds(nodes, edges)).toEqual(new Set(['back']));
   });
 
   it('detects repeating configurations (cycle detection) and evaluates runTestCase pass/fail modes', () => {

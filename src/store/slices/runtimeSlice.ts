@@ -20,15 +20,16 @@ export function isPlaybackActive(
 
 export function getRuntimeStats(project: ProjectSession, runtime: RuntimeState): RuntimeStats {
   const blank = project.alphabet.blankSymbol;
-  const indices = Object.keys(runtime.tape).map(Number);
-  const nonBlankIndices = indices.filter(
-    (i) => runtime.tape[i] !== undefined && runtime.tape[i] !== blank
-  );
-
-  const minTapeIndex =
-    indices.length > 0 ? Math.min(...indices, runtime.headPosition) : runtime.headPosition;
-  const maxTapeIndex =
-    indices.length > 0 ? Math.max(...indices, runtime.headPosition) : runtime.headPosition;
+  let minTapeIndex = runtime.headPosition;
+  let maxTapeIndex = runtime.headPosition;
+  let nonBlankCellsCount = 0;
+  for (const [key, symbol] of Object.entries(runtime.tape)) {
+    const position = Number(key);
+    if (!Number.isSafeInteger(position)) continue;
+    minTapeIndex = Math.min(minTapeIndex, position);
+    maxTapeIndex = Math.max(maxTapeIndex, position);
+    if (symbol !== undefined && symbol !== blank) nonBlankCellsCount++;
+  }
 
   const topFrame = runtime.callStack[runtime.callStack.length - 1];
   const activeSubMachine = project.subMachines?.find((m) => m.id === topFrame?.subMachineId);
@@ -58,7 +59,7 @@ export function getRuntimeStats(project: ProjectSession, runtime: RuntimeState):
     minTapeIndex,
     maxTapeIndex,
     tapeSpan: Math.max(1, maxTapeIndex - minTapeIndex + 1),
-    nonBlankCellsCount: nonBlankIndices.length,
+    nonBlankCellsCount,
     currentNodeId: runtime.currentNodeId,
     currentNodeLabel,
     currentNodeType,
@@ -182,8 +183,8 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     set({ runtime: nextRuntime, tapeError: null });
   },
 
-  stepBack: () => {
-    const prevRuntime = stepBackMachine(get().runtime);
+  stepBack: (steps) => {
+    const prevRuntime = stepBackMachine(get().runtime, steps);
     set({ runtime: prevRuntime, isRunning: false, isFastRunning: false, tapeError: null });
   },
 

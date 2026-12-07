@@ -1,4 +1,4 @@
-import type { TuringEdge, TuringNode } from '../types/turing';
+import type { CustomEdgeData, TuringEdge, TuringNode } from '../types/turing';
 
 export const sides = ['left', 'right', 'top', 'bottom'] as const;
 export type Side = (typeof sides)[number];
@@ -15,7 +15,12 @@ export const normals: Record<Side, Point> = {
 
 export const OPERATION_NODE_WIDTH = 108;
 
-export function nodeBox(node: TuringNode) {
+export type RoutingNode = Pick<TuringNode, 'id' | 'position' | 'width' | 'height' | 'measured'>;
+type PortEdge = Pick<TuringEdge, 'id' | 'source' | 'target' | 'sourceHandle' | 'targetHandle'> & {
+  data?: Pick<CustomEdgeData, 'sourcePortMode' | 'targetPortMode'> & Record<string, unknown>;
+};
+
+export function nodeBox(node: RoutingNode) {
   const width = node.measured?.width ?? node.width ?? OPERATION_NODE_WIDTH;
   const height = node.measured?.height ?? node.height ?? 52;
   return { ...node.position, width, height };
@@ -38,7 +43,7 @@ export function getCanvasBounds(nodes: TuringNode[]) {
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function pinnedSide(edge: TuringEdge, end: End): Side | undefined {
+export function pinnedSide(edge: PortEdge, end: End): Side | undefined {
   const value = edge[`${end}Handle`];
   return edge.data?.[`${end}PortMode`] !== 'auto' && sides.includes(value as Side)
     ? (value as Side)
@@ -47,10 +52,15 @@ export function pinnedSide(edge: TuringEdge, end: End): Side | undefined {
 
 type Endpoint = { index: number; end: End; pin?: Side; costs: number[] };
 
-export function resolvePorts(nodes: TuringNode[], edges: TuringEdge[]) {
+export function resolvePorts<Node extends RoutingNode, Edge extends PortEdge>(
+  nodes: Node[],
+  edges: Edge[]
+) {
   const boxes = new Map(nodes.map((n) => [n.id, nodeBox(n)]));
   const endpoints = new Map<string, Endpoint[]>();
-  const resolved = edges.map((e) => ({ ...e }));
+  const resolved: (Edge & Pick<PortEdge, 'sourceHandle' | 'targetHandle'>)[] = edges.map(
+    (edge) => ({ ...edge })
+  );
   const roles = new Map<string, Partial<Record<Side, Role>>>();
   const conflicts = new Set<string>();
   edges.forEach((edge, index) => {

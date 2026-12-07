@@ -46,7 +46,30 @@ export function useDiagramRouting(
       if (inFlight || !latest.current || latest.current === sent) return;
       inFlight = sent = latest.current;
       try {
-        worker.postMessage(inFlight);
+        const { nodes, edges, interactive } = inFlight;
+        worker.postMessage({
+          interactive,
+          nodes: nodes.map(({ id, position, width, height, measured }) => ({
+            id,
+            position,
+            width,
+            height,
+            measured,
+          })),
+          edges: edges.map(({ id, source, target, sourceHandle, targetHandle, data }) => ({
+            id,
+            source,
+            target,
+            sourceHandle,
+            targetHandle,
+            data: data && {
+              sourcePortMode: data.sourcePortMode,
+              targetPortMode: data.targetPortMode,
+              subMode: data.subMode,
+              rules: data.rules?.map(({ readSymbol }) => ({ readSymbol })),
+            },
+          })),
+        } satisfies DiagramRoutingInput);
       } catch {
         setWorkerFailed(true);
       }

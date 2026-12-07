@@ -1,5 +1,6 @@
 import { nodeBox, normals, type Side } from './ports';
-import type { TuringNode, TuringEdge } from '../types/turing';
+import type { CustomEdgeData, EdgeRuleItem, TuringEdge } from '../types/turing';
+import type { RoutingNode } from './ports';
 
 type Point = { x: number; y: number };
 type Box = ReturnType<typeof nodeBox>;
@@ -241,9 +242,18 @@ const anchor = (box: Box, side: Side, gap: number) => ({
   y: box.y + box.height / 2 + normals[side].y * (box.height / 2 + gap),
 });
 
+export type WireRoutingEdge = Pick<
+  TuringEdge,
+  'id' | 'source' | 'target' | 'sourceHandle' | 'targetHandle'
+> & {
+  data?: Pick<CustomEdgeData, 'sourcePortMode' | 'targetPortMode' | 'subMode'> & {
+    rules?: Pick<EdgeRuleItem, 'readSymbol'>[];
+  };
+};
+
 export function layoutWires(
-  nodes: TuringNode[],
-  edges: TuringEdge[],
+  nodes: RoutingNode[],
+  edges: WireRoutingEdge[],
   options: { interactive?: boolean } = {}
 ) {
   const boxes = new Map(nodes.map((n) => [n.id, nodeBox(n)]));

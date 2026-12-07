@@ -384,6 +384,46 @@ describe('DebuggerControls, ExportModal, HeaderNavbar & SessionManagerDrawer', (
     spyExportImg.mockRestore();
   });
 
+  it('shows branch and tape history and rewinds to the chosen tick', () => {
+    const active = useTuringStore.getState().getActiveProject();
+    const project: ProjectSession = {
+      ...active,
+      alphabet: { symbols: ['1'], blankSymbol: '_' },
+      initialTape: {},
+      initialHeadPosition: 0,
+      nodes: [
+        { id: 's', position: { x: 0, y: 0 }, data: { opType: 'START', label: 'START' } },
+        {
+          id: 'w',
+          position: { x: 0, y: 0 },
+          data: { opType: 'WRITE_SYM', label: '[1]', symbolToWrite: '1' },
+        },
+      ],
+      edges: [
+        {
+          id: 'sw',
+          source: 's',
+          target: 'w',
+          data: {
+            mode: '4-tuple',
+            subMode: 'operational',
+            rules: [{ id: 'blank', readSymbol: '_' }],
+          },
+        },
+      ],
+    };
+    useTuringStore.setState({ projects: [project], runtime: initRuntimeState(project) });
+    render(<DebuggerControls />);
+    fireEvent.click(screen.getByTitle('Один такт вперед [E]'));
+    fireEvent.click(screen.getByTitle('Один такт вперед [E]'));
+    fireEvent.click(screen.getByRole('button', { name: 'История выполнения' }));
+    expect(screen.getByText('Символ _ → условие _')).toBeInTheDocument();
+    expect(screen.getByText('Ячейка 0: _ → 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Вернуться к такту 1' }));
+    expect(useTuringStore.getState().runtime).toMatchObject({ stepCount: 1, tape: {} });
+    expect(screen.queryByText('Ячейка 0: _ → 1')).not.toBeInTheDocument();
+  });
+
   it('HeaderNavbar renames project inline, edits description, and SessionManagerDrawer filters & handles storage warnings', () => {
     render(
       <>
@@ -408,9 +448,11 @@ describe('DebuggerControls, ExportModal, HeaderNavbar & SessionManagerDrawer', (
     expect(screen.getAllByText('Renamed Header Project').length).toBeGreaterThanOrEqual(1);
 
     // Storage persistence error warning banner appears when localStorage throws
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('Quota exceeded', 'QuotaExceededError');
-    });
+    const setItemSpy = vi
+      .spyOn(Object.getPrototypeOf(window.localStorage), 'setItem')
+      .mockImplementation(() => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      });
     act(() => {
       safeStorage.setItem('quota-probe', 'value');
     });

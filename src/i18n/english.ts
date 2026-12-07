@@ -1,4 +1,10 @@
 const english: Readonly<Record<string, string>> = {
+  'История выполнения': 'Execution timeline',
+  'История пока пуста.': 'No steps recorded yet.',
+  'Такт {0}': 'Tick {0}',
+  'Вернуться к такту {0}': 'Rewind to tick {0}',
+  'Символ {0} → условие {1}': 'Symbol {0} → condition {1}',
+  'Ячейка {0}: {1} → {2}': 'Cell {0}: {1} → {2}',
   'Язык интерфейса': 'Interface language',
   Ошибки: 'Errors',
   Предупреждения: 'Warnings',

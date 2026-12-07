@@ -576,21 +576,27 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
   });
 
   it('tracks localStorage write errors and clears the flag on subsequent success', () => {
-    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
-      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
-    });
+    const spy = vi
+      .spyOn(Object.getPrototypeOf(window.localStorage), 'setItem')
+      .mockImplementationOnce(() => {
+        throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+      });
     const events: boolean[] = [];
     const unsub = subscribeStoragePersistError((failed) => events.push(failed));
     try {
       safeStorage.setItem('quota_test_key', 'val');
       expect(hasStoragePersistError()).toBe(true);
       expect(safeStorage.getItem('quota_test_key')).toBe('val');
+      safeStorage.setItem('other_key', 'saved');
+      expect(hasStoragePersistError()).toBe(true);
       safeStorage.setItem('quota_test_key', 'val2');
       expect(hasStoragePersistError()).toBe(false);
       expect(events).toEqual([true, false]);
     } finally {
       unsub();
       spy.mockRestore();
+      safeStorage.removeItem('quota_test_key');
+      safeStorage.removeItem('other_key');
     }
   });
 });

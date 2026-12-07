@@ -1,5 +1,5 @@
-import { ProjectSession, EdgeRuleItem, TuringNode, operationRepeatCount } from '../types/turing';
-import { compileOperationalDiagramTo4Tuples, isWildcardRule } from './transpiler';
+import { ProjectSession, TuringNode, operationRepeatCount } from '../types/turing';
+import { compileOperationalDiagramTo4Tuples, formatRuleCondition } from './transpiler';
 import type { Language } from '../store/types';
 
 const reportText = (language: Language) => (russian: string, english: string) =>
@@ -99,15 +99,33 @@ export function escapeLatex(text: string): string {
   });
 }
 
-function formatRuleCondition(r: EdgeRuleItem): string {
-  if (isWildcardRule(r)) return '*';
-  if (r.isComplement) return `¬${r.readSymbol}`;
-  return `${r.readSymbol}`;
+function compileReportRules(project: ProjectSession, language: Language) {
+  const text = reportText(language);
+  return compileOperationalDiagramTo4Tuples(
+    project.nodes,
+    project.edges,
+    project.alphabet,
+    project.subMachines,
+    (node, reason) => {
+      const label = node.data.label;
+      throw new Error(
+        reason === 'recursive'
+          ? text(
+              `Нельзя экспортировать рекурсивный вызов «${label}» в таблицу четвёрок.`,
+              `Cannot export recursive call “${label}” to a four-tuple table.`
+            )
+          : text(
+              `Нельзя экспортировать вызов «${label}»: подмашина или её START отсутствует.`,
+              `Cannot export call “${label}”: the submachine or its START node is missing.`
+            )
+      );
+    }
+  );
 }
 
 export function exportToLaTeX(project: ProjectSession, language: Language = 'ru'): string {
   const text = reportText(language);
-  const { alphabet, nodes, edges, subMachines } = project;
+  const { alphabet, nodes, edges } = project;
   const blank = escapeLatex(alphabet.blankSymbol);
   const symbols = alphabet.symbols.map(escapeLatex).join(', ');
   const states = nodes.map((n) => latexNodeLabel(n, true)).join(', ');
@@ -129,7 +147,7 @@ export function exportToLaTeX(project: ProjectSession, language: Language = 'ru'
   const tableHeader = (columns: string[]) =>
     `${columns.map((column) => `\\textbf{${column}}`).join(' & ')} \\\\ \\hline\n`;
 
-  const compiled = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines);
+  const compiled = compileReportRules(project, language);
   latex += `\\begin{table}[h!]\n\\centering\n`;
   latex += `\\begin{tabular}{|c|c|c|}\n\\hline\n`;
   latex += tableHeader([
@@ -231,13 +249,12 @@ export function exportToPlantUML(project: ProjectSession): string {
 
 export function exportToMarkdown(project: ProjectSession, language: Language = 'ru'): string {
   const text = reportText(language);
-  const { nodes, edges, alphabet, subMachines } = project;
   let md = `### ${text('Таблица переходов машины Тьюринга', 'Turing machine transition table')}: ${project.name}\n\n`;
   const state = text('Состояние', 'State');
   const symbol = text('Символ', 'Symbol');
   const nextState = text('След. сост.', 'Next state');
 
-  const effectiveRules4 = compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines);
+  const effectiveRules4 = compileReportRules(project, language);
   md += `| ${state} $q$ | ${symbol} $a$ | ${text('Команда', 'Command')} $C$ | ${nextState} $q'$ |\n`;
   md += `| :---: | :---: | :---: | :---: |\n`;
   for (const r of effectiveRules4) {

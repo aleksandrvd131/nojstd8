@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTuringStore } from '../../store/useTuringStore';
 import {
   Play,
@@ -29,6 +29,8 @@ export const DebuggerControls: React.FC = () => {
   const startRunning = useTuringStore((s) => s.startRunning);
   const pauseRunning = useTuringStore((s) => s.pauseRunning);
   const setExecutionSpeedMs = useTuringStore((s) => s.setExecutionSpeedMs);
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const timelineId = useId();
 
   const timerRef = useRef<number | null>(null);
 
@@ -90,7 +92,7 @@ export const DebuggerControls: React.FC = () => {
         {/* Step Back Button */}
         <button
           type="button"
-          onClick={stepBack}
+          onClick={() => stepBack()}
           disabled={runtime.history.length === 0}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           title={t('Шаг назад [Q]')}
@@ -204,6 +206,16 @@ export const DebuggerControls: React.FC = () => {
 
       {/* Right: Technical Metrics */}
       <div className="flex items-center gap-2 font-mono text-[11px]">
+        <button
+          type="button"
+          aria-expanded={timelineOpen}
+          aria-controls={timelineId}
+          onClick={() => setTimelineOpen(!timelineOpen)}
+          className="flex items-center gap-1.5 px-2 py-1 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        >
+          <Clock className="w-3 h-3" />
+          {t('История выполнения')}
+        </button>
         {runtime.callStack.length > 0 && (
           <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold">
             <Layers className="w-3 h-3" />
@@ -224,6 +236,55 @@ export const DebuggerControls: React.FC = () => {
             {runtime.visitedPositions.length}
           </strong>
         </div>
+      </div>
+      <div id={timelineId} hidden={!timelineOpen} className="w-full">
+        {timelineOpen &&
+          (runtime.history.length === 0 ? (
+            <p className="text-zinc-500 dark:text-zinc-400">{t('История пока пуста.')}</p>
+          ) : (
+            <ol className="max-h-40 overflow-auto divide-y divide-zinc-200 dark:divide-zinc-800 rounded border border-zinc-200 dark:border-zinc-800">
+              {[...runtime.history, runtime].reverse().map(({ stepCount, lastStep }, stepsBack) => (
+                <li
+                  key={stepCount}
+                  aria-current={stepsBack === 0 ? 'step' : undefined}
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2 py-1.5 text-zinc-700 dark:text-zinc-200"
+                >
+                  {stepsBack === 0 ? (
+                    <strong className="font-mono">{t('Такт {0}', stepCount)}</strong>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={t('Вернуться к такту {0}', stepCount)}
+                      onClick={() => stepBack(stepsBack)}
+                      className="font-mono text-sky-700 dark:text-sky-300 underline underline-offset-2"
+                    >
+                      {t('Такт {0}', stepCount)}
+                    </button>
+                  )}
+                  {lastStep && <span>{message(lastStep.message)}</span>}
+                  {lastStep?.branch && (
+                    <span className="font-mono">
+                      {t(
+                        'Символ {0} → условие {1}',
+                        lastStep.branch.symbol,
+                        lastStep.branch.condition
+                      )}
+                    </span>
+                  )}
+                  {lastStep?.tapeChange && (
+                    <span className="font-mono text-amber-700 dark:text-amber-300">
+                      {t(
+                        'Ячейка {0}: {1} → {2}',
+                        lastStep.tapeChange.position,
+                        lastStep.tapeChange.before,
+                        lastStep.tapeChange.after
+                      )}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ))}
       </div>
     </div>
   );

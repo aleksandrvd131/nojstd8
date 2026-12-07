@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { RightDrawer } from '../sidebar/RightDrawer';
 import {
@@ -40,20 +40,35 @@ export const ExportModal: React.FC = () => {
   const [imageTheme, setImageTheme] = useState<'light' | 'dark'>(theme);
   const [highlightCurrentStep, setHighlightCurrentStep] = useState(false);
 
-  if (!isExportModalOpen) return null;
+  const { content: exportContent, error: textExportError } = useMemo(() => {
+    let content = '';
+    try {
+      if (isExportModalOpen) {
+        switch (activeTab) {
+          case 'json':
+            content = exportProjectToJSON(project);
+            break;
+          case 'latex':
+            content = exportToLaTeX(project, language);
+            break;
+          case 'tikz':
+            content = exportToTikZ(project, language);
+            break;
+          case 'plantuml':
+            content = exportToPlantUML(project);
+            break;
+          case 'markdown':
+            content = exportToMarkdown(project, language);
+            break;
+        }
+      }
+      return { content };
+    } catch (error) {
+      return { content: '', error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [activeTab, isExportModalOpen, language, project]);
 
-  let exportContent = '';
-  if (activeTab === 'json') {
-    exportContent = exportProjectToJSON(project);
-  } else if (activeTab === 'latex') {
-    exportContent = exportToLaTeX(project, language);
-  } else if (activeTab === 'tikz') {
-    exportContent = exportToTikZ(project, language);
-  } else if (activeTab === 'plantuml') {
-    exportContent = exportToPlantUML(project);
-  } else if (activeTab === 'markdown') {
-    exportContent = exportToMarkdown(project, language);
-  }
+  if (!isExportModalOpen) return null;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(exportContent);
@@ -278,6 +293,10 @@ export const ExportModal: React.FC = () => {
               <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{exportError}</p>
             )}
           </div>
+        ) : textExportError ? (
+          <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
+            {textExportError}
+          </p>
         ) : (
           <>
             <div className="relative flex-1 overflow-hidden rounded border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 font-mono text-xs">

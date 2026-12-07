@@ -81,17 +81,21 @@ export const DiagramOverview = memo(function DiagramOverview({
       if (!mini && detailedNodes?.has(id)) continue;
       const { data } = box.node;
       const color =
-        data.opType === 'START' || data.stateType === 'initial'
-          ? '#10b981'
-          : data.opType === 'FINISH' || data.stateType === 'halt'
-            ? '#f59e0b'
-            : box.node.type === 'operationNode'
-              ? dark
-                ? '#a5b4fc'
-                : '#818cf8'
-              : dark
-                ? '#a1a1aa'
-                : '#a3a3a3';
+        !mini && box.node.selected
+          ? dark
+            ? 'rgba(125, 211, 252, 0.65)'
+            : 'rgba(14, 165, 233, 0.6)'
+          : data.opType === 'START' || data.stateType === 'initial'
+            ? '#10b981'
+            : data.opType === 'FINISH' || data.stateType === 'halt'
+              ? '#f59e0b'
+              : box.node.type === 'operationNode'
+                ? dark
+                  ? '#a5b4fc'
+                  : '#818cf8'
+                : dark
+                  ? '#a1a1aa'
+                  : '#a3a3a3';
       const path = cardsByColor.get(color) ?? new Path2D();
       path.rect(box.x, box.y, box.width, box.height);
       cardsByColor.set(color, path);

@@ -97,6 +97,18 @@
   stroke-linecap: round;
 }
 
+[data-bulk-selection] .react-flow__nodesselection-rect {
+  background: none;
+}
+
+[data-bulk-selection] .react-flow__node.selected [data-canvas-node-card] {
+  transition: none;
+}
+
+[data-bulk-drag] .react-flow__nodesselection-rect {
+  border-color: transparent;
+}
+
 /* Keep card dimensions and port positions stable when overview detail changes. */
 [data-compact-canvas]
   .react-flow__node:not(.selected)

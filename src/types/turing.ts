@@ -124,7 +124,21 @@ export interface ExecutionSnapshot {
   stepCount: number;
   visitedPositions: number[];
   callStack: CallStackFrame[];
-  recentConfigs?: string[];
+  recentConfigs?: ExecutionConfiguration[];
+  activeEdgeId?: string;
+  activeRuleId?: string;
+  lastStep?: ExecutionStep;
+}
+
+export interface ExecutionConfiguration {
+  control: string;
+  tape: string;
+}
+
+export interface ExecutionStep {
+  message: string;
+  branch?: { symbol: string; condition: string };
+  tapeChange?: { position: number; before: string; after: string };
 }
 
 export interface ValidationIssue {

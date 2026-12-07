@@ -195,7 +195,7 @@ export interface RuntimeSlice {
 
   resetExecution: () => void;
   stepForward: () => void;
-  stepBack: () => void;
+  stepBack: (steps?: number) => void;
   fastRun: () => void;
   startRunning: () => void;
   pauseRunning: () => void;

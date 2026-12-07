@@ -16,6 +16,7 @@ import {
   useStore,
   useStoreApi,
   useUpdateNodeInternals,
+  ViewportPortal,
   ReactFlowProvider,
   Connection,
   Position,
@@ -73,6 +74,7 @@ const defaultEdgeOptions = {
 const EMPTY_NODES: TuringNode[] = [];
 const EMPTY_EDGES: TuringEdge[] = [];
 const INSERTION_PAN_BUTTONS = [1];
+const BULK_DRAG_MIN_NODES = 32;
 
 const miniMapNodeColor = () => '#6366f1';
 
@@ -303,14 +305,32 @@ const TuringCanvasInner: React.FC = () => {
     });
   }, [edges, routedEdges, wires]);
   const draggedIds = dragPreview?.ids;
+  const bulkSelection = useMemo(() => {
+    let count = 0;
+    for (const node of nodes) {
+      if (!node.selected || node.hidden) continue;
+      count += 1;
+      if (count === BULK_DRAG_MIN_NODES) return true;
+    }
+    return false;
+  }, [nodes]);
+  const bulkDragNodes = useMemo(() => {
+    if (!draggedIds || draggedIds.size < BULK_DRAG_MIN_NODES) return undefined;
+    const moving = nodes.filter((node) => !node.hidden && draggedIds.has(node.id));
+    // Child coordinates are relative to their parent, so leave those gestures to React Flow.
+    if (moving.length < BULK_DRAG_MIN_NODES || moving.some((node) => node.parentId))
+      return undefined;
+    return moving.map((node) => ({ id: node.id, box: nodeBox(node) }));
+  }, [draggedIds, nodes]);
+  const liveDraggedIds = bulkDragNodes ? undefined : draggedIds;
   const previewEdges = useMemo(() => {
-    if (!draggedIds) return displayEdges;
+    if (!liveDraggedIds) return displayEdges;
     return displayEdges.map((edge) =>
-      edge.data?.wire && (draggedIds.has(edge.source) || draggedIds.has(edge.target))
+      edge.data?.wire && (liveDraggedIds.has(edge.source) || liveDraggedIds.has(edge.target))
         ? { ...edge, data: { ...edge.data, wire: undefined } }
         : edge
     );
-  }, [displayEdges, draggedIds]);
+  }, [displayEdges, liveDraggedIds]);
   const selectedEdgeId = useTuringStore((s) => s.selectedEdgeId);
   const selectedNodeId = useTuringStore((s) => s.selectedNodeId);
   const chosenEdge = edges.find((e) => e.id === selectedEdgeId);
@@ -383,6 +403,13 @@ const TuringCanvasInner: React.FC = () => {
   }, [canDrawOverview, flowStore, largeDiagram]);
   const compactCanvas = largeDiagram && detail !== 'full' && !showAllForExport;
   const overview = compactCanvas && detail === 'overview' && canDrawOverview;
+  const bulkOverview = overview && bulkSelection;
+  useEffect(() => {
+    if (!bulkOverview || flowStore.getState().nodesSelectionActive) return;
+    // Hidden view nodes still participate in React Flow's native group drag.
+    flowStore.setState({ nodesSelectionActive: true });
+    return () => flowStore.setState({ nodesSelectionActive: false });
+  }, [activeProjectId, bulkOverview, flowStore]);
   const { measuredIds, onNodesChange: handleNodesChange } = useCanvasMeasurements(
     activeProjectId,
     largeDiagram && !showAllForExport,
@@ -406,14 +433,30 @@ const TuringCanvasInner: React.FC = () => {
     });
   }, [nodes, largeDiagram, measuredIds, estimates, overview]);
   const previewNodes = useMemo(() => {
-    if (!dragPreview) return flowNodes;
+    // Keep React Flow's nodes and wires stationary while only the group outline moves.
+    if (!dragPreview || bulkDragNodes) return flowNodes;
     return flowNodes.map((node) => {
       const change = dragPreview.changes.get(node.id);
       return change
         ? { ...node, position: change.position ?? node.position, dragging: true }
         : node;
     });
-  }, [flowNodes, dragPreview]);
+  }, [flowNodes, dragPreview, bulkDragNodes]);
+  let bulkDragBounds;
+  if (bulkDragNodes && dragPreview) {
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const { id, box } of bulkDragNodes) {
+      const { x, y } = dragPreview.changes.get(id)?.position ?? box;
+      left = Math.min(left, x);
+      top = Math.min(top, y);
+      right = Math.max(right, x + box.width);
+      bottom = Math.max(bottom, y + box.height);
+    }
+    bulkDragBounds = { x: left, y: top, width: right - left, height: bottom - top };
+  }
   const scene = useMemo(
     () => (overview ? createOverviewScene(nodes, displayEdges) : undefined),
     [displayEdges, nodes, overview]
@@ -427,31 +470,43 @@ const TuringCanvasInner: React.FC = () => {
     const nodeIds = new Set<string>();
     const edgeIds = new Set<string>();
     for (const node of nodes) {
-      if (!node.hidden && (node.selected || node.id === selectedNodeId || draggedIds?.has(node.id)))
+      if (
+        !node.hidden &&
+        ((!bulkOverview && node.selected) ||
+          node.id === selectedNodeId ||
+          liveDraggedIds?.has(node.id))
+      )
         nodeIds.add(node.id);
     }
     for (const edge of edges) {
-      if (edge.hidden || !(edge.selected || edge.id === selectedEdgeId)) continue;
+      if (edge.hidden || !((!bulkOverview && edge.selected) || edge.id === selectedEdgeId))
+        continue;
       edgeIds.add(edge.id);
       nodeIds.add(edge.source);
       nodeIds.add(edge.target);
     }
     return { nodeIds, edgeIds };
-  }, [draggedIds, edges, nodes, overview, selectedEdgeId, selectedNodeId]);
-  const interactiveNodes = useMemo(
-    () =>
-      overviewDetails
-        ? previewNodes.filter((node) => overviewDetails.nodeIds.has(node.id))
-        : previewNodes,
-    [overviewDetails, previewNodes]
-  );
-  const interactiveEdges = useMemo(
-    () =>
-      overviewDetails
-        ? previewEdges.filter((edge) => overviewDetails.edgeIds.has(edge.id))
-        : previewEdges,
-    [overviewDetails, previewEdges]
-  );
+  }, [bulkOverview, edges, liveDraggedIds, nodes, overview, selectedEdgeId, selectedNodeId]);
+  const interactiveNodes = useMemo(() => {
+    if (!overviewDetails) return previewNodes;
+    const overviewNodes: TuringNode[] = [];
+    for (const node of previewNodes) {
+      if (overviewDetails.nodeIds.has(node.id)) overviewNodes.push(node);
+      else if (bulkOverview && node.selected && !node.hidden)
+        overviewNodes.push({ ...node, hidden: true });
+    }
+    return overviewNodes;
+  }, [bulkOverview, overviewDetails, previewNodes]);
+  const interactiveEdges = useMemo(() => {
+    if (!overviewDetails) return previewEdges;
+    const overviewEdges: TuringEdge[] = [];
+    for (const edge of previewEdges) {
+      if (overviewDetails.edgeIds.has(edge.id)) overviewEdges.push(edge);
+      else if (bulkOverview && edge.selected && !edge.hidden)
+        overviewEdges.push({ ...edge, hidden: true });
+    }
+    return overviewEdges;
+  }, [bulkOverview, overviewDetails, previewEdges]);
   const fitDiagram = useCallback(
     (duration = 300) => {
       const { width, height } = flowStore.getState();
@@ -773,6 +828,8 @@ const TuringCanvasInner: React.FC = () => {
       ref={canvasRef}
       data-compact-canvas={compactCanvas || undefined}
       data-canvas-overview={overview || undefined}
+      data-bulk-selection={bulkSelection || undefined}
+      data-bulk-drag={Boolean(bulkDragBounds) || undefined}
       onMouseDownCapture={startRectangleSelection}
       onMouseMove={updateInsertionPointer}
       onMouseLeave={() => setInsertionPointer(null)}
@@ -965,8 +1022,29 @@ const TuringCanvasInner: React.FC = () => {
                   dark={theme === 'dark'}
                   detailedNodes={overviewDetails.nodeIds}
                   detailedEdges={overviewDetails.edgeIds}
-                  drag={dragPreview?.changes}
+                  drag={bulkDragBounds ? undefined : dragPreview?.changes}
                 />
+              )}
+              {bulkDragBounds && (
+                <ViewportPortal>
+                  <svg
+                    aria-hidden="true"
+                    data-bulk-drag-outline=""
+                    className="pointer-events-none absolute left-0 top-0 overflow-visible"
+                    style={{ transform: `translate(${bulkDragBounds.x}px, ${bulkDragBounds.y}px)` }}
+                    width={bulkDragBounds.width}
+                    height={bulkDragBounds.height}
+                  >
+                    <rect
+                      width="100%"
+                      height="100%"
+                      className="fill-none stroke-sky-600 dark:stroke-sky-400"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                </ViewportPortal>
               )}
               {canvasBackground !== 'none' && !overview && (
                 <Background

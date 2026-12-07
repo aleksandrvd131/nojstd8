@@ -73,6 +73,23 @@ describe('project storage failures', () => {
     expect(base.removeItem).toHaveBeenCalledWith('project');
   });
 
+  it('does not reschedule an unchanged persisted state', () => {
+    vi.useFakeTimers();
+    const base = { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() };
+    const storage = createDeferredJSONStorage<number>(base, 250, Object.is);
+    storage.setItem('project', { state: 1 });
+    vi.advanceTimersByTime(200);
+    storage.setItem('project', { state: 1 });
+    vi.advanceTimersByTime(50);
+    expect(base.setItem).toHaveBeenCalledOnce();
+    storage.setItem('project', { state: 1 });
+    vi.advanceTimersByTime(250);
+    expect(base.setItem).toHaveBeenCalledOnce();
+    storage.setItem('project', { state: 2 });
+    vi.advanceTimersByTime(250);
+    expect(base.setItem).toHaveBeenLastCalledWith('project', '{"state":2}');
+  });
+
   it('keeps unsaved changes readable while browser storage is unavailable', () => {
     const key = 'offline-storage-project';
     const browserStorage = window.localStorage;

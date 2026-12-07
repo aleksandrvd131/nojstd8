@@ -61,11 +61,11 @@ export function useCanvasDrag(projectId: string, commit: GraphSlice['onNodesChan
           continue;
         }
         const drag = (dragRef.current ??= { changes: new Map(), ids: new Set(), frame: null });
-        if (!drag.changes.has(change.id)) drag.ids = new Set([...drag.ids, change.id]);
         drag.changes.set(change.id, { ...drag.changes.get(change.id), ...change });
         if (drag.frame === null) {
           drag.frame = requestAnimationFrame(() => {
             drag.frame = null;
+            if (drag.ids.size !== drag.changes.size) drag.ids = new Set(drag.changes.keys());
             setPreview({ projectId, changes: new Map(drag.changes), ids: drag.ids });
           });
         }

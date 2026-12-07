@@ -9,6 +9,7 @@ import {
   SubMachine,
   MAX_OPERATION_REPEAT,
   operationRepeatCount,
+  EdgeRuleItem,
 } from '../types/turing';
 
 export function isWildcardRule(r: {
@@ -21,23 +22,40 @@ export function isWildcardRule(r: {
   );
 }
 
+export function formatRuleCondition(rule: EdgeRuleItem): string {
+  if (isWildcardRule(rule)) return '*';
+  return rule.isComplement ? `¬${rule.readSymbol}` : rule.readSymbol;
+}
+
 export function findMatchingOperationalEdge(
   outgoing: TuringEdge[],
   sym: string
 ): TuringEdge | undefined {
-  return (
-    outgoing.find(
-      (e) =>
-        !e.data?.rules?.some(isWildcardRule) &&
-        e.data?.rules?.some((r) => !isWildcardRule(r) && !r.isComplement && r.readSymbol === sym)
-    ) ||
-    outgoing.find(
-      (e) =>
-        !e.data?.rules?.some(isWildcardRule) &&
-        e.data?.rules?.some((r) => !!r.isComplement && r.readSymbol !== sym)
-    ) ||
-    outgoing.find((e) => e.data?.rules?.some(isWildcardRule))
-  );
+  return findMatchingOperationalRule(outgoing, sym)?.edge;
+}
+
+export function findMatchingOperationalRule(
+  outgoing: TuringEdge[],
+  symbol: string
+): { edge: TuringEdge; rule: EdgeRuleItem } | undefined {
+  let complement;
+  let wildcard;
+  for (const edge of outgoing) {
+    const rules = edge.data?.rules ?? [];
+    const wildcardRule = rules.find(isWildcardRule);
+    if (wildcardRule) {
+      wildcard ??= { edge, rule: wildcardRule };
+      continue;
+    }
+
+    const exactRule = rules.find((rule) => !rule.isComplement && rule.readSymbol === symbol);
+    if (exactRule) return { edge, rule: exactRule };
+    if (!complement) {
+      const rule = rules.find((rule) => rule.isComplement && rule.readSymbol !== symbol);
+      if (rule) complement = { edge, rule };
+    }
+  }
+  return complement ?? wildcard;
 }
 
 /**
@@ -49,10 +67,34 @@ export function compileOperationalDiagramTo4Tuples(
   edges: TuringEdge[],
   alphabet: AlphabetConfig,
   subMachines: SubMachine[] = [],
-  statePrefix = '',
-  visitedSubMachineIds: Set<string> = new Set(),
-  returnTargetBySym?: Map<string, string>
+  reportUnsupportedCall?: (node: TuringNode, reason: 'recursive' | 'missing-start') => void
 ): FourTupleRule[] {
+  const rules4: FourTupleRule[] = [];
+  appendOperationalRules(
+    rules4,
+    nodes,
+    edges,
+    alphabet,
+    subMachines,
+    '',
+    new Set(),
+    undefined,
+    reportUnsupportedCall
+  );
+  return rules4;
+}
+
+function appendOperationalRules(
+  rules4: FourTupleRule[],
+  nodes: TuringNode[],
+  edges: TuringEdge[],
+  alphabet: AlphabetConfig,
+  subMachines: SubMachine[],
+  statePrefix: string,
+  visitedSubMachineIds: Set<string>,
+  returnTargetBySym: Map<string, string> | undefined,
+  reportUnsupportedCall?: (node: TuringNode, reason: 'recursive' | 'missing-start') => void
+) {
   // Expand repetitions only for compilation, never in the visual diagram.
   const expandedNodes: TuringNode[] = [];
   const expandedEdges: TuringEdge[] = [];
@@ -96,7 +138,6 @@ export function compileOperationalDiagramTo4Tuples(
     ...edges.map((edge) => ({ ...edge, source: lastIds.get(edge.source) ?? edge.source })),
   ];
 
-  const rules4: FourTupleRule[] = [];
   const allSymbols = [...alphabet.symbols, alphabet.blankSymbol];
   const prefixId = (id: string) => `${statePrefix}${id}`;
   const outgoingBySource = new Map<string, TuringEdge[]>();
@@ -135,9 +176,13 @@ export function compileOperationalDiagramTo4Tuples(
     }
 
     // Inline expansion for COMPLEX_MACHINE calls
-    if (data.opType === 'COMPLEX_MACHINE' && data.subMachineId) {
+    if (data.opType === 'COMPLEX_MACHINE') {
       const subMachine = subMachines.find((sm) => sm.id === data.subMachineId);
-      if (subMachine && !visitedSubMachineIds.has(subMachine.id)) {
+      if (subMachine && visitedSubMachineIds.has(subMachine.id)) {
+        reportUnsupportedCall?.(node, 'recursive');
+        continue;
+      }
+      if (subMachine) {
         const subStart = subMachine.nodes.find((n) => n.data.opType === 'START');
         if (subStart) {
           const nestedPrefix = `${fromId}__${subMachine.id}__`;
@@ -163,19 +208,22 @@ export function compileOperationalDiagramTo4Tuples(
 
           const nextVisited = new Set(visitedSubMachineIds);
           nextVisited.add(subMachine.id);
-          const inlinedRules = compileOperationalDiagramTo4Tuples(
+          appendOperationalRules(
+            rules4,
             subMachine.nodes,
             subMachine.edges,
             alphabet,
             subMachines,
             nestedPrefix,
             nextVisited,
-            callerReturnMap
+            callerReturnMap,
+            reportUnsupportedCall
           );
-          rules4.push(...inlinedRules);
           continue;
         }
       }
+      reportUnsupportedCall?.(node, 'missing-start');
+      continue;
     }
 
     if (data.opType === 'START') {
@@ -314,8 +362,6 @@ export function compileOperationalDiagramTo4Tuples(
       }
     }
   }
-
-  return rules4;
 }
 
 /** Find DFS back-edges so auto-layout can route cycles without distorting the forward flow. */
@@ -323,26 +369,33 @@ export function findFeedbackEdgeIds(nodes: TuringNode[], edges: TuringEdge[]): S
   const outgoing = new Map<string, TuringEdge[]>();
   const incomingCount = new Map(nodes.map((node) => [node.id, 0]));
   for (const edge of edges) {
-    outgoing.set(edge.source, [...(outgoing.get(edge.source) ?? []), edge]);
+    const adjacent = outgoing.get(edge.source);
+    if (adjacent) adjacent.push(edge);
+    else outgoing.set(edge.source, [edge]);
     incomingCount.set(edge.target, (incomingCount.get(edge.target) ?? 0) + 1);
   }
 
   const state = new Map<string, 0 | 1 | 2>();
   const feedback = new Set<string>();
-  const visit = (nodeId: string) => {
-    state.set(nodeId, 1);
-    for (const edge of outgoing.get(nodeId) ?? []) {
-      const targetState = state.get(edge.target) ?? 0;
-      if (targetState === 1) feedback.add(edge.id);
-      else if (targetState === 0) visit(edge.target);
-    }
-    state.set(nodeId, 2);
-  };
-
   const starts = nodes.filter((node) => node.data.opType === 'START');
   const roots = nodes.filter((node) => (incomingCount.get(node.id) ?? 0) === 0);
   for (const node of [...starts, ...roots, ...nodes]) {
-    if (!state.has(node.id)) visit(node.id);
+    if (state.has(node.id)) continue;
+    state.set(node.id, 1);
+    const stack = [{ id: node.id, nextEdge: 0 }];
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      const edge = outgoing.get(frame.id)?.[frame.nextEdge++];
+      if (!edge) {
+        state.set(frame.id, 2);
+        stack.pop();
+      } else if (state.get(edge.target) === 1) {
+        feedback.add(edge.id);
+      } else if (!state.has(edge.target)) {
+        state.set(edge.target, 1);
+        stack.push({ id: edge.target, nextEdge: 0 });
+      }
+    }
   }
   return feedback;
 }
