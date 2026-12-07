@@ -1,7 +1,6 @@
-import { nodeBox } from '../../engine/ports';
+import { getCanvasBounds, nodeBox } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import type { TuringEdge, TuringNode } from '../../types/turing';
-import { getCanvasBounds } from './canvasZoom';
 
 type Point = { x: number; y: number };
 

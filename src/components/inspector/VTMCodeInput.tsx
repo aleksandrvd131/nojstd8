@@ -15,9 +15,10 @@ const primaryButtonClass =
 const secondaryButtonClass =
   'w-full px-3 py-1.5 rounded text-xs font-medium border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:text-zinc-400 disabled:border-zinc-200 dark:disabled:border-zinc-800 dark:disabled:text-zinc-600';
 
-export const VTMCodeInput: React.FC<{ insertTarget?: VTMCodeInsertTarget }> = ({
-  insertTarget,
-}) => {
+export const VTMCodeInput: React.FC<{
+  getInsertTarget?: () => VTMCodeInsertTarget | undefined;
+  onInsertAndSelect?: () => void;
+}> = ({ getInsertTarget, onInsertAndSelect }) => {
   const { t, message: translateMessage } = useTranslation();
   const project = useActiveProject();
   const addVTMCode = useTuringStore((s) => s.addVTMCode);
@@ -70,7 +71,12 @@ export const VTMCodeInput: React.FC<{ insertTarget?: VTMCodeInsertTarget }> = ({
 
   const handleInsert = () => {
     if (!canInsert) return;
-    const ok = insertVTMCode(parsed.code, parsed, insertTarget);
+    const insertTarget = getInsertTarget?.();
+    const ok = insertVTMCode(parsed.code, parsed, insertTarget, !!onInsertAndSelect);
+    if (ok && onInsertAndSelect) {
+      onInsertAndSelect();
+      return;
+    }
     const attachedToNode = insertTarget && 'nodeId' in insertTarget;
     setMessage(
       ok

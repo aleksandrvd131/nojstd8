@@ -1,6 +1,6 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import { memo } from 'react';
-import { NodeProps } from '@xyflow/react';
+import type { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
 import { OPERATION_NODE_WIDTH } from '../../engine/ports';
 import { getRootExecutionNodeId } from '../../engine/simulator';
@@ -18,10 +18,17 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 
-export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
+interface OperationNodeCardProps {
+  id?: string;
+  nodeData: OperationNodeData;
+  selected?: boolean;
+}
+
+export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNodeCardProps) => {
   const { t } = useTranslation();
-  const nodeData = data as unknown as OperationNodeData;
-  const isCurrent = useTuringStore((s) => getRootExecutionNodeId(s.runtime) === id);
+  const isCurrent = useTuringStore(
+    (s) => id !== undefined && getRootExecutionNodeId(s.runtime) === id
+  );
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
   const subMachine = useTuringStore((s) => {
     if (!nodeData.subMachineId) return undefined;
@@ -112,7 +119,7 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
 
   return (
     <div
-      data-canvas-node-card=""
+      data-canvas-node-card={id === undefined ? undefined : ''}
       data-export-current-node={isCurrent ? '' : undefined}
       style={{ width: OPERATION_NODE_WIDTH }}
       className={clsx(
@@ -125,7 +132,7 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
         isFinish && 'outline outline-1 outline-offset-2 outline-rose-500/50'
       )}
     >
-      <NodePorts id={id} />
+      {id !== undefined && <NodePorts id={id} />}
       <div data-canvas-node-content="" className="flex items-center gap-1">
         <div className="flex-shrink-0">{badge.icon}</div>
         <div className="flex-1 min-w-0">
@@ -173,5 +180,11 @@ export const OperationNode = memo(({ id, data, selected }: NodeProps) => {
     </div>
   );
 });
+
+OperationNodeCard.displayName = 'OperationNodeCard';
+
+export const OperationNode = memo(({ id, data, selected }: NodeProps) => (
+  <OperationNodeCard id={id} nodeData={data as OperationNodeData} selected={selected} />
+));
 
 OperationNode.displayName = 'OperationNode';

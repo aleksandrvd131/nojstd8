@@ -1,10 +1,19 @@
 import type { ComponentProps } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, renderHook, screen, fireEvent, act, within } from '@testing-library/react';
+import {
+  render,
+  renderHook,
+  screen,
+  createEvent,
+  fireEvent,
+  act,
+  within,
+} from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
 import { useTuringStore } from '../store/useTuringStore';
 import { getRootExecutionEdgeId, initRuntimeState } from '../engine/simulator';
 import { buildVTMCodeFragment } from '../engine/transpiler';
+import { getCanvasBounds } from '../engine/ports';
 import { ProjectSession } from '../types/turing';
 import { RuleModal } from './canvas/RuleModal';
 import { NodeInspector } from './canvas/NodeInspector';
@@ -105,7 +114,7 @@ describe('React UI Components', () => {
         clientX: 450,
         clientY: 300,
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Присоединить код к узлу…' }));
       fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
       fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
 
@@ -138,6 +147,123 @@ describe('React UI Components', () => {
       expect(store.getActiveProject().edges).toHaveLength(0);
     }
   );
+
+  it.each([
+    ['l', 'SHIFT_L'],
+    ['r', 'SHIFT_R'],
+    ['L', 'SEARCH_L'],
+    ['R', 'SEARCH_R'],
+    ['[a]', 'WRITE_SYM'],
+    ['START', 'START'],
+    ['FINISH', 'FINISH'],
+  ])(
+    'previews and repeatedly places %s centered under the pointer until Escape',
+    (name, opType) => {
+      const store = useTuringStore.getState();
+      const before = store.getActiveProject().nodes.length;
+      const { container } = render(<TuringCanvas />);
+      const pane = container.querySelector('.react-flow__pane')!;
+      const insertButton = screen.getByRole('button', { name });
+
+      fireEvent.click(insertButton);
+      fireEvent.mouseMove(pane, { clientX: 410, clientY: 260 });
+      const preview = container.querySelector<HTMLElement>('.opacity-50[aria-hidden="true"]')!;
+      vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(356, 242, 108, 36));
+      expect(insertButton).toHaveAttribute('aria-pressed', 'true');
+      expect(preview).toBeVisible();
+      expect(preview.style.transform).toBe('scale(1) translate(-50%, -50%)');
+      expect(store.getActiveProject().nodes).toHaveLength(before);
+
+      fireEvent.click(pane, { clientX: 410, clientY: 260 });
+      fireEvent.click(pane, { clientX: 610, clientY: 260 });
+      expect(store.getActiveProject().nodes.slice(before)).toEqual([
+        expect.objectContaining({
+          position: { x: 356, y: 242 },
+          data: expect.objectContaining({ opType }),
+        }),
+        expect.objectContaining({
+          position: { x: 556, y: 242 },
+          data: expect.objectContaining({ opType }),
+        }),
+      ]);
+
+      fireEvent.keyDown(insertButton, { key: 'Escape' });
+      fireEvent.click(pane, { clientX: 810, clientY: 260 });
+      expect(insertButton).toHaveAttribute('aria-pressed', 'false');
+      expect(store.getActiveProject().nodes).toHaveLength(before + 2);
+    }
+  );
+
+  it('places an operation on the first click even if the pointer moves slightly', () => {
+    const store = useTuringStore.getState();
+    const before = store.getActiveProject().nodes.length;
+    const { container } = render(<TuringCanvas />);
+    const pane = container.querySelector('.react-flow__pane')!;
+    fireEvent.click(screen.getByRole('button', { name: 'l' }));
+
+    const down = createEvent.mouseDown(pane, { clientX: 410, clientY: 260 });
+    const up = createEvent.mouseUp(pane, { clientX: 412, clientY: 260 });
+    Object.defineProperty(down, 'view', { value: window });
+    Object.defineProperty(up, 'view', { value: window });
+    fireEvent(pane, down);
+    fireEvent.mouseMove(pane, { buttons: 1, clientX: 412, clientY: 260 });
+    fireEvent(pane, up);
+    fireEvent.click(pane, { clientX: 412, clientY: 260 });
+
+    expect(store.getActiveProject().nodes).toHaveLength(before + 1);
+  });
+
+  it('starts context-menu code at the right-click position even when the fragment overlaps a node', () => {
+    const store = useTuringStore.getState();
+    const nodeId = store.getActiveProject().nodes[0].id;
+    const before = store.getActiveProject().nodes.length;
+    store.onNodesChange([{ id: nodeId, type: 'position', position: { x: 10, y: 90 } }]);
+    render(<TuringCanvas />);
+
+    fireEvent.contextMenu(screen.getByTestId(`rf__node-${nodeId}`), { clientX: 20, clientY: 100 });
+    fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
+    fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
+
+    const { nodes, edges } = store.getActiveProject();
+    const [first, last] = nodes.slice(before);
+    expect(first.position).toEqual({ x: 20, y: 100 });
+    expect(edges.filter((edge) => edge.source === first.id || edge.target === first.id)).toEqual([
+      expect.objectContaining({ source: first.id, target: last.id }),
+    ]);
+  });
+
+  it('centers and selects the whole sequence after toolbar code insertion', () => {
+    const store = useTuringStore.getState();
+    const initial = store.getActiveProject();
+    store.onNodesChange([{ id: initial.nodes[0].id, type: 'select', selected: true }]);
+    const { container } = render(<TuringCanvas />);
+    const canvasBounds = new DOMRect(75, 85, 900, 600);
+    vi.spyOn(container.firstElementChild!, 'getBoundingClientRect').mockReturnValue(canvasBounds);
+    vi.spyOn(screen.getByTestId('rf__wrapper'), 'getBoundingClientRect').mockReturnValue(
+      canvasBounds
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Код' }));
+    fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
+
+    const { nodes, edges } = store.getActiveProject();
+    const inserted = nodes.slice(initial.nodes.length);
+    expect(inserted).toHaveLength(2);
+    const bounds = getCanvasBounds(inserted)!;
+    expect(bounds.x + bounds.width / 2).toBe(450);
+    expect(bounds.y + bounds.height / 2).toBe(300);
+    expect(nodes.filter((node) => node.selected)).toEqual(inserted);
+    expect(edges).toContainEqual(
+      expect.objectContaining({ source: inserted[0].id, target: inserted[1].id })
+    );
+    expect(screen.getByRole('button', { name: 'Выделение' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.queryByLabelText('Код')).not.toBeInTheDocument();
+  });
 
   it('defaults a new operational transition to Any', () => {
     const store = useTuringStore.getState();

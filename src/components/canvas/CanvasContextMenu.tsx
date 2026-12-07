@@ -16,6 +16,7 @@ interface CanvasContextMenuProps {
   onClose: () => void;
   onDeleteNode: (nodeId: string) => void;
   onOpenCodeAtContextMenu: () => void;
+  onOpenCodeAttachedToNode: () => void;
   onOpenFunctionDialog: (position: { x: number; y: number }) => void;
   onAddOperationAt: (opType: OperationalNodeType, label?: string, symbolToWrite?: string) => void;
 }
@@ -31,6 +32,7 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onClose,
   onDeleteNode,
   onOpenCodeAtContextMenu,
+  onOpenCodeAttachedToNode,
   onOpenFunctionDialog,
   onAddOperationAt,
 }) => {
@@ -68,6 +70,9 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             <div className={menuSeparator} />
             <button type="button" className={menuItemClass} onClick={onOpenCodeAtContextMenu}>
               {t('Ввести код…')}
+            </button>
+            <button type="button" className={menuItemClass} onClick={onOpenCodeAttachedToNode}>
+              {t('Присоединить код к узлу…')}
             </button>
           </>
         ) : (

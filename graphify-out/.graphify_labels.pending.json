@@ -1,9 +1,11 @@
 {
   "1": "ports.ts",
   "2": "eslint.config.js",
+  "4": "package.json",
+  "5": "wireLayoutReference.ts",
   "10": "TuringCanvas.tsx",
-  "11": "comprehensive.engine.test.ts",
+  "11": "types.ts",
   "19": "slicesAndHooks.test.ts",
   "27": "Project Optimization Audit (2026-11-30)",
-  "49": "turing.ts"
+  "49": "comprehensive.engine.test.ts"
 }

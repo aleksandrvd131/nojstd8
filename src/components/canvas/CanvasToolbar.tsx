@@ -25,7 +25,8 @@ interface CanvasToolbarProps {
   hasGraphContent: boolean;
   onRequestClearCanvas: () => void;
   firstAlphabetSymbol: string;
-  onAddOperationNode: (opType: OperationalNodeType, label?: string, symbolToWrite?: string) => void;
+  insertionType?: OperationalNodeType;
+  onChooseInsertion: (opType: OperationalNodeType, label: string, symbolToWrite?: string) => void;
   onToggleCodePanel: () => void;
   onAutoLayout: () => void;
   canUndo: boolean;
@@ -42,7 +43,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   hasGraphContent,
   onRequestClearCanvas,
   firstAlphabetSymbol,
-  onAddOperationNode,
+  insertionType,
+  onChooseInsertion,
   onToggleCodePanel,
   onAutoLayout,
   canUndo,
@@ -81,7 +83,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
 
       <button
         type="button"
-        onClick={() => onAddOperationNode('START', 'START')}
+        aria-pressed={insertionType === 'START'}
+        onClick={() => onChooseInsertion('START', 'START')}
         className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-800 transition-colors"
         title={t('Точка входа START')}
       >
@@ -90,7 +93,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
-        onClick={() => onAddOperationNode('SHIFT_L', 'l')}
+        aria-pressed={insertionType === 'SHIFT_L'}
+        onClick={() => onChooseInsertion('SHIFT_L', 'l')}
         className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
         title={t('Сдвиг влево на 1 ячейку (l)')}
       >
@@ -99,7 +103,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
-        onClick={() => onAddOperationNode('SHIFT_R', 'r')}
+        aria-pressed={insertionType === 'SHIFT_R'}
+        onClick={() => onChooseInsertion('SHIFT_R', 'r')}
         className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
         title={t('Сдвиг вправо на 1 ячейку (r)')}
       >
@@ -108,7 +113,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
-        onClick={() => onAddOperationNode('SEARCH_L', 'L')}
+        aria-pressed={insertionType === 'SEARCH_L'}
+        onClick={() => onChooseInsertion('SEARCH_L', 'L')}
         className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
         title={t('Поиск влево до пробела (L)')}
       >
@@ -117,7 +123,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
-        onClick={() => onAddOperationNode('SEARCH_R', 'R')}
+        aria-pressed={insertionType === 'SEARCH_R'}
+        onClick={() => onChooseInsertion('SEARCH_R', 'R')}
         className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
         title={t('Поиск вправо до пробела (R)')}
       >
@@ -126,8 +133,9 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
+        aria-pressed={insertionType === 'WRITE_SYM'}
         onClick={() =>
-          onAddOperationNode('WRITE_SYM', `[${firstAlphabetSymbol}]`, firstAlphabetSymbol)
+          onChooseInsertion('WRITE_SYM', `[${firstAlphabetSymbol}]`, firstAlphabetSymbol)
         }
         className="flex items-center gap-1 px-2 py-1 font-mono font-medium rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700 transition-colors"
         title={t('Запись символа')}
@@ -137,7 +145,8 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       </button>
       <button
         type="button"
-        onClick={() => onAddOperationNode('FINISH', 'FINISH')}
+        aria-pressed={insertionType === 'FINISH'}
+        onClick={() => onChooseInsertion('FINISH', 'FINISH')}
         className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 border border-rose-300 dark:border-rose-800 transition-colors"
         title={t('Точка останова FINISH')}
       >

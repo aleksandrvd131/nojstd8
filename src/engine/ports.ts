@@ -21,6 +21,23 @@ export function nodeBox(node: TuringNode) {
   return { ...node.position, width, height };
 }
 
+export function getCanvasBounds(nodes: TuringNode[]) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const node of nodes) {
+    if (node.hidden) continue;
+    const box = nodeBox(node);
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
+  if (!Number.isFinite(right - left) || !Number.isFinite(bottom - top)) return undefined;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 export function pinnedSide(edge: TuringEdge, end: End): Side | undefined {
   const value = edge[`${end}Handle`];
   return edge.data?.[`${end}PortMode`] !== 'auto' && sides.includes(value as Side)

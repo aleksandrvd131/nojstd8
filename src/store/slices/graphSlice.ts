@@ -12,7 +12,7 @@ import {
   createVTMCodeTransition,
   resolveVTMCode,
 } from '../../engine/transpiler';
-import { nodeBox, pinnedSide, resolvePorts } from '../../engine/ports';
+import { getCanvasBounds, nodeBox, pinnedSide, resolvePorts } from '../../engine/ports';
 import { initRuntimeState } from '../../engine/simulator';
 import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
@@ -500,7 +500,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       }));
     },
 
-    insertVTMCode: (code, preview, target) => {
+    insertVTMCode: (code, preview, target, selectFragment = false) => {
       const project = get().getActiveProject();
       if (project.subMode !== 'operational') {
         return false;
@@ -547,9 +547,14 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       } else if (target && 'position' in target) {
         shiftX = target.position.x - firstNode.position.x;
         shiftY = target.position.y - firstNode.position.y;
+      } else if (target && 'center' in target) {
+        const bounds = getCanvasBounds(fragment.nodes);
+        if (!bounds) return false;
+        shiftX = target.center.x - (bounds.x + bounds.width / 2);
+        shiftY = target.center.y - (bounds.y + bounds.height / 2);
       }
 
-      if (target) {
+      if (anchor) {
         shiftX = clearCodeInsertionSpace(
           fragment.nodes,
           existingNodes,
@@ -562,10 +567,21 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       const insertedNodes = fragment.nodes.map((node) => ({
         ...node,
         position: { x: node.position.x + shiftX, y: node.position.y + shiftY },
+        selected: selectFragment || node.selected,
       }));
 
-      const nodes = [...existingNodes, ...insertedNodes];
-      const edges = [...project.edges, ...fragment.edges];
+      const nodes = [
+        ...(selectFragment
+          ? existingNodes.map((node) => (node.selected ? { ...node, selected: false } : node))
+          : existingNodes),
+        ...insertedNodes,
+      ];
+      const edges = [
+        ...(selectFragment
+          ? project.edges.map((edge) => (edge.selected ? { ...edge, selected: false } : edge))
+          : project.edges),
+        ...fragment.edges,
+      ];
       const rules4 = compileOperationalDiagramTo4Tuples(
         nodes,
         edges,
@@ -581,7 +597,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         ),
         editorUndoStack: [...state.editorUndoStack.slice(-(MAX_EDITOR_HISTORY - 1)), snapshot],
         editorRedoStack: [],
-        selectedNodeId: insertedNodes[0]?.id ?? null,
+        selectedNodeId: selectFragment ? null : insertedNodes[0].id,
         selectedEdgeId: null,
       }));
 

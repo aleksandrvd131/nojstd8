@@ -138,6 +138,9 @@ const english: Readonly<Record<string, string>> = {
   Узел: 'Node',
   'Удалить узел': 'Delete node',
   'Ввести код…': 'Enter code…',
+  'Присоединить код к узлу…': 'Attach code to node…',
+  'ЛКМ — вставить · Esc — выйти из режима вставки':
+    'Left click to insert · Esc to exit insertion mode',
   Добавить: 'Add',
   Состояние: 'State',
   'Добавить функцию из проекта…': 'Add function from project…',

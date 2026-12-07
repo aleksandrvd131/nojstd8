@@ -19,22 +19,18 @@ import {
   ReactFlowProvider,
   Connection,
   Position,
+  type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
 import { isPlaybackActive, useActiveProject, useTuringStore } from '../../store/useTuringStore';
 import type { VTMCodeInsertTarget } from '../../store/types';
-import { nodeBox } from '../../engine/ports';
+import { getCanvasBounds, nodeBox } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import { useDiagramRouting } from './useDiagramRouting';
 import { useCanvasDrag } from './useCanvasDrag';
 import { useCanvasMeasurements } from './useCanvasMeasurements';
-import {
-  FIT_VIEW_PADDING,
-  getCanvasBounds,
-  getMinimumCanvasZoom,
-  MAX_CANVAS_ZOOM,
-} from './canvasZoom';
+import { FIT_VIEW_PADDING, getMinimumCanvasZoom, MAX_CANVAS_ZOOM } from './canvasZoom';
 import { DiagramOverview } from './DiagramOverview';
 import { createOverviewScene, hitOverview } from './overviewScene';
 import {
@@ -44,9 +40,9 @@ import {
   PortRoles,
   type PortRoleMap,
 } from './NodePorts';
-import { TuringNode, TuringEdge } from '../../types/turing';
+import { TuringNode, TuringEdge, type OperationNodeData } from '../../types/turing';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
-import { OperationNode } from './OperationNode';
+import { OperationNode, OperationNodeCard } from './OperationNode';
 import { CompactCanvas, CustomTransitionEdge } from './CustomTransitionEdge';
 import { RuleModal } from './RuleModal';
 import { NodeInspector } from './NodeInspector';
@@ -76,8 +72,36 @@ const defaultEdgeOptions = {
 
 const EMPTY_NODES: TuringNode[] = [];
 const EMPTY_EDGES: TuringEdge[] = [];
+const INSERTION_PAN_BUTTONS = [1];
 
 const miniMapNodeColor = () => '#6366f1';
+
+function OperationPreview({
+  operation,
+  position,
+  previewRef,
+}: {
+  operation: OperationNodeData;
+  position: XYPosition | null;
+  previewRef: React.Ref<HTMLDivElement>;
+}) {
+  const zoom = useStore((state) => state.transform[2]);
+  return (
+    <div
+      ref={previewRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute z-10 w-max origin-top-left opacity-50"
+      style={{
+        left: position?.x ?? 0,
+        top: position?.y ?? 0,
+        visibility: position ? undefined : 'hidden',
+        transform: `scale(${zoom}) translate(-50%, -50%)`,
+      }}
+    >
+      <OperationNodeCard nodeData={operation} />
+    </div>
+  );
+}
 
 function estimateFlowNode(node: TuringNode): TuringNode {
   const { width, height } = nodeBox(node);
@@ -458,6 +482,9 @@ const TuringCanvasInner: React.FC = () => {
   }, []);
   const selectionCleanup = React.useRef<(() => void) | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
+  const [insertion, setInsertion] = useState<OperationNodeData | null>(null);
+  const [insertionPointer, setInsertionPointer] = useState<XYPosition | null>(null);
+  const insertionPreviewRef = useRef<HTMLDivElement>(null);
   const [selectionRect, setSelectionRect] = useState<{
     x: number;
     y: number;
@@ -575,12 +602,14 @@ const TuringCanvasInner: React.FC = () => {
     [addOperationNode, contextMenu]
   );
 
-  const openCodeAtContextMenu = () => {
+  const openCodeAtContextMenu = (attachToNode = false) => {
     if (!contextMenu) return;
+    setInsertion(null);
     setCodePanel({
-      target: contextMenu.nodeId
-        ? { nodeId: contextMenu.nodeId }
-        : { position: { x: contextMenu.flowX, y: contextMenu.flowY } },
+      target:
+        attachToNode && contextMenu.nodeId
+          ? { nodeId: contextMenu.nodeId }
+          : { position: { x: contextMenu.flowX, y: contextMenu.flowY } },
     });
     setContextMenu(null);
   };
@@ -588,6 +617,8 @@ const TuringCanvasInner: React.FC = () => {
   // Re-fit view when switching active project
   useEffect(() => {
     setContextMenu(null);
+    setInsertion(null);
+    setInsertionPointer(null);
     setCodePanel((panel) => (panel?.target ? {} : panel));
     setFunctionPosition(null);
     selectionCleanup.current?.();
@@ -599,6 +630,49 @@ const TuringCanvasInner: React.FC = () => {
   }, [activeProjectId, fitDiagram]);
 
   useEffect(() => () => selectionCleanup.current?.(), []);
+
+  useEffect(() => {
+    if (!insertion) return;
+    const cancelInsertion = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setInsertion(null);
+      setInsertionPointer(null);
+    };
+    document.addEventListener('keydown', cancelInsertion, true);
+    return () => document.removeEventListener('keydown', cancelInsertion, true);
+  }, [insertion]);
+
+  const updateInsertionPointer = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!insertion) return;
+    if (!(event.target as Element).closest('.react-flow__renderer')) {
+      setInsertionPointer(null);
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setInsertionPointer({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  };
+
+  const placeOperation = (event: React.MouseEvent<HTMLDivElement>) => {
+    const preview = insertionPreviewRef.current;
+    if (
+      !insertion ||
+      !preview ||
+      event.button !== 0 ||
+      !(event.target as Element).closest('.react-flow__renderer')
+    ) {
+      return;
+    }
+    event.stopPropagation();
+    const { width, height } = preview.getBoundingClientRect();
+    const position = screenToFlowPosition({
+      x: event.clientX - width / 2,
+      y: event.clientY - height / 2,
+    });
+    addOperationNode(insertion.opType, insertion.label, insertion.symbolToWrite, position);
+    updateInsertionPointer(event);
+  };
 
   const startRectangleSelection = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!selectionMode || event.button !== 2) return;
@@ -700,11 +774,15 @@ const TuringCanvasInner: React.FC = () => {
       data-compact-canvas={compactCanvas || undefined}
       data-canvas-overview={overview || undefined}
       onMouseDownCapture={startRectangleSelection}
+      onMouseMove={updateInsertionPointer}
+      onMouseLeave={() => setInsertionPointer(null)}
+      onClickCapture={placeOperation}
       className="relative w-full h-full bg-zinc-100 dark:bg-black overflow-hidden"
     >
       <CanvasToolbar
         selectionMode={selectionMode}
         onToggleSelectionMode={() => {
+          setInsertion(null);
           setSelectionMode((value) => !value);
           setContextMenu(null);
         }}
@@ -723,8 +801,18 @@ const TuringCanvasInner: React.FC = () => {
           });
         }}
         firstAlphabetSymbol={firstAlphabetSymbol}
-        onAddOperationNode={addOperationNode}
-        onToggleCodePanel={() => setCodePanel((panel) => (panel ? null : {}))}
+        insertionType={insertion?.opType}
+        onChooseInsertion={(opType, label, symbolToWrite) => {
+          setSelectionMode(false);
+          setCodePanel(null);
+          setContextMenu(null);
+          setInsertionPointer(null);
+          setInsertion({ opType, label, symbolToWrite });
+        }}
+        onToggleCodePanel={() => {
+          setInsertion(null);
+          setCodePanel((panel) => (panel ? null : {}));
+        }}
         onAutoLayout={handleAutoLayout}
         canUndo={canUndoEditor}
         canRedo={canRedoEditor}
@@ -733,9 +821,11 @@ const TuringCanvasInner: React.FC = () => {
         chosenEdge={chosenEdge}
         onReconnectEdge={reconnectEdge}
       />
-      {selectionMode && (
+      {(selectionMode || insertion) && (
         <div className="pointer-events-none absolute bottom-3 left-14 z-10 rounded border border-zinc-300 bg-white/95 px-2 py-1 text-[11px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300">
-          {t('ПКМ — выделить · ЛКМ — переместить · Delete — удалить')}
+          {insertion
+            ? t('ЛКМ — вставить · Esc — выйти из режима вставки')
+            : t('ПКМ — выделить · ЛКМ — переместить · Delete — удалить')}
         </div>
       )}
       {selectionRect && (
@@ -791,7 +881,27 @@ const TuringCanvasInner: React.FC = () => {
               ×
             </button>
           </div>
-          <VTMCodeInput insertTarget={codePanel.target} />
+          <VTMCodeInput
+            getInsertTarget={() => {
+              if (codePanel.target) return codePanel.target;
+              const bounds = canvasRef.current?.getBoundingClientRect();
+              if (!bounds) return;
+              return {
+                center: screenToFlowPosition({
+                  x: bounds.left + bounds.width / 2,
+                  y: bounds.top + bounds.height / 2,
+                }),
+              };
+            }}
+            onInsertAndSelect={
+              codePanel.target
+                ? undefined
+                : () => {
+                    setCodePanel(null);
+                    setSelectionMode(true);
+                  }
+            }
+          />
         </div>
       )}
 
@@ -811,13 +921,17 @@ const TuringCanvasInner: React.FC = () => {
               onReconnectStart={(_, __, fixed) => {
                 moved.current = fixed === 'source' ? 'target' : 'source';
               }}
-              edgesReconnectable
+              edgesReconnectable={!insertion}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               defaultEdgeOptions={defaultEdgeOptions}
-              nodesDraggable={true}
-              nodesConnectable={true}
-              elementsSelectable={true}
+              nodesDraggable={!insertion}
+              nodesConnectable={!insertion}
+              elementsSelectable={!insertion}
+              // Pan gestures swallow clicks if the pointer moves between press and release.
+              panOnDrag={insertion ? INSERTION_PAN_BUTTONS : true}
+              panActivationKeyCode={insertion ? null : 'Space'}
+              zoomOnDoubleClick={!insertion}
               connectionMode={ConnectionMode.Loose}
               connectionLineType={ConnectionLineType.SmoothStep}
               connectionLineStyle={{ stroke: '#2563eb', strokeWidth: 2.5 }}
@@ -896,6 +1010,13 @@ const TuringCanvasInner: React.FC = () => {
           </PortRoles.Provider>
         </PortInternalsUpdate.Provider>
       </CompactCanvas.Provider>
+      {insertion && !showAllForExport && (
+        <OperationPreview
+          operation={insertion}
+          position={contextMenu ? null : insertionPointer}
+          previewRef={insertionPreviewRef}
+        />
+      )}
       {pending && (
         <div
           role="status"
@@ -915,7 +1036,8 @@ const TuringCanvasInner: React.FC = () => {
             setSelectedNodeId(null);
             setContextMenu(null);
           }}
-          onOpenCodeAtContextMenu={openCodeAtContextMenu}
+          onOpenCodeAtContextMenu={() => openCodeAtContextMenu()}
+          onOpenCodeAttachedToNode={() => openCodeAtContextMenu(true)}
           onOpenFunctionDialog={(position) => {
             setFunctionProjectId(functionSources[0]?.id ?? '');
             setFunctionCode(suggestedFunctionCode ?? '');
