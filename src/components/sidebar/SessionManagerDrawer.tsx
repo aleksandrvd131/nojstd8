@@ -366,10 +366,8 @@ export const SessionManagerDrawer: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Badges / Stats */}
+                {/* Project stats */}
                 <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-500">
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">VTM</span>
-                  <span>•</span>
                   <span>
                     {p.nodes.length} {t('узлов')}
                   </span>

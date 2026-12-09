@@ -72,9 +72,9 @@
     "semantic_hash": ""
   },
   "src/components/navbar/HeaderNavbar.tsx": {
-    "mtime": 1796634079.785759,
-    "seen": 1796635424.0051622,
-    "ast_hash": "57296f3c8d2c454dc8d858f7d353dfe8",
+    "mtime": 1796820474.6887388,
+    "seen": 1796820872.7240195,
+    "ast_hash": "23e347fcaa99794b67461f02d8c3b6cc",
     "semantic_hash": ""
   },
   "src/components/sidebar/AlphabetBuilder.tsx": {
@@ -84,9 +84,9 @@
     "semantic_hash": ""
   },
   "src/components/sidebar/SessionManagerDrawer.tsx": {
-    "mtime": 1796634079.785759,
-    "seen": 1796635424.0051644,
-    "ast_hash": "63017bd6aca84ea0205df04cd21b8601",
+    "mtime": 1796820474.7087388,
+    "seen": 1796820872.724027,
+    "ast_hash": "3f025b9d6360f97bacdb91c42c3e036a",
     "semantic_hash": ""
   },
   "src/components/tape/BatchTestRunner.tsx": {

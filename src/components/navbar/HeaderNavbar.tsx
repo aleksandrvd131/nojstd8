@@ -122,7 +122,7 @@ export const HeaderNavbar: React.FC = () => {
               role="region"
               aria-label={t('О проекте nojstd')}
               data-inspector-dropdown
-              className="absolute left-0 top-8 z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-zinc-200 bg-white p-4 text-xs leading-relaxed text-zinc-700 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+              className="absolute -left-2 top-8 z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-lg border border-zinc-200 bg-white p-4 text-xs leading-relaxed text-zinc-700 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
             >
               <h2 className="mb-2 font-mono text-sm font-bold text-zinc-900 dark:text-zinc-100">
                 nojstd
