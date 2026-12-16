@@ -1,5 +1,4 @@
 {
-  "0": "Debugger UI & Docs Map",
   "3": "GitHub Pages Deploy Workflow",
   "8": "CI Verification Workflow",
   "13": "Tailwind & Test DevDependencies",
@@ -8,9 +7,5 @@
   "23": "Core Frontend Runtime Packages",
   "25": "Package NPM Scripts",
   "30": "Vite Bundle Chunk Configuration",
-  "33": "Vitest Testing Library Setup",
-  "44": "Pre-Commit Git Hook Script",
-  "46": "Tailwind CSS Configuration",
-  "47": "Prior Graphify Review Query",
-  "48": "PostCSS Configuration"
+  "44": "Pre-Commit Git Hook Script"
 }

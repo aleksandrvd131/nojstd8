@@ -41,6 +41,7 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     selectedEdgeId: null,
     isSessionDrawerOpen: false,
     isAlphabetModalOpen: false,
+    isSubMachineModalOpen: false,
     isExportModalOpen: false,
     isSettingsModalOpen: false,
     isRuleModalOpen: false,

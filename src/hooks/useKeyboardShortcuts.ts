@@ -36,7 +36,7 @@ export function handleDebuggerKeyboardShortcut(
   if (e.defaultPrevented) return false;
   const target = e.target as HTMLElement | null;
   if (
-    (store.isExportModalOpen || store.isSettingsModalOpen) &&
+    (store.isExportModalOpen || store.isSettingsModalOpen || store.isSubMachineModalOpen) &&
     target?.closest?.('[aria-modal="true"]')
   ) {
     return false;
@@ -44,6 +44,7 @@ export function handleDebuggerKeyboardShortcut(
   const hasBlockingOverlay =
     store.isRuleModalOpen ||
     store.isAlphabetModalOpen ||
+    store.isSubMachineModalOpen ||
     store.isExportModalOpen ||
     store.isSettingsModalOpen ||
     store.isSessionDrawerOpen ||

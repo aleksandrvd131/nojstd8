@@ -13,8 +13,24 @@ export function buildSubMachineImport(
   functionNode: TuringNode;
 } {
   const functionId = `function_${source.id}_${Date.now().toString(36)}`;
+  const sourceById = new Map(source.subMachines.map((machine) => [machine.id, machine]));
+  const reachable = new Set<string>();
+  const queue = source.nodes
+    .map((node) => node.data.subMachineId)
+    .filter((id): id is string => typeof id === 'string');
+  while (queue.length > 0) {
+    const id = queue.pop()!;
+    if (reachable.has(id)) continue;
+    const dep = sourceById.get(id);
+    if (!dep) continue;
+    reachable.add(id);
+    for (const node of dep.nodes) {
+      if (typeof node.data.subMachineId === 'string') queue.push(node.data.subMachineId);
+    }
+  }
+  const usedSubMachines = source.subMachines.filter((machine) => reachable.has(machine.id));
   const dependencyIds = new Map(
-    source.subMachines.map((machine, index) => [machine.id, `${functionId}_dependency_${index}`])
+    usedSubMachines.map((machine, index) => [machine.id, `${functionId}_dependency_${index}`])
   );
 
   const copyNode = (node: TuringNode): TuringNode => {
@@ -25,7 +41,7 @@ export function buildSubMachineImport(
     return { ...node, position: { ...node.position }, data };
   };
 
-  const dependencies: SubMachine[] = source.subMachines.map((machine) => ({
+  const dependencies: SubMachine[] = usedSubMachines.map((machine) => ({
     ...machine,
     id: dependencyIds.get(machine.id)!,
     code: undefined,

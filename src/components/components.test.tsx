@@ -22,6 +22,7 @@ import { BatchTestRunner } from './tape/BatchTestRunner';
 import { InfiniteTapeDock } from './tape/InfiniteTapeDock';
 import { DebuggerControls } from './tape/DebuggerControls';
 import { ExportModal } from './navbar/ExportModal';
+import { SubMachineImportModal } from './navbar/SubMachineImportModal';
 import { ConfirmModal } from './navbar/ConfirmModal';
 import { DiagramSettingsModal } from './navbar/DiagramSettingsModal';
 import { SessionManagerDrawer } from './sidebar/SessionManagerDrawer';
@@ -52,6 +53,7 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     ruleModalData: null,
     confirmModal: null,
     isExportModalOpen: false,
+    isSubMachineModalOpen: false,
     isSettingsModalOpen: false,
     isSessionDrawerOpen: false,
     keyboardShortcutsEnabled: true,
@@ -69,29 +71,93 @@ describe('React UI Components', () => {
     resetStore();
   });
 
-  it('imports an operational project as a VTM code function without adding a canvas node', () => {
+  it('imports and removes submachines via the Submachines menu, warning before disintegrating used nodes', async () => {
     resetStore('demo-project-vtm-copy');
     const source = { ...INITIAL_PROJECTS[0], id: 'vtm-source', name: 'Моя машина' };
     useTuringStore.setState((state) => ({ projects: [...state.projects, source] }));
     const before = useTuringStore.getState().getActiveProject().nodes.length;
-    render(<VTMCodeInput />);
+    const { unmount } = render(
+      <>
+        <HeaderNavbar />
+        <SubMachineImportModal />
+        <VTMCodeInput />
+      </>
+    );
 
-    fireEvent.click(screen.getByText('Импорт машины в код'));
-    fireEvent.change(screen.getByLabelText('Проект'), { target: { value: source.id } });
-    fireEvent.change(screen.getByLabelText('Буква функции'), { target: { value: 'K' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Импортировать в код' }));
+    expect(screen.queryByText('Импорт машины в код')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Подмашины' }));
+    const drawer = screen.getByRole('dialog', { name: 'Подмашины' });
+    fireEvent.change(within(drawer).getByLabelText('Проект'), { target: { value: source.id } });
+    fireEvent.change(within(drawer).getByLabelText('Буква функции'), { target: { value: 'K' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Импортировать подмашину' }));
 
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(before);
-    expect(screen.getByText(/K — Моя машина/)).toBeInTheDocument();
+    expect(within(drawer).getByRole('listitem')).toHaveTextContent(/K.*Моя машина/);
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Закрыть подмашины' }));
+
     fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'K r' } });
     expect(screen.getByRole('button', { name: 'Вставить в текущую схему' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
     const project = useTuringStore.getState().getActiveProject();
-    expect(
-      project.nodes.some(
-        (node) => node.data.subMachineId === project.subMachines.find((sm) => sm.code === 'K')?.id
-      )
-    ).toBe(true);
+    const subMachineId = project.subMachines.find((sm) => sm.code === 'K')?.id;
+    expect(project.nodes.some((node) => node.data.subMachineId === subMachineId)).toBe(true);
+
+    // Deleting a submachine used on the canvas warns and removes its nodes + edges on confirm
+    fireEvent.click(screen.getByRole('button', { name: 'Подмашины' }));
+    const reopened = screen.getByRole('dialog', { name: 'Подмашины' });
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Удалить подмашину K' }));
+    expect(within(reopened).getByRole('alert')).toHaveTextContent(/подмашиной K.*1 шт\./);
+    expect(useTuringStore.getState().getActiveProject().subMachines).toHaveLength(1);
+
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Удалить' }));
+    const afterDelete = useTuringStore.getState().getActiveProject();
+    expect(afterDelete.subMachines).toHaveLength(0);
+    expect(afterDelete.nodes.some((node) => node.data.subMachineId === subMachineId)).toBe(false);
+
+    // Undo restores both the submachine and its node
+    act(() => useTuringStore.getState().undoEditor());
+    const afterUndo = useTuringStore.getState().getActiveProject();
+    expect(afterUndo.subMachines.some((sm) => sm.id === subMachineId)).toBe(true);
+    expect(afterUndo.nodes.some((node) => node.data.subMachineId === subMachineId)).toBe(true);
+    unmount();
+  });
+
+  it('hides internal dependency submachines in NodeInspector', () => {
+    const store = useTuringStore.getState();
+    store.updateActiveProject((prev) => ({
+      ...prev,
+      nodes: [
+        ...prev.nodes,
+        {
+          id: 'op_complex_1',
+          type: 'operationNode',
+          position: { x: 0, y: 0 },
+          data: { label: 'Sub', opType: 'COMPLEX_MACHINE' },
+        },
+      ],
+      subMachines: [
+        {
+          id: 'function_real_1',
+          name: 'Реальная подмашина',
+          code: 'K',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+        {
+          id: 'function_real_1_dependency_0',
+          name: 'Фантомная зависимость',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+      ],
+    }));
+    store.setSelectedNodeId('op_complex_1');
+    render(<NodeInspector />);
+
+    expect(screen.getByRole('option', { name: 'Реальная подмашина' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Фантомная зависимость' })).not.toBeInTheDocument();
   });
 
   it.each(['START', 'FINISH'] as const)(

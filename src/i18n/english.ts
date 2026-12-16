@@ -193,6 +193,16 @@ const english: Readonly<Record<string, string>> = {
   'запись символа': 'write a symbol',
   'вызов функции из проекта': 'call a function from a project',
   'Импорт машины в код': 'Import a machine into code',
+  Подмашины: 'Submachines',
+  'Подмашины проекта': 'Project submachines',
+  'Закрыть подмашины': 'Close submachines',
+  'Импортировать подмашину': 'Import submachine',
+  'Подмашина {0} импортирована. Её можно выбрать в узле или вызвать в коде.':
+    'Submachine {0} imported. Select it on a node or call it in code.',
+  'Удалить подмашину': 'Delete submachine',
+  'Удалить подмашину {0}': 'Delete submachine {0}',
+  'На схеме есть узлы с подмашиной {0} ({1} шт.). При удалении эти узлы и их переходы будут удалены.':
+    'The diagram has {1} node(s) using submachine {0}. Deleting it will also remove those nodes and their transitions.',
   'Выберите проект и букву для вызова его копии.':
     'Select a project and a letter to call a copy of it.',
   Буква: 'Letter',

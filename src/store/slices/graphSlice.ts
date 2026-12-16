@@ -644,6 +644,76 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       return true;
     },
 
+    deleteSubMachine: (subMachineId: string) => {
+      const project = get().getActiveProject();
+      if (!project.subMachines.some((sm) => sm.id === subMachineId)) return;
+
+      get().pushEditorSnapshot();
+
+      const removedNodeIds = new Set(
+        project.nodes
+          .filter((node) => node.data.subMachineId === subMachineId)
+          .map((node) => node.id)
+      );
+      const removedEdgeIds = new Set(
+        project.edges
+          .filter((edge) => removedNodeIds.has(edge.source) || removedNodeIds.has(edge.target))
+          .map((edge) => edge.id)
+      );
+
+      get().updateActiveProject((prev) => {
+        const nodes = prev.nodes.filter((node) => !removedNodeIds.has(node.id));
+        const edges = prev.edges.filter((edge) => !removedEdgeIds.has(edge.id));
+        const candidates = prev.subMachines.filter((sm) => sm.id !== subMachineId);
+        const byId = new Map(candidates.map((sm) => [sm.id, sm]));
+        const keep = new Set(
+          candidates
+            .filter((sm) => Boolean(sm.code) || !sm.id.includes('_dependency_'))
+            .map((sm) => sm.id)
+        );
+        const queue = [
+          ...nodes.map((node) => node.data.subMachineId),
+          ...candidates
+            .filter((sm) => keep.has(sm.id))
+            .flatMap((sm) => sm.nodes.map((n) => n.data.subMachineId)),
+        ].filter((id): id is string => typeof id === 'string');
+        while (queue.length > 0) {
+          const id = queue.pop()!;
+          if (keep.has(id)) continue;
+          const dep = byId.get(id);
+          if (!dep) continue;
+          keep.add(id);
+          for (const n of dep.nodes) {
+            if (typeof n.data.subMachineId === 'string') queue.push(n.data.subMachineId);
+          }
+        }
+        const subMachines = candidates.filter((sm) => keep.has(sm.id));
+        return {
+          ...prev,
+          nodes,
+          edges,
+          subMachines,
+          rules4: compileOperationalDiagramTo4Tuples(nodes, edges, prev.alphabet, subMachines),
+        };
+      });
+
+      const currentSelectedNodeId = get().selectedNodeId;
+      const currentSelectedEdgeId = get().selectedEdgeId;
+      set({
+        selectedNodeId:
+          currentSelectedNodeId && removedNodeIds.has(currentSelectedNodeId)
+            ? null
+            : currentSelectedNodeId,
+        selectedEdgeId:
+          currentSelectedEdgeId && removedEdgeIds.has(currentSelectedEdgeId)
+            ? null
+            : currentSelectedEdgeId,
+        runtime: initRuntimeState(get().getActiveProject()),
+        isRunning: false,
+        portError: null,
+      });
+    },
+
     updateNodeData: (id: string, data: Record<string, unknown>) => {
       const now = Date.now();
       if (!lastNodeEditMeta || lastNodeEditMeta.id !== id || now - lastNodeEditMeta.at > 800) {

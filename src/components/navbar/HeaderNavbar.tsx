@@ -4,6 +4,7 @@ import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
 import {
   FolderOpen,
+  Boxes,
   BookOpen,
   Share2,
   SlidersHorizontal,
@@ -33,6 +34,8 @@ export const HeaderNavbar: React.FC = () => {
   const setSessionDrawerOpen = useTuringStore((s) => s.setSessionDrawerOpen);
   const isAlphabetModalOpen = useTuringStore((s) => s.isAlphabetModalOpen);
   const setAlphabetModalOpen = useTuringStore((s) => s.setAlphabetModalOpen);
+  const isSubMachineModalOpen = useTuringStore((s) => s.isSubMachineModalOpen);
+  const setSubMachineModalOpen = useTuringStore((s) => s.setSubMachineModalOpen);
   const isExportModalOpen = useTuringStore((s) => s.isExportModalOpen);
   const setExportModalOpen = useTuringStore((s) => s.setExportModalOpen);
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
@@ -62,6 +65,7 @@ export const HeaderNavbar: React.FC = () => {
 
   const handleToggleToolsTab = (tab: 'check' | 'tests') => {
     setIsDescriptionOpen(false);
+    setSubMachineModalOpen(false);
     setExportModalOpen(false);
     setSettingsModalOpen(false);
     if (isInspectorOpen && activeTab === tab) {
@@ -72,9 +76,10 @@ export const HeaderNavbar: React.FC = () => {
     }
   };
 
-  const handleOpenDrawer = (drawer: 'export' | 'settings') => {
+  const handleOpenDrawer = (drawer: 'submachine' | 'export' | 'settings') => {
     setIsDescriptionOpen(false);
     setInspectorOpen(false);
+    setSubMachineModalOpen(drawer === 'submachine');
     setExportModalOpen(drawer === 'export');
     setSettingsModalOpen(drawer === 'settings');
   };
@@ -322,6 +327,19 @@ export const HeaderNavbar: React.FC = () => {
           <span className="text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
             {projects.length}
           </span>
+        </button>
+
+        {/* Submachines Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => handleOpenDrawer('submachine')}
+          aria-expanded={isSubMachineModalOpen}
+          aria-controls="submachine-drawer"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
+          title={t('Подмашины проекта')}
+        >
+          <Boxes className="w-3.5 h-3.5 text-zinc-500" />
+          <span className="hidden lg:inline font-sans">{t('Подмашины')}</span>
         </button>
 
         {/* Export Trigger */}

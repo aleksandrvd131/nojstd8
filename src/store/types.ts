@@ -60,6 +60,7 @@ export interface UiSlice {
   selectedEdgeId: string | null;
   isSessionDrawerOpen: boolean;
   isAlphabetModalOpen: boolean;
+  isSubMachineModalOpen: boolean;
   isExportModalOpen: boolean;
   isSettingsModalOpen: boolean;
   isRuleModalOpen: boolean;
@@ -84,6 +85,7 @@ export interface UiSlice {
   setSelectedEdgeId: (id: string | null) => void;
   setSessionDrawerOpen: (open: boolean) => void;
   setAlphabetModalOpen: (open: boolean) => void;
+  setSubMachineModalOpen: (open: boolean) => void;
   setExportModalOpen: (open: boolean) => void;
   setSettingsModalOpen: (open: boolean) => void;
   openRuleModal: (data: RuleModalData) => void;
@@ -154,6 +156,7 @@ export interface GraphSlice {
     position?: { x: number; y: number },
     insertNode?: boolean
   ) => boolean;
+  deleteSubMachine: (subMachineId: string) => void;
   updateNodeData: (id: string, data: Record<string, unknown>) => void;
   updateEdgeLabelOffset: (edgeId: string, labelOffset: { x: number; y: number }) => void;
   deleteNode: (id: string) => void;

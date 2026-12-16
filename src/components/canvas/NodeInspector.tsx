@@ -39,6 +39,9 @@ export const NodeInspector: React.FC = () => {
   const opData = node.data as unknown as OperationNodeData;
 
   const allSymbols = [...project.alphabet.symbols, project.alphabet.blankSymbol];
+  const selectableSubMachines = (project.subMachines ?? []).filter(
+    (sm) => sm.id === opData.subMachineId || Boolean(sm.code) || !sm.id.includes('_dependency_')
+  );
 
   const handleDelete = () => {
     deleteNode(node.id);
@@ -231,11 +234,11 @@ export const NodeInspector: React.FC = () => {
               <label className="block text-[11px] font-medium text-zinc-600 dark:text-zinc-400 mb-1">
                 {t('Подмашина')}
               </label>
-              {project.subMachines && project.subMachines.length > 0 ? (
+              {selectableSubMachines.length > 0 ? (
                 <select
                   value={opData.subMachineId || ''}
                   onChange={(e) => {
-                    const sm = project.subMachines?.find((m) => m.id === e.target.value);
+                    const sm = selectableSubMachines.find((m) => m.id === e.target.value);
                     updateNodeData(node.id, {
                       subMachineId: e.target.value,
                       subMachineName: sm?.name || e.target.value,
@@ -245,7 +248,7 @@ export const NodeInspector: React.FC = () => {
                   className="w-full px-2 py-1 text-xs rounded bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 font-mono"
                 >
                   <option value="">{t('-- Выберите подмашину --')}</option>
-                  {project.subMachines.map((sm) => (
+                  {selectableSubMachines.map((sm) => (
                     <option key={sm.id} value={sm.id}>
                       {t(sm.name)}
                     </option>

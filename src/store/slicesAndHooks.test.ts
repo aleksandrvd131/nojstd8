@@ -27,6 +27,7 @@ function resetStoreToFresh(activeIndex = 0) {
     selectedEdgeId: null,
     isSessionDrawerOpen: false,
     isAlphabetModalOpen: false,
+    isSubMachineModalOpen: false,
     isExportModalOpen: false,
     isSettingsModalOpen: false,
     isRuleModalOpen: false,
@@ -111,6 +112,7 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     s.setActiveTab('tests');
     s.setInspectorOpen(true);
     s.setAlphabetModalOpen(true);
+    s.setSubMachineModalOpen(true);
     s.setExportModalOpen(true);
     s.setSettingsModalOpen(true);
     s.setSessionDrawerOpen(true);
@@ -126,6 +128,7 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     expect(next.activeTab).toBe('tests');
     expect(next.isInspectorOpen).toBe(true);
     expect(next.isAlphabetModalOpen).toBe(true);
+    expect(next.isSubMachineModalOpen).toBe(true);
     expect(next.isExportModalOpen).toBe(true);
     expect(next.isSettingsModalOpen).toBe(true);
     expect(next.isSessionDrawerOpen).toBe(true);
@@ -175,6 +178,53 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
       'Инкремент нормированный',
     ]);
     expect(merge({ language: 'en', projects: [vtmProj] }, current).language).toBe('en');
+
+    expect(EXAMPLE_PROJECTS[0].subMachines).toEqual([]);
+    expect(EXAMPLE_PROJECTS[1].subMachines.map((sm) => sm.name)).toEqual([
+      'Копирование двоичного слова',
+    ]);
+    const withPhantom = {
+      ...vtmProj,
+      subMachines: [
+        {
+          id: 'function_demo-project-5tuple-replace_mwv2vxwn',
+          name: 'Замена # и $ на нули (5-tuple)',
+          code: 'K',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+      ],
+    };
+    expect(merge({ projects: [withPhantom] }, current).projects[0].subMachines).toEqual([]);
+  });
+
+  it('addProjectFunction copies only reachable dependencies from the source project', () => {
+    const source: ProjectSession = {
+      ...INITIAL_PROJECTS[0],
+      id: 'source-with-unused',
+      name: 'Source',
+      subMachines: [
+        {
+          id: 'unused_sub',
+          name: 'Unused Phantom',
+          code: 'Z',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+      ],
+    };
+    useTuringStore.setState((state) => ({ projects: [...state.projects, source] }));
+    expect(useTuringStore.getState().addProjectFunction(source.id, 'K', undefined, false)).toBe(
+      true
+    );
+    expect(
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .subMachines.map((sm) => sm.name)
+    ).toEqual(['Source']);
   });
 });
 

@@ -19,6 +19,11 @@ const AlphabetBuilder = lazy(() =>
     default: m.AlphabetBuilder,
   }))
 );
+const SubMachineImportModal = lazy(() =>
+  import('./components/navbar/SubMachineImportModal').then((m) => ({
+    default: m.SubMachineImportModal,
+  }))
+);
 const ExportModal = lazy(() =>
   import('./components/navbar/ExportModal').then((m) => ({
     default: m.ExportModal,
@@ -49,6 +54,7 @@ export const App: React.FC = () => {
   const setInspectorOpen = useTuringStore((s) => s.setInspectorOpen);
   const isSessionDrawerOpen = useTuringStore((s) => s.isSessionDrawerOpen);
   const isAlphabetModalOpen = useTuringStore((s) => s.isAlphabetModalOpen);
+  const isSubMachineModalOpen = useTuringStore((s) => s.isSubMachineModalOpen);
   const isExportModalOpen = useTuringStore((s) => s.isExportModalOpen);
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const hasConfirmModal = useTuringStore((s) => s.confirmModal !== null);
@@ -151,6 +157,7 @@ export const App: React.FC = () => {
       <Suspense fallback={null}>
         {isSessionDrawerOpen && <SessionManagerDrawer />}
         {isAlphabetModalOpen && <AlphabetBuilder />}
+        {isSubMachineModalOpen && <SubMachineImportModal />}
         {isExportModalOpen && <ExportModal />}
         {isSettingsModalOpen && <DiagramSettingsModal />}
         {hasConfirmModal && <ConfirmModal />}

@@ -49,6 +49,7 @@ const CODE_EXTENSIONS = new Set([
   '.yaml',
   '.yml',
   '.json',
+  '.css',
   '.sql',
   '.vue',
   '.svelte',
