@@ -67,6 +67,7 @@ const english: Readonly<Record<string, string>> = {
   'Метка...': 'Label...',
   'Записываемый символ': 'Symbol to write',
   Подмашина: 'Submachine',
+  'Вызов подмашины': 'Call submachine',
   '-- Выберите подмашину --': '-- Select a submachine --',
   'Нет подмашин в проекте.': 'No submachines in this project.',
   Вход: 'Input',

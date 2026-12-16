@@ -338,6 +338,9 @@ const TuringCanvasInner: React.FC = () => {
   const clearPortError = useTuringStore((s) => s.clearPortError);
   const moved = React.useRef<'source' | 'target'>();
   const firstAlphabetSymbol = activeProject.alphabet.symbols[0] || '1';
+  const firstSubMachine = (activeProject.subMachines ?? []).find(
+    (sm) => Boolean(sm.code) || !sm.id.includes('_dependency_')
+  );
 
   const { setViewport, screenToFlowPosition } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
@@ -725,7 +728,15 @@ const TuringCanvasInner: React.FC = () => {
       x: event.clientX - width / 2,
       y: event.clientY - height / 2,
     });
-    addOperationNode(insertion.opType, insertion.label, insertion.symbolToWrite, position);
+    addOperationNode(
+      insertion.opType,
+      insertion.label,
+      insertion.symbolToWrite,
+      position,
+      insertion.subMachineId
+        ? { id: insertion.subMachineId, name: insertion.subMachineName ?? insertion.label }
+        : undefined
+    );
     updateInsertionPointer(event);
   };
 
@@ -858,13 +869,20 @@ const TuringCanvasInner: React.FC = () => {
           });
         }}
         firstAlphabetSymbol={firstAlphabetSymbol}
+        firstSubMachine={firstSubMachine}
         insertionType={insertion?.opType}
-        onChooseInsertion={(opType, label, symbolToWrite) => {
+        onChooseInsertion={(opType, label, symbolToWrite, subMachine) => {
           setSelectionMode(false);
           setCodePanel(null);
           setContextMenu(null);
           setInsertionPointer(null);
-          setInsertion({ opType, label, symbolToWrite });
+          setInsertion({
+            opType,
+            label,
+            symbolToWrite,
+            subMachineId: subMachine?.id,
+            subMachineName: subMachine?.name,
+          });
         }}
         onToggleCodePanel={() => {
           setInsertion(null);

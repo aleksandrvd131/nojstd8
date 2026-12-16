@@ -142,7 +142,8 @@ export interface GraphSlice {
     opType: OperationalNodeType,
     label?: string,
     symbolToWrite?: string,
-    position?: { x: number; y: number }
+    position?: { x: number; y: number },
+    subMachine?: Pick<SubMachine, 'id' | 'name'>
   ) => void;
   insertVTMCode: (
     code: string,

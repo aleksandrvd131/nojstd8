@@ -220,6 +220,7 @@ describe('React UI Components', () => {
     ['L', 'SEARCH_L'],
     ['R', 'SEARCH_R'],
     ['[a]', 'WRITE_SYM'],
+    ['Подмашина', 'COMPLEX_MACHINE'],
     ['START', 'START'],
     ['FINISH', 'FINISH'],
   ])(
@@ -259,6 +260,47 @@ describe('React UI Components', () => {
       expect(store.getActiveProject().nodes).toHaveLength(before + 2);
     }
   );
+
+  it('auto-fills first selectable submachine code into label and name into subMachineName when placing from toolbar', () => {
+    const store = useTuringStore.getState();
+    store.updateActiveProject((prev) => ({
+      ...prev,
+      subMachines: [
+        {
+          id: 'function_dep_dependency_0',
+          name: 'Скрытая зависимость',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+        {
+          id: 'function_copy_1',
+          name: 'Копирование слова',
+          code: 'K',
+          nodes: [],
+          edges: [],
+          rules4: [],
+        },
+      ],
+    }));
+    const before = store.getActiveProject().nodes.length;
+    const { container } = render(<TuringCanvas />);
+    const pane = container.querySelector('.react-flow__pane')!;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Подмашина' }));
+    fireEvent.mouseMove(pane, { clientX: 410, clientY: 260 });
+    const preview = container.querySelector<HTMLElement>('.opacity-50[aria-hidden="true"]')!;
+    vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(356, 242, 108, 36));
+    fireEvent.click(pane, { clientX: 410, clientY: 260 });
+
+    const placed = store.getActiveProject().nodes[before];
+    expect(placed.data).toMatchObject({
+      opType: 'COMPLEX_MACHINE',
+      label: 'K',
+      subMachineId: 'function_copy_1',
+      subMachineName: 'Копирование слова',
+    });
+  });
 
   it('places an operation on the first click even if the pointer moves slightly', () => {
     const store = useTuringStore.getState();

@@ -146,6 +146,16 @@ export const NodeInspector: React.FC = () => {
                   updates.symbolToWrite = firstSym;
                   updates.label = `[${firstSym}]`;
                 }
+                if (
+                  newOp === 'COMPLEX_MACHINE' &&
+                  !opData.subMachineId &&
+                  selectableSubMachines[0]
+                ) {
+                  const firstSub = selectableSubMachines[0];
+                  updates.subMachineId = firstSub.id;
+                  updates.subMachineName = firstSub.name;
+                  updates.label = firstSub.code || firstSub.name;
+                }
                 updateNodeData(node.id, updates);
               }}
               className="w-full px-2 py-1 text-xs rounded bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 font-mono font-medium"
@@ -242,7 +252,7 @@ export const NodeInspector: React.FC = () => {
                     updateNodeData(node.id, {
                       subMachineId: e.target.value,
                       subMachineName: sm?.name || e.target.value,
-                      label: sm?.name || e.target.value,
+                      label: sm?.code || sm?.name || e.target.value,
                     });
                   }}
                   className="w-full px-2 py-1 text-xs rounded bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-sky-500 font-mono"

@@ -5,6 +5,7 @@ import {
   TuringEdge,
   OperationalNodeType,
   OperationNodeData,
+  SubMachine,
 } from '../../types/turing';
 import {
   compileOperationalDiagramTo4Tuples,
@@ -470,7 +471,8 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       opType: OperationalNodeType,
       label?: string,
       symbolToWrite?: string,
-      position?: { x: number; y: number }
+      position?: { x: number; y: number },
+      subMachine?: Pick<SubMachine, 'id' | 'name'>
     ) => {
       get().pushEditorSnapshot();
       const project = get().getActiveProject();
@@ -491,6 +493,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
           label: label || opType,
           opType,
           symbolToWrite,
+          ...(subMachine ? { subMachineId: subMachine.id, subMachineName: subMachine.name } : {}),
         },
       };
 

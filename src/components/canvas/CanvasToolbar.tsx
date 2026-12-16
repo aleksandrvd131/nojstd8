@@ -7,6 +7,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   PenTool,
+  Boxes,
   Square,
   Undo2,
   Redo2,
@@ -17,7 +18,7 @@ import {
 import type { Connection } from '@xyflow/react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { pinnedSide, sides } from '../../engine/ports';
-import type { OperationalNodeType, TuringEdge } from '../../types/turing';
+import type { OperationalNodeType, SubMachine, TuringEdge } from '../../types/turing';
 
 interface CanvasToolbarProps {
   selectionMode: boolean;
@@ -25,8 +26,14 @@ interface CanvasToolbarProps {
   hasGraphContent: boolean;
   onRequestClearCanvas: () => void;
   firstAlphabetSymbol: string;
+  firstSubMachine?: SubMachine;
   insertionType?: OperationalNodeType;
-  onChooseInsertion: (opType: OperationalNodeType, label: string, symbolToWrite?: string) => void;
+  onChooseInsertion: (
+    opType: OperationalNodeType,
+    label: string,
+    symbolToWrite?: string,
+    subMachine?: SubMachine
+  ) => void;
   onToggleCodePanel: () => void;
   onAutoLayout: () => void;
   canUndo: boolean;
@@ -43,6 +50,7 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
   hasGraphContent,
   onRequestClearCanvas,
   firstAlphabetSymbol,
+  firstSubMachine,
   insertionType,
   onChooseInsertion,
   onToggleCodePanel,
@@ -142,6 +150,23 @@ export const CanvasToolbar: React.FC<CanvasToolbarProps> = ({
       >
         <PenTool className="w-3 h-3" />
         <span>[a]</span>
+      </button>
+      <button
+        type="button"
+        aria-pressed={insertionType === 'COMPLEX_MACHINE'}
+        onClick={() =>
+          onChooseInsertion(
+            'COMPLEX_MACHINE',
+            firstSubMachine ? firstSubMachine.code || firstSubMachine.name : t('Подмашина'),
+            undefined,
+            firstSubMachine
+          )
+        }
+        className="flex items-center gap-1 px-2 py-1 font-medium rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800 transition-colors"
+        title={t('Вызов подмашины')}
+      >
+        <Boxes className="w-3 h-3" />
+        <span>{t('Подмашина')}</span>
       </button>
       <button
         type="button"

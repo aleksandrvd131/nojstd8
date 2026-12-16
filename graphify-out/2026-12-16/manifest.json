@@ -312,10 +312,10 @@
     "semantic_hash": "1559535d41eba0aab565fc8bec7d4391"
   },
   "scripts/check-graph-freshness.mjs": {
-    "mtime": 1797434843.0690455,
-    "seen": 1797440222.786852,
-    "ast_hash": "a07d3ca6c73be2e52e6f4e30e6453ac9",
-    "semantic_hash": "a07d3ca6c73be2e52e6f4e30e6453ac9"
+    "mtime": 1797440555.6203623,
+    "seen": 1797440614.2567956,
+    "ast_hash": "5f0d3d40f1e637cfb02a02a453c064c8",
+    "semantic_hash": ""
   },
   "src/engine/ports.test.ts": {
     "mtime": 1797434843.077054,
