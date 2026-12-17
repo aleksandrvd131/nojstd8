@@ -303,6 +303,50 @@ describe('rulesSlice — alphabet presets, refactorSymbol & operational edge rul
     useTuringStore.getState().deleteEdgeRule(edgeId, ruleId);
     expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules).toHaveLength(0);
   });
+
+  it('updates blank writes and transitions in the project and its submachines in one undo step', () => {
+    const store = useTuringStore.getState();
+    store.createProject('Blank writes');
+    store.setAlphabetSymbols(['0', 'x_']);
+    store.addOperationNode('WRITE_SYM', '[_]', '_');
+    const write = store.getActiveProject().nodes.find((node) => node.data.opType === 'WRITE_SYM')!;
+    store.upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: write.id,
+      readSymbol: '_',
+      isWildcard: false,
+      isComplement: false,
+    });
+    store.updateActiveProject((project) => ({
+      ...project,
+      subMachines: [{ id: 'nested', name: 'Nested', nodes: project.nodes, edges: project.edges }],
+      initialTape: { 0: '_', 1: 'x_' },
+    }));
+    store.setTapeString('0_x_');
+    store.addTestCase({ name: 'Blanks', inputTape: '0_x_', expectedTape: '_0' });
+
+    store.setBlankSymbol('a0');
+    const updated = store.getActiveProject();
+    expect(updated.alphabet.blankSymbol).toBe('a0');
+    for (const graph of [updated, updated.subMachines[0]]) {
+      expect(graph.nodes.find((node) => node.id === write.id)?.data).toMatchObject({
+        label: '[a0]',
+        symbolToWrite: 'a0',
+      });
+      expect(graph.edges[0].data?.rules[0].readSymbol).toBe('a0');
+    }
+    expect(updated.initialTape).toEqual({ 0: 'a0', 1: 'x_' });
+    expect(useTuringStore.getState().runtime.tape).toEqual({ 0: '0', 1: 'a0', 2: 'x_' });
+    expect(updated.testCases[0]).toMatchObject({ inputTape: '0a0x_', expectedTape: 'a00' });
+    expect(updated.rules4).toEqual(
+      expect.arrayContaining([expect.objectContaining({ fromState: write.id, command: 'a0' })])
+    );
+
+    store.undoEditor();
+    const restored = store.getActiveProject();
+    expect(restored.alphabet.blankSymbol).toBe('_');
+    expect(restored.nodes.find((node) => node.id === write.id)?.data.symbolToWrite).toBe('_');
+  });
 });
 
 describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {

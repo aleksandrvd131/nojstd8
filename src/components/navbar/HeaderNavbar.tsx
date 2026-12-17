@@ -97,11 +97,11 @@ export const HeaderNavbar: React.FC = () => {
   };
 
   return (
-    <header className="h-12 px-3 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 select-none z-20 text-xs">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-2 text-xs select-none z-20 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:px-3 max-[479px]:h-auto max-[479px]:flex-col max-[479px]:items-stretch max-[479px]:gap-1 max-[479px]:py-1">
       {/* Left: Brand & Project Name */}
       <div className="flex items-center gap-2.5 min-w-0">
         <div
-          className="relative"
+          className="relative shrink-0"
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setIsAboutOpen(false);
           }}
@@ -155,12 +155,12 @@ export const HeaderNavbar: React.FC = () => {
         {/* Project Name & Description */}
         <div className="flex items-center gap-1.5 min-w-0">
           {isEditingTitle ? (
-            <div className="flex items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1">
               <input
                 type="text"
                 value={titleInput}
                 onChange={(e) => setTitleInput(e.target.value)}
-                className="px-2 py-0.5 text-xs font-semibold rounded bg-zinc-100 dark:bg-zinc-800 border border-sky-500 text-zinc-900 dark:text-zinc-100 focus:outline-none"
+                className="w-full min-w-0 px-2 py-0.5 text-xs font-semibold rounded bg-zinc-100 dark:bg-zinc-800 border border-sky-500 text-zinc-900 dark:text-zinc-100 focus:outline-none"
                 autoFocus
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleTitleSubmit();
@@ -176,7 +176,7 @@ export const HeaderNavbar: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1 group">
+            <div className="flex min-w-0 items-center gap-1 group">
               <button
                 type="button"
                 onClick={() => {
@@ -184,11 +184,11 @@ export const HeaderNavbar: React.FC = () => {
                   setIsEditingTitle(true);
                 }}
                 className="font-medium text-zinc-800 dark:text-zinc-200 hover:text-sky-600 dark:hover:text-sky-400 truncate text-left max-w-[180px] md:max-w-[260px] transition-colors"
-                title={t('Нажмите для переименования')}
+                title={t(project.name)}
               >
                 {t(project.name)}
               </button>
-              <Edit2 className="w-2.5 h-2.5 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <Edit2 className="hidden sm:block shrink-0 w-2.5 h-2.5 text-zinc-400 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           )}
 
@@ -243,23 +243,23 @@ export const HeaderNavbar: React.FC = () => {
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-1.5">
-        {/* Check & Tests Dropdown Triggers */}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5 max-[479px]:self-end">
+        {/* Debug & Tests Dropdown Triggers */}
         <div className="flex items-center bg-zinc-100 dark:bg-zinc-800/90 p-0.5 rounded border border-zinc-200 dark:border-zinc-700/80">
           <button
             type="button"
             onClick={() => handleToggleToolsTab('check')}
             aria-expanded={isInspectorOpen && activeTab === 'check'}
-            aria-label={`Check. ${checkSummary}`}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors ${
+            aria-label={`Debug. ${checkSummary}`}
+            className={`flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded text-xs transition-colors ${
               isInspectorOpen && activeTab === 'check'
                 ? 'bg-white dark:bg-zinc-900 text-sky-600 dark:text-sky-400 font-semibold shadow-sm border border-zinc-200 dark:border-zinc-700'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
-            title={t('Статический анализ схемы (Check)')}
+            title={t('Статический анализ схемы (Debug)')}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Check</span>
+            <span className="hidden sm:inline">Debug</span>
             {checkBadges
               .filter(({ severity }) => checkCounts[severity] > 0)
               .map(({ severity, label, color }) => (
@@ -267,7 +267,7 @@ export const HeaderNavbar: React.FC = () => {
                   key={severity}
                   aria-hidden="true"
                   title={`${t(label)}: ${checkCounts[severity]}`}
-                  className={`text-[10px] px-1 rounded font-mono font-bold ${color}`}
+                  className={`hidden sm:inline text-[10px] px-1 rounded font-mono font-bold ${color}`}
                 >
                   {checkCounts[severity]}
                 </span>
@@ -278,7 +278,8 @@ export const HeaderNavbar: React.FC = () => {
             type="button"
             onClick={() => handleToggleToolsTab('tests')}
             aria-expanded={isInspectorOpen && activeTab === 'tests'}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded text-xs transition-colors ${
+            aria-label={t('Тесты')}
+            className={`flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded text-xs transition-colors ${
               isInspectorOpen && activeTab === 'tests'
                 ? 'bg-white dark:bg-zinc-900 text-sky-600 dark:text-sky-400 font-semibold shadow-sm border border-zinc-200 dark:border-zinc-700'
                 : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100'
@@ -286,9 +287,9 @@ export const HeaderNavbar: React.FC = () => {
             title={t('Пакетное тестирование (Тесты)')}
           >
             <CheckSquare className="w-3.5 h-3.5" />
-            <span>{t('Тесты')}</span>
+            <span className="hidden sm:inline">{t('Тесты')}</span>
             {project.testCases.length > 0 && (
-              <span className="text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
+              <span className="hidden sm:inline text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
                 {project.testCases.length}
               </span>
             )}
@@ -303,29 +304,15 @@ export const HeaderNavbar: React.FC = () => {
           onClick={() => setAlphabetModalOpen(true)}
           aria-expanded={isAlphabetModalOpen}
           aria-controls="alphabet-drawer"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
+          className="flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
           title={t('Настройка алфавита машины')}
         >
           <BookOpen className="w-3.5 h-3.5 text-zinc-500" />
           <span className="hidden md:inline font-sans">A:</span>
-          <span className="font-mono text-zinc-900 dark:text-zinc-100 font-semibold">
+          <span className="hidden sm:inline font-mono text-zinc-900 dark:text-zinc-100 font-semibold">
             {`{${project.alphabet.symbols.slice(0, 3).join(',')}${
               project.alphabet.symbols.length > 3 ? '…' : ''
             },${project.alphabet.blankSymbol}}`}
-          </span>
-        </button>
-
-        {/* Sessions Drawer Trigger */}
-        <button
-          type="button"
-          onClick={() => setSessionDrawerOpen(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
-          title={t('Список проектов и демонстраций')}
-        >
-          <FolderOpen className="w-3.5 h-3.5 text-zinc-500" />
-          <span className="hidden lg:inline font-sans">{t('Проекты')}</span>
-          <span className="text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
-            {projects.length}
           </span>
         </button>
 
@@ -335,11 +322,25 @@ export const HeaderNavbar: React.FC = () => {
           onClick={() => handleOpenDrawer('submachine')}
           aria-expanded={isSubMachineModalOpen}
           aria-controls="submachine-drawer"
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
+          className="flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
           title={t('Подмашины проекта')}
         >
           <Boxes className="w-3.5 h-3.5 text-zinc-500" />
           <span className="hidden lg:inline font-sans">{t('Подмашины')}</span>
+        </button>
+
+        {/* Sessions Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => setSessionDrawerOpen(true)}
+          className="flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
+          title={t('Список проектов и демонстраций')}
+        >
+          <FolderOpen className="w-3.5 h-3.5 text-zinc-500" />
+          <span className="hidden lg:inline font-sans">{t('Проекты')}</span>
+          <span className="text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
+            {projects.length}
+          </span>
         </button>
 
         {/* Export Trigger */}
@@ -348,7 +349,7 @@ export const HeaderNavbar: React.FC = () => {
           onClick={() => handleOpenDrawer('export')}
           aria-expanded={isExportModalOpen}
           aria-controls="export-drawer"
-          className="flex items-center gap-1.5 px-3 py-1 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
+          className="flex items-center gap-1.5 px-1.5 sm:px-3 py-1 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
           title={t('Экспорт проекта (LaTeX, JSON, PlantUML, Markdown, PNG)')}
         >
           <Share2 className="w-3.5 h-3.5" />
@@ -363,9 +364,9 @@ export const HeaderNavbar: React.FC = () => {
           aria-controls="settings-drawer"
           aria-label={t('Настройки оформления диаграммера')}
           title={t('Косметические настройки диаграммера')}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 text-xs transition-colors"
+          className="flex items-center gap-1.5 px-1.5 sm:px-3 py-1 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
         >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-zinc-500" />
+          <SlidersHorizontal className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">{t('Оформление')}</span>
         </button>
       </div>

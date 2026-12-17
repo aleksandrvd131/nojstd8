@@ -42,7 +42,7 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-sky-500" />
             <h3 className="font-bold text-zinc-900 dark:text-zinc-100">
-              {t('Статический Анализатор (Check)')}
+              {t('Статический Анализатор (Debug)')}
             </h3>
           </div>
 

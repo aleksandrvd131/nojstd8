@@ -1,4 +1,18 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Boxes,
+  ChevronsLeft,
+  ChevronsRight,
+  Code2,
+  Link2,
+  PenTool,
+  Play,
+  Square,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslation } from '../../i18n/useTranslation';
 import type { OperationalNodeType } from '../../types/turing';
 
@@ -17,12 +31,42 @@ interface CanvasContextMenuProps {
   onDeleteNode: (nodeId: string) => void;
   onOpenCodeAtContextMenu: () => void;
   onOpenCodeAttachedToNode: () => void;
-  onOpenFunctionDialog: (position: { x: number; y: number }) => void;
+  onAddSubMachine: () => void;
   onAddOperationAt: (opType: OperationalNodeType, label?: string, symbolToWrite?: string) => void;
 }
 
-const menuItemClass =
-  'block w-full px-3 py-1.5 text-left text-xs text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800';
+const buttonColors = {
+  neutral:
+    'border-zinc-200 bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700',
+  green:
+    'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50',
+  red: 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50',
+  amber:
+    'border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50',
+};
+
+function MenuButton({
+  icon: Icon,
+  color = 'neutral',
+  onClick,
+  children,
+}: {
+  icon: LucideIcon;
+  color?: keyof typeof buttonColors;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`mx-1.5 my-1 flex items-center gap-1.5 rounded border px-2 py-1 text-left font-medium ${buttonColors[color]}`}
+    >
+      <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      {children}
+    </button>
+  );
+}
 
 const menuSeparator = 'my-1 h-px bg-zinc-200 dark:bg-zinc-800';
 
@@ -33,10 +77,24 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   onDeleteNode,
   onOpenCodeAtContextMenu,
   onOpenCodeAttachedToNode,
-  onOpenFunctionDialog,
+  onAddSubMachine,
   onAddOperationAt,
 }) => {
   const { t } = useTranslation();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const element = menuRef.current;
+    if (!element) return;
+    const positionMenu = () => {
+      const { width, height } = element.getBoundingClientRect();
+      element.style.left = `${Math.max(8, Math.min(menu.screenX, window.innerWidth - width - 8))}px`;
+      element.style.top = `${Math.max(8, Math.min(menu.screenY, window.innerHeight - height - 8))}px`;
+    };
+    positionMenu();
+    window.addEventListener('resize', positionMenu);
+    return () => window.removeEventListener('resize', positionMenu);
+  }, [menu, t]);
 
   return (
     <>
@@ -49,101 +107,69 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
         }}
       />
       <div
-        className="fixed z-50 w-52 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-md text-xs"
-        style={{
-          left: Math.min(menu.screenX, window.innerWidth - 220),
-          top: Math.min(menu.screenY, window.innerHeight - 320),
-        }}
+        ref={menuRef}
+        className="fixed z-50 w-52 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-md text-xs"
       >
         {menu.nodeId ? (
           <>
             <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
               {t('Узел')}
             </div>
-            <button
-              type="button"
-              className={`${menuItemClass} text-red-600 dark:text-red-400`}
-              onClick={() => onDeleteNode(menu.nodeId!)}
-            >
+            <MenuButton icon={Trash2} color="red" onClick={() => onDeleteNode(menu.nodeId!)}>
               {t('Удалить узел')}
-            </button>
+            </MenuButton>
             <div className={menuSeparator} />
-            <button type="button" className={menuItemClass} onClick={onOpenCodeAtContextMenu}>
-              {t('Ввести код…')}
-            </button>
-            <button type="button" className={menuItemClass} onClick={onOpenCodeAttachedToNode}>
+            <MenuButton icon={Link2} onClick={onOpenCodeAttachedToNode}>
               {t('Присоединить код к узлу…')}
-            </button>
+            </MenuButton>
           </>
         ) : (
           <>
             <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
               {t('Добавить')}
             </div>
-            <button type="button" className={menuItemClass} onClick={onOpenCodeAtContextMenu}>
+            <MenuButton icon={Code2} onClick={onOpenCodeAtContextMenu}>
               {t('Ввести код…')}
-            </button>
+            </MenuButton>
             <div className={menuSeparator} />
-            <button
-              type="button"
-              className={menuItemClass}
+            <MenuButton
+              icon={Play}
+              color="green"
               onClick={() => onAddOperationAt('START', 'START')}
             >
               START
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
+            </MenuButton>
+            <MenuButton
+              icon={Square}
+              color="red"
               onClick={() => onAddOperationAt('FINISH', 'FINISH')}
             >
               FINISH
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => onOpenFunctionDialog({ x: menu.flowX, y: menu.flowY })}
-            >
-              {t('Добавить функцию из проекта…')}
-            </button>
+            </MenuButton>
             <div className={menuSeparator} />
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => onAddOperationAt('SHIFT_L', 'l')}
-            >
+            <MenuButton icon={ArrowLeft} onClick={() => onAddOperationAt('SHIFT_L', 'l')}>
               {t('Сдвиг влево (l)')}
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => onAddOperationAt('SHIFT_R', 'r')}
-            >
+            </MenuButton>
+            <MenuButton icon={ArrowRight} onClick={() => onAddOperationAt('SHIFT_R', 'r')}>
               {t('Сдвиг вправо (r)')}
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => onAddOperationAt('SEARCH_L', 'L')}
-            >
+            </MenuButton>
+            <MenuButton icon={ChevronsLeft} onClick={() => onAddOperationAt('SEARCH_L', 'L')}>
               {t('Поиск влево (L)')}
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
-              onClick={() => onAddOperationAt('SEARCH_R', 'R')}
-            >
+            </MenuButton>
+            <MenuButton icon={ChevronsRight} onClick={() => onAddOperationAt('SEARCH_R', 'R')}>
               {t('Поиск вправо (R)')}
-            </button>
-            <button
-              type="button"
-              className={menuItemClass}
+            </MenuButton>
+            <MenuButton
+              icon={PenTool}
               onClick={() =>
                 onAddOperationAt('WRITE_SYM', `[${firstAlphabetSymbol}]`, firstAlphabetSymbol)
               }
             >
-              {t('Запись «')}
-              {firstAlphabetSymbol}»
-            </button>
+              {t('Запись')}
+            </MenuButton>
+            <MenuButton icon={Boxes} color="amber" onClick={onAddSubMachine}>
+              {t('Подмашина')}
+            </MenuButton>
           </>
         )}
       </div>

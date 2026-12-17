@@ -1,9 +1,6 @@
 {
-  "3": "GitHub Pages Deploy Workflow",
   "8": "CI Verification Workflow",
   "13": "Tailwind & Test DevDependencies",
-  "14": "Graph Freshness CLI Checker",
   "15": "TypeScript Compiler Configuration",
-  "30": "Vite Bundle Chunk Configuration",
   "44": "Pre-Commit Git Hook Script"
 }

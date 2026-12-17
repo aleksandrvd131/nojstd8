@@ -1,6 +1,11 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { memo, useLayoutEffect, useRef } from 'react';
-import { getViewportForBounds, useStoreApi, type NodePositionChange } from '@xyflow/react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  getViewportForBounds,
+  useStoreApi,
+  type NodePositionChange,
+  type XYPosition,
+} from '@xyflow/react';
 import { getRootExecutionEdgeId, getRootExecutionNodeId } from '../../engine/simulator';
 import { useTuringStore } from '../../store/useTuringStore';
 import { centerOf, type OverviewScene } from './overviewScene';
@@ -11,7 +16,7 @@ type Props = {
   detailedNodes?: ReadonlySet<string>;
   detailedEdges?: ReadonlySet<string>;
   drag?: ReadonlyMap<string, NodePositionChange>;
-  mini?: boolean;
+  onMiniMapClick?: (position: XYPosition) => void;
 };
 
 const MAP_WIDTH = 200;
@@ -43,13 +48,21 @@ export const DiagramOverview = memo(function DiagramOverview({
   detailedNodes,
   detailedEdges,
   drag,
-  mini = false,
+  onMiniMapClick,
 }: Props) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flow = useStoreApi();
   const requestDraw = useRef<() => void>();
   const dragRef = useRef(drag);
+  const mini = Boolean(onMiniMapClick);
+  const mapViewport = useMemo(
+    () =>
+      mini && scene.bounds
+        ? getViewportForBounds(scene.bounds, MAP_WIDTH, MAP_HEIGHT, 0, Infinity, 0.08)
+        : undefined,
+    [mini, scene.bounds]
+  );
 
   useLayoutEffect(() => {
     dragRef.current = drag;
@@ -108,11 +121,6 @@ export const DiagramOverview = memo(function DiagramOverview({
         });
       }
     }
-    const mapViewport =
-      mini && scene.bounds
-        ? getViewportForBounds(scene.bounds, MAP_WIDTH, MAP_HEIGHT, 0, Infinity, 0.08)
-        : undefined;
-
     let frame: number | null = null;
     const draw = () => {
       frame = null;
@@ -242,7 +250,7 @@ export const DiagramOverview = memo(function DiagramOverview({
       if (frame !== null) cancelAnimationFrame(frame);
       requestDraw.current = undefined;
     };
-  }, [dark, detailedEdges, detailedNodes, flow, mini, scene]);
+  }, [dark, detailedEdges, detailedNodes, flow, mapViewport, mini, scene]);
 
   return mini ? (
     <canvas
@@ -250,7 +258,17 @@ export const DiagramOverview = memo(function DiagramOverview({
       role="img"
       aria-label={t('Мини-карта')}
       style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
-      className="react-flow__minimap pointer-events-none absolute bottom-4 right-4 z-[5] rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      onClick={(event) => {
+        event.stopPropagation();
+        if (!mapViewport) return;
+        const element = event.currentTarget;
+        const bounds = element.getBoundingClientRect();
+        onMiniMapClick?.({
+          x: (event.clientX - bounds.left - element.clientLeft - mapViewport.x) / mapViewport.zoom,
+          y: (event.clientY - bounds.top - element.clientTop - mapViewport.y) / mapViewport.zoom,
+        });
+      }}
+      className="react-flow__minimap absolute bottom-4 right-4 z-[5] box-content cursor-pointer rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
     />
   ) : (
     <canvas

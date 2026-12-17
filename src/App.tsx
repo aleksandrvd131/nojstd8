@@ -82,18 +82,18 @@ export const App: React.FC = () => {
       {/* 1. Header Navigation Bar (Compact 48px) */}
       <HeaderNavbar />
 
-      {/* Main Workspace (Full-width VTM Canvas + Check/Tests Dropdown) */}
+      {/* Main Workspace (Full-width VTM Canvas + Debug/Tests Dropdown) */}
       <div className="flex-1 flex min-h-0 relative">
         {/* 2. Visual Diagrammer Canvas */}
         <main className="flex-1 h-full min-w-0 relative">
           <TuringCanvas />
 
-          {/* 3. Dropdown Check & Tests Panel */}
+          {/* 3. Dropdown Debug & Tests Panel */}
           {isInspectorOpen && (
             <div
               data-inspector-dropdown=""
               role="dialog"
-              aria-label={t('Check и Тесты')}
+              aria-label={t('Debug и Тесты')}
               className="absolute top-2 right-2.5 z-30 w-[420px] max-w-[calc(100%-1.25rem)] h-[480px] max-h-[calc(100%-1rem)] flex flex-col rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-2xl overflow-hidden"
             >
               {/* Dropdown Tab Bar & Close Button */}
@@ -109,7 +109,7 @@ export const App: React.FC = () => {
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Check</span>
+                    <span>Debug</span>
                   </button>
 
                   <button

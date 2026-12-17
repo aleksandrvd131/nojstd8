@@ -30,7 +30,7 @@ const english: Readonly<Record<string, string>> = {
   'Замена # и $ на нули (5-tuple)': 'Replace # and $ with zeros (5-tuple)',
   'Программа считывает цепочку из символов {#, $, 1, 0} и заменяет все служебные маркеры (# и $) на нули. При достижении пустого символа работа завершается.':
     'The machine reads a word over {#, $, 1, 0} and replaces the markers # and $ with zeros. It halts at a blank.',
-  'Check и Тесты': 'Check and Tests',
+  'Debug и Тесты': 'Debug and Tests',
   Тесты: 'Tests',
   'Закрыть меню': 'Close menu',
   'Закрыть (Esc)': 'Close (Esc)',
@@ -103,7 +103,6 @@ const english: Readonly<Record<string, string>> = {
   'Отвергающее состояние': 'Rejecting state',
   'Состояние останова': 'Halting state',
   'Нет свободных букв для новой функции.': 'No letters are available for a new function.',
-  'Не удалось добавить функцию на схему.': 'Could not add the function to the diagram.',
   'Режим выделения: выделите узлы правой кнопкой мыши, затем перетащите левой':
     'Selection mode: right-click to select nodes, then left-drag to move them',
   Выделение: 'Select',
@@ -146,26 +145,19 @@ const english: Readonly<Record<string, string>> = {
   'Удалить узел': 'Delete node',
   'Ввести код…': 'Enter code…',
   'Присоединить код к узлу…': 'Attach code to node…',
-  'ЛКМ — вставить · Esc — выйти из режима вставки':
-    'Left click to insert · Esc to exit insertion mode',
+  'ЛКМ — вставить · ПКМ или Esc — выйти из режима вставки':
+    'Left click to insert · Right click or Esc to exit insertion mode',
   Добавить: 'Add',
   Состояние: 'State',
-  'Добавить функцию из проекта…': 'Add function from project…',
   'Сдвиг влево (l)': 'Shift left (l)',
   'Сдвиг вправо (r)': 'Shift right (r)',
   'Поиск влево (L)': 'Search left (L)',
   'Поиск вправо (R)': 'Search right (R)',
-  'Запись «': 'Write «',
-  'Добавить функцию из проекта': 'Add function from project',
-  'На схеме появится блок вызова выбранного проекта. Если в проекте нет START или FINISH, они будут добавлены только в копию.':
-    'The diagram will get a block that calls the selected project. Missing START or FINISH blocks will be added to the copy only.',
+  Запись: 'Write',
   Проект: 'Project',
   'Нет других операционных проектов': 'No other operational projects',
   'Буква функции': 'Function letter',
-  'Эту же букву можно использовать для вызова функции в коде.':
-    'You can use the same letter to call this function in code.',
-  'Добавить на схему': 'Add to diagram',
-  'Статический Анализатор (Check)': 'Static Analysis (Check)',
+  'Статический Анализатор (Debug)': 'Static Analysis (Debug)',
   Корректна: 'Valid',
   ошибка: 'error',
   ошибок: 'errors',
@@ -269,12 +261,11 @@ const english: Readonly<Record<string, string>> = {
   'Проект выполнен в рамках курсовой работы по Фундаментальной информатике в Московском авиационном институте.':
     'This project was created for the Foundations of Computer Science course at the Moscow Aviation Institute.',
   'Репозиторий на GitHub ↗': 'GitHub repository ↗',
-  'Нажмите для переименования': 'Click to rename',
   'Условие задачи и примечания': 'Problem statement and notes',
   'Условие задачи и заметки': 'Problem statement and notes',
   'Запишите сюда текст лабораторной работы, формулировку алгоритма или заметки...':
     'Enter the assignment, algorithm, or notes here...',
-  'Статический анализ схемы (Check)': 'Static diagram analysis (Check)',
+  'Статический анализ схемы (Debug)': 'Static diagram analysis (Debug)',
   'Пакетное тестирование (Тесты)': 'Batch testing (Tests)',
   'Настройка алфавита машины': 'Machine alphabet settings',
   'Список проектов и демонстраций': 'Projects and examples',
@@ -297,6 +288,12 @@ const english: Readonly<Record<string, string>> = {
     'Edit the tape alphabet and update related rules',
   'Закрыть алфавит': 'Close alphabet',
   'Готовые академические пресеты': 'Alphabet presets',
+  'Символы пресета через запятую': 'Comma-separated preset symbols',
+  'Импортировать пресет': 'Import preset',
+  'Введите символы через запятую, без пробелов и пустых элементов.':
+    'Enter comma-separated symbols with no spaces or empty entries.',
+  "Символ '{0}' повторяется или совпадает с пустым символом.":
+    "'{0}' is repeated or matches the blank symbol.",
   'Обозначение пустого символа (Blank Symbol)': 'Blank symbol',
   '_ (подчерк)': '_ (underscore)',
   'λ (лямбда)': 'λ (lambda)',

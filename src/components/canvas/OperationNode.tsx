@@ -30,6 +30,11 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
     (s) => id !== undefined && getRootExecutionNodeId(s.runtime) === id
   );
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
+  const writeSymbol = useTuringStore((s) =>
+    nodeData.opType === 'WRITE_SYM'
+      ? nodeData.symbolToWrite || s.getActiveProject().alphabet.blankSymbol
+      : undefined
+  );
   const subMachine = useTuringStore((s) => {
     if (!nodeData.subMachineId) return undefined;
     return s.projects
@@ -88,8 +93,8 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
       case 'WRITE_SYM':
         return {
           icon: <PenTool className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />,
-          label: t('Запись [{0}]', nodeData.symbolToWrite ?? 'λ'),
-          code: `[${nodeData.symbolToWrite ?? 'λ'}]`,
+          label: t('Запись [{0}]', writeSymbol),
+          code: `[${writeSymbol}]`,
           color: 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400',
         };
       case 'COMPLEX_MACHINE':
