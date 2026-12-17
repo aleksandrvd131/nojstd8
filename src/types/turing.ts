@@ -114,6 +114,7 @@ export interface CallStackFrame {
   subMachineId: string;
   subMachineName: string;
   callerNodeId: string;
+  enteredAtStep?: number;
   repeatRemaining?: number;
 }
 

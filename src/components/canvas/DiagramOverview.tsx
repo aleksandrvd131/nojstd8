@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, type PointerEvent } from 'react';
 import {
   getViewportForBounds,
   useStoreApi,
@@ -16,7 +16,8 @@ type Props = {
   detailedNodes?: ReadonlySet<string>;
   detailedEdges?: ReadonlySet<string>;
   drag?: ReadonlyMap<string, NodePositionChange>;
-  onMiniMapClick?: (position: XYPosition) => void;
+  onMiniMapNavigate?: (position: XYPosition) => void;
+  execution?: { nodeId?: string; edgeId?: string };
 };
 
 const MAP_WIDTH = 200;
@@ -48,14 +49,24 @@ export const DiagramOverview = memo(function DiagramOverview({
   detailedNodes,
   detailedEdges,
   drag,
-  onMiniMapClick,
+  onMiniMapNavigate,
+  execution,
 }: Props) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const flow = useStoreApi();
   const requestDraw = useRef<() => void>();
   const dragRef = useRef(drag);
-  const mini = Boolean(onMiniMapClick);
+  const executionRef = useRef(execution);
+  const mapDrag = useRef<{
+    pointerId: number;
+    start: XYPosition;
+    center: XYPosition;
+    scale: number;
+    moved: boolean;
+  }>();
+  const mini = Boolean(onMiniMapNavigate);
+  const tracksRootExecution = !mini && execution === undefined;
   const mapViewport = useMemo(
     () =>
       mini && scene.bounds
@@ -68,6 +79,11 @@ export const DiagramOverview = memo(function DiagramOverview({
     dragRef.current = drag;
     requestDraw.current?.();
   }, [drag]);
+
+  useLayoutEffect(() => {
+    executionRef.current = execution;
+    requestDraw.current?.();
+  }, [execution]);
 
   useLayoutEffect(() => {
     const element = canvasRef.current;
@@ -132,6 +148,7 @@ export const DiagramOverview = memo(function DiagramOverview({
       const width = mini ? MAP_WIDTH : viewportWidth;
       const height = mini ? MAP_HEIGHT : viewportHeight;
       if (!width || !height) return;
+      const runtime = useTuringStore.getState().runtime;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const pixelsX = Math.ceil(width * dpr),
         pixelsY = Math.ceil(height * dpr);
@@ -175,7 +192,9 @@ export const DiagramOverview = memo(function DiagramOverview({
           }
           context.stroke(path);
         }
-        const activeEdgeId = getRootExecutionEdgeId(useTuringStore.getState().runtime);
+        const activeEdgeId = tracksRootExecution
+          ? getRootExecutionEdgeId(runtime)
+          : executionRef.current?.edgeId;
         const activeWire =
           activeEdgeId && !detailedEdges?.has(activeEdgeId)
             ? scene.wires.get(activeEdgeId)
@@ -201,8 +220,10 @@ export const DiagramOverview = memo(function DiagramOverview({
         context.lineWidth = 1.25 / mapViewport.zoom;
         context.strokeRect(viewX, viewY, viewWidth, viewHeight);
       } else {
-        const activeId = getRootExecutionNodeId(useTuringStore.getState().runtime);
-        const active = !detailedNodes?.has(activeId) && scene.cards.get(activeId);
+        const activeId = tracksRootExecution
+          ? getRootExecutionNodeId(runtime)
+          : executionRef.current?.nodeId;
+        const active = activeId && !detailedNodes?.has(activeId) && scene.cards.get(activeId);
         if (active) {
           context.fillStyle = '#f59e0b';
           context.fillRect(active.x, active.y, active.width, active.height);
@@ -234,15 +255,15 @@ export const DiagramOverview = memo(function DiagramOverview({
       )
         schedule();
     });
-    const unsubscribeRuntime = mini
-      ? undefined
-      : useTuringStore.subscribe((state, previous) => {
+    const unsubscribeRuntime = tracksRootExecution
+      ? useTuringStore.subscribe((state, previous) => {
           if (
             getRootExecutionNodeId(state.runtime) !== getRootExecutionNodeId(previous.runtime) ||
             getRootExecutionEdgeId(state.runtime) !== getRootExecutionEdgeId(previous.runtime)
           )
             schedule();
-        });
+        })
+      : undefined;
     draw();
     return () => {
       unsubscribeViewport();
@@ -250,7 +271,52 @@ export const DiagramOverview = memo(function DiagramOverview({
       if (frame !== null) cancelAnimationFrame(frame);
       requestDraw.current = undefined;
     };
-  }, [dark, detailedEdges, detailedNodes, flow, mapViewport, mini, scene]);
+  }, [dark, detailedEdges, detailedNodes, flow, mapViewport, mini, scene, tracksRootExecution]);
+
+  const startMapDrag = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0 || !mapViewport || mapDrag.current) return;
+    event.preventDefault();
+    const {
+      width,
+      height,
+      transform: [x, y, zoom],
+    } = flow.getState();
+    mapDrag.current = {
+      pointerId: event.pointerId,
+      start: { x: event.clientX, y: event.clientY },
+      center: { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom },
+      scale: mapViewport.zoom,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const dragMap = (event: PointerEvent<HTMLCanvasElement>) => {
+    const gesture = mapDrag.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const dx = event.clientX - gesture.start.x;
+    const dy = event.clientY - gesture.start.y;
+    if (!gesture.moved && Math.hypot(dx, dy) < 3) return;
+    gesture.moved = true;
+    onMiniMapNavigate?.({
+      x: gesture.center.x + dx / gesture.scale,
+      y: gesture.center.y + dy / gesture.scale,
+    });
+  };
+
+  const endMapDrag = (event: PointerEvent<HTMLCanvasElement>) => {
+    const gesture = mapDrag.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    dragMap(event);
+    mapDrag.current = undefined;
+    if (gesture.moved || !mapViewport) return;
+    const element = event.currentTarget;
+    const bounds = element.getBoundingClientRect();
+    onMiniMapNavigate?.({
+      x: (event.clientX - bounds.left - element.clientLeft - mapViewport.x) / mapViewport.zoom,
+      y: (event.clientY - bounds.top - element.clientTop - mapViewport.y) / mapViewport.zoom,
+    });
+  };
 
   return mini ? (
     <canvas
@@ -258,17 +324,14 @@ export const DiagramOverview = memo(function DiagramOverview({
       role="img"
       aria-label={t('Мини-карта')}
       style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (!mapViewport) return;
-        const element = event.currentTarget;
-        const bounds = element.getBoundingClientRect();
-        onMiniMapClick?.({
-          x: (event.clientX - bounds.left - element.clientLeft - mapViewport.x) / mapViewport.zoom,
-          y: (event.clientY - bounds.top - element.clientTop - mapViewport.y) / mapViewport.zoom,
-        });
+      onPointerDown={startMapDrag}
+      onPointerMove={dragMap}
+      onPointerUp={endMapDrag}
+      onLostPointerCapture={(event) => {
+        if (mapDrag.current?.pointerId === event.pointerId) mapDrag.current = undefined;
       }}
-      className="react-flow__minimap absolute bottom-4 right-4 z-[5] box-content cursor-pointer rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      onClick={(event) => event.stopPropagation()}
+      className="react-flow__minimap nopan absolute bottom-4 right-4 z-[5] box-content touch-none cursor-grab rounded-md border border-zinc-300 bg-white/95 shadow-sm active:cursor-grabbing dark:border-zinc-700 dark:bg-zinc-900/95"
     />
   ) : (
     <canvas

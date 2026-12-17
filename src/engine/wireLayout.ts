@@ -394,6 +394,48 @@ export function layoutWires(
   return wires;
 }
 
+export function attachWireEndpoints(points: Point[], source: Point, target: Point): Point[] {
+  const firstBend = points[1];
+  const lastBend = points[points.length - 2];
+  const endIndex = points.length - 1;
+  const end = points[endIndex];
+  const startsHorizontal = points[0].y === firstBend.y;
+  const endsHorizontal = end.y === lastBend.y;
+
+  if (points.length === 2) {
+    if (source.x === target.x || source.y === target.y) return [source, target];
+    if (startsHorizontal) {
+      const x = (source.x + target.x) / 2;
+      return [source, { x, y: source.y }, { x, y: target.y }, target];
+    }
+    const y = (source.y + target.y) / 2;
+    return [source, { x: source.x, y }, { x: target.x, y }, target];
+  }
+
+  // Keep the routed lanes and move the adjoining bends onto the measured ports' axes.
+  const attached = [source, ...points.slice(1, -1), target];
+  attached[1] = startsHorizontal ? { ...firstBend, y: source.y } : { ...firstBend, x: source.x };
+  const last = attached.length - 2;
+  attached[last] = endsHorizontal
+    ? { ...attached[last], y: target.y }
+    : { ...attached[last], x: target.x };
+
+  // Collinear reversals can share a lane near a port. Add a corner where the
+  // port adjustment separates that lane, keeping the final approach to the handle.
+  const connected = [source];
+  for (let i = 1; i < attached.length; i++) {
+    const from = attached[i - 1];
+    const to = attached[i];
+    if (from.x !== to.x && from.y !== to.y) {
+      const horizontal = points[i - 1].y === points[i].y;
+      const horizontalFirst = i === endIndex ? !horizontal : horizontal;
+      connected.push(horizontalFirst ? { x: to.x, y: from.y } : { x: from.x, y: to.y });
+    }
+    connected.push(to);
+  }
+  return simplified(connected);
+}
+
 export function roundedWire(points: Point[]) {
   let path = `M ${points[0].x} ${points[0].y}`;
   for (let i = 1; i < points.length - 1; i++) {

@@ -71,7 +71,7 @@ export function createPortRolesStore(initial: PortRoleMap = new Map()) {
   };
 }
 
-export function NodePorts({ id }: { id: string }) {
+export function NodePorts({ id, readOnly = false }: { id: string; readOnly?: boolean }) {
   const { t } = useTranslation();
   const source = useContext(PortRoles);
   const [, setTick] = useState(0);
@@ -99,6 +99,7 @@ export function NodePorts({ id }: { id: string }) {
             id={side}
             position={positions[side]}
             type={role === 'in' ? 'target' : 'source'}
+            isConnectable={!readOnly}
             title={role === 'in' ? t('Вход') : role === 'out' ? t('Выход') : t('Свободная точка')}
             className={`!w-2.5 !h-2.5 !border-2 !border-white dark:!border-zinc-900 ${
               role === 'in'
@@ -106,7 +107,7 @@ export function NodePorts({ id }: { id: string }) {
                 : role === 'out'
                   ? '!bg-amber-500 !rounded-sm'
                   : '!bg-zinc-400 !rounded-full'
-            }`}
+            } ${readOnly ? '!pointer-events-none' : ''}`}
           />
         );
       })}

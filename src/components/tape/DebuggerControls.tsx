@@ -1,6 +1,7 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTuringStore } from '../../store/useTuringStore';
+import { ExecutionStepDetails } from './ExecutionStepDetails';
 import {
   Play,
   Pause,
@@ -14,7 +15,10 @@ import {
   Zap,
 } from 'lucide-react';
 
-export const DebuggerControls: React.FC = () => {
+export const DebuggerControls: React.FC<{
+  onOpenExecutionView?: () => void;
+  executionViewOpen?: boolean;
+}> = ({ onOpenExecutionView, executionViewOpen }) => {
   const { t, message } = useTranslation();
   const runtime = useTuringStore((s) => s.runtime);
   const tapeError = useTuringStore((s) => s.tapeError);
@@ -64,6 +68,10 @@ export const DebuggerControls: React.FC = () => {
   const displayStatus = tapeError ? 'error' : runtime.status;
   const statusMessage = tapeError || runtime.statusMessage;
   const displayMessage = statusMessage ? message(statusMessage) : t('Готов к исполнению');
+  const callPath = [
+    t('Основная машина'),
+    ...runtime.callStack.map((frame) => t(frame.subMachineName)),
+  ].join(' → ');
   const isProblem =
     Boolean(tapeError) ||
     runtime.status === 'error' ||
@@ -217,10 +225,19 @@ export const DebuggerControls: React.FC = () => {
           {t('История выполнения')}
         </button>
         {runtime.callStack.length > 0 && (
-          <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold">
-            <Layers className="w-3 h-3" />
-            <span>STACK:{runtime.callStack.length}</span>
-          </div>
+          <button
+            type="button"
+            className="flex min-w-0 items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+            onClick={onOpenExecutionView}
+            disabled={!onOpenExecutionView}
+            aria-expanded={executionViewOpen}
+            aria-controls={executionViewOpen ? 'execution-view' : undefined}
+            aria-label={t('Открыть ход выполнения: {0}', callPath)}
+            title={callPath}
+          >
+            <Layers className="h-3 w-3 shrink-0" />
+            <span className="max-w-[35vw] truncate sm:max-w-64">{callPath}</span>
+          </button>
         )}
 
         <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
@@ -243,46 +260,38 @@ export const DebuggerControls: React.FC = () => {
             <p className="text-zinc-500 dark:text-zinc-400">{t('История пока пуста.')}</p>
           ) : (
             <ol className="max-h-40 overflow-auto divide-y divide-zinc-200 dark:divide-zinc-800 rounded border border-zinc-200 dark:border-zinc-800">
-              {[...runtime.history, runtime].reverse().map(({ stepCount, lastStep }, stepsBack) => (
-                <li
-                  key={stepCount}
-                  aria-current={stepsBack === 0 ? 'step' : undefined}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2 py-1.5 text-zinc-700 dark:text-zinc-200"
-                >
-                  {stepsBack === 0 ? (
-                    <strong className="font-mono">{t('Такт {0}', stepCount)}</strong>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={t('Вернуться к такту {0}', stepCount)}
-                      onClick={() => stepBack(stepsBack)}
-                      className="font-mono text-sky-700 dark:text-sky-300 underline underline-offset-2"
-                    >
-                      {t('Такт {0}', stepCount)}
-                    </button>
-                  )}
-                  {lastStep && <span>{message(lastStep.message)}</span>}
-                  {lastStep?.branch && (
-                    <span className="font-mono">
-                      {t(
-                        'Символ {0} → условие {1}',
-                        lastStep.branch.symbol,
-                        lastStep.branch.condition
-                      )}
-                    </span>
-                  )}
-                  {lastStep?.tapeChange && (
-                    <span className="font-mono text-amber-700 dark:text-amber-300">
-                      {t(
-                        'Ячейка {0}: {1} → {2}',
-                        lastStep.tapeChange.position,
-                        lastStep.tapeChange.before,
-                        lastStep.tapeChange.after
-                      )}
-                    </span>
-                  )}
-                </li>
-              ))}
+              {[...runtime.history, runtime]
+                .reverse()
+                .map(({ stepCount, lastStep, callStack }, stepsBack) => (
+                  <li
+                    key={stepCount}
+                    aria-current={stepsBack === 0 ? 'step' : undefined}
+                    className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-2 py-1.5 text-zinc-700 dark:text-zinc-200"
+                  >
+                    {stepsBack === 0 ? (
+                      <strong className="font-mono">{t('Такт {0}', stepCount)}</strong>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={t('Вернуться к такту {0}', stepCount)}
+                        onClick={() => stepBack(stepsBack)}
+                        className="font-mono text-sky-700 dark:text-sky-300 underline underline-offset-2"
+                      >
+                        {t('Такт {0}', stepCount)}
+                      </button>
+                    )}
+                    {callStack.length > 0 && (
+                      <span className="font-semibold text-amber-700 dark:text-amber-300">
+                        {[
+                          t('Основная машина'),
+                          ...callStack.map((frame) => t(frame.subMachineName)),
+                        ].join(' → ')}
+                      </span>
+                    )}
+                    {lastStep && <span>{message(lastStep.message)}</span>}
+                    <ExecutionStepDetails step={lastStep} />
+                  </li>
+                ))}
             </ol>
           ))}
       </div>

@@ -516,6 +516,105 @@ describe('React UI Components', () => {
     expect(highlightedNode()).toBe(entry.target);
   });
 
+  it('inspects nested calls, pins the caller, and follows the return and step back', () => {
+    const store = useTuringStore.getState();
+    const root = buildVTMCodeFragment(
+      [
+        { opType: 'START' },
+        {
+          opType: 'COMPLEX_MACHINE',
+          subMachineId: 'outer',
+          subMachineName: 'Outer',
+          repeatCount: 2,
+        },
+        { opType: 'FINISH' },
+      ],
+      'shared'
+    );
+    const outer = buildVTMCodeFragment(
+      [
+        { opType: 'START' },
+        { opType: 'COMPLEX_MACHINE', subMachineId: 'inner', subMachineName: 'Inner' },
+        { opType: 'FINISH' },
+      ],
+      'shared'
+    );
+    const inner = buildVTMCodeFragment(
+      [{ opType: 'START' }, { opType: 'WRITE_SYM', symbolToWrite: '1' }, { opType: 'FINISH' }],
+      'shared'
+    );
+    outer.nodes[0].data.label = 'Outer start';
+    outer.nodes[2].data.label = 'Outer finish';
+    inner.nodes[0].data.label = 'Inner start';
+    inner.nodes[2].data.label = 'Inner finish';
+    store.updateActiveProject((project) => ({
+      ...project,
+      ...root,
+      subMachines: [
+        { ...outer, id: 'outer', name: 'Outer' },
+        { ...inner, id: 'inner', name: 'Inner' },
+      ],
+    }));
+    store.setTapeString('0', 0);
+    store.setHeadPosition(0);
+    render(<App />);
+    const step = () => fireEvent.click(screen.getByTitle('Один такт вперед [E]'));
+
+    step();
+    step();
+    expect(screen.queryByRole('complementary', { name: 'Ход выполнения' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Открыть ход выполнения: Основная машина → Outer/ })
+    ).toBeVisible();
+    fireEvent.click(screen.getByTestId(`rf__node-${root.nodes[1].id}`));
+    const panel = within(screen.getByRole('complementary', { name: 'Ход выполнения' }));
+    expect(panel.getByText('Текущий узел: Outer start')).toBeVisible();
+    expect(panel.getByText('Осталось повторов: 2')).toBeVisible();
+
+    step();
+    step();
+    expect(panel.getByText('Текущий узел: Inner start')).toBeVisible();
+    const innerStart = panel.getByTestId(`rf__node-${inner.nodes[0].id}`);
+    expect(innerStart.querySelector('[data-export-current-node]')).toBeInTheDocument();
+    expect(panel.getByTestId(`rf__node-${inner.nodes[2].id}`)).toHaveTextContent('Inner finish');
+    expect(
+      within(screen.getByRole('main'))
+        .getByTestId(`rf__node-${root.nodes[1].id}`)
+        .querySelector('[data-export-current-node]')
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(panel.getByRole('navigation', { name: 'Стек вызовов' })).getByRole('button', {
+        name: 'Outer',
+      })
+    );
+    expect(panel.getByText('Ожидание возврата из Inner')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Следить за выполнением' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    step();
+    step();
+    expect(panel.getByText('Текущий узел: Inner finish')).toBeVisible();
+    expect(panel.getByText('Ячейка 0: 0 → 1')).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    step();
+    expect(panel.getByText('Этот вызов больше не активен.')).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    expect(panel.getByText('Текущий узел: Outer finish')).toBeVisible();
+    expect(useTuringStore.getState().runtime.activeEdgeId).toBe(outer.edges[1].id);
+    expect(getRootExecutionEdgeId(useTuringStore.getState().runtime)).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'История выполнения' }));
+    expect(
+      screen.getAllByText('Основная машина → Outer → Inner', { selector: 'li span' }).length
+    ).toBeGreaterThan(0);
+    act(() => store.stepBack());
+    expect(panel.getByText('Текущий узел: Inner finish')).toBeVisible();
+    act(() => store.resetExecution());
+    expect(panel.getByText('Текущий узел: START')).toBeVisible();
+  });
+
   it('DiagnosticsPanel reacts to store mutations via useActiveProject', () => {
     render(<DiagnosticsPanel />);
     expect(screen.getByText('Корректна')).toBeInTheDocument();

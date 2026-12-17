@@ -390,6 +390,11 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
       expectedTape: '#',
     });
     expect(noExitRes.status).toBe('passed');
+    let stopped = initRuntimeState(noExitProj, '0', 0);
+    for (let step = 0; step < 6; step++) stopped = stepMachine(noExitProj, stopped);
+    expect(stopped.haltReason).toBe('no-transition');
+    expect(stopped.currentNodeId).toBe('sm_fin');
+    expect(stopped.callStack.map((frame) => frame.subMachineId)).toEqual([subMachine.id]);
 
     // Direct recursion hits MAX_CALL_STACK_DEPTH error cleanly
     const recSub: SubMachine = {

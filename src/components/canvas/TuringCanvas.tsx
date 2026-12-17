@@ -19,7 +19,6 @@ import {
   ViewportPortal,
   ReactFlowProvider,
   Connection,
-  Position,
   type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -30,8 +29,14 @@ import { getCanvasBounds, nodeBox } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import { useDiagramRouting } from './useDiagramRouting';
 import { useCanvasDrag } from './useCanvasDrag';
-import { useCanvasMeasurements } from './useCanvasMeasurements';
-import { FIT_VIEW_PADDING, getMinimumCanvasZoom, MAX_CANVAS_ZOOM } from './canvasZoom';
+import { estimateFlowNode, useCanvasMeasurements } from './useCanvasMeasurements';
+import {
+  FIT_VIEW_PADDING,
+  getMinimumCanvasZoom,
+  LARGE_DIAGRAM_THRESHOLD,
+  MAX_CANVAS_ZOOM,
+  OVERVIEW_ZOOM,
+} from './canvasZoom';
 import { DiagramOverview } from './DiagramOverview';
 import { createOverviewScene, hitOverview } from './overviewScene';
 import {
@@ -73,8 +78,6 @@ const EMPTY_NODES: TuringNode[] = [];
 const EMPTY_EDGES: TuringEdge[] = [];
 const INSERTION_PAN_BUTTONS = [1];
 const BULK_DRAG_MIN_NODES = 32;
-const LARGE_DIAGRAM_THRESHOLD = 150;
-const OVERVIEW_ZOOM = 0.48;
 
 const miniMapNodeColor = () => '#6366f1';
 
@@ -105,54 +108,6 @@ function OperationPreview({
   );
 }
 
-function estimateFlowNode(node: TuringNode): TuringNode {
-  const { width, height } = nodeBox(node);
-  return {
-    ...node,
-    measured: { width, height },
-    // React Flow mounts even off-screen nodes until it has handle bounds.
-    // Seed those bounds on the view only; mounted nodes measure their real ports.
-    handles: node.handles ?? [
-      {
-        id: 'left',
-        type: 'source',
-        position: Position.Left,
-        x: 0,
-        y: height / 2,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'right',
-        type: 'source',
-        position: Position.Right,
-        x: width,
-        y: height / 2,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'top',
-        type: 'source',
-        position: Position.Top,
-        x: width / 2,
-        y: 0,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'bottom',
-        type: 'source',
-        position: Position.Bottom,
-        x: width / 2,
-        y: height,
-        width: 0,
-        height: 0,
-      },
-    ],
-  };
-}
-
 function sameWire(previous: Wire | undefined, next: Wire | undefined) {
   return (
     previous === next ||
@@ -167,7 +122,11 @@ function sameWire(previous: Wire | undefined, next: Wire | undefined) {
   );
 }
 
-const TuringCanvasInner: React.FC = () => {
+interface TuringCanvasProps {
+  onOpenExecutionView?: () => void;
+}
+
+const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView }) => {
   const { t, message } = useTranslation();
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
   const playbackActive = useTuringStore(isPlaybackActive);
@@ -597,6 +556,16 @@ const TuringCanvasInner: React.FC = () => {
     [flowStore, scene, screenToFlowPosition]
   );
 
+  const openActiveCall = useCallback(
+    (event: React.MouseEvent, nodeId: string) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (useTuringStore.getState().runtime.callStack[0]?.callerNodeId === nodeId) {
+        onOpenExecutionView?.();
+      }
+    },
+    [onOpenExecutionView]
+  );
+
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -607,6 +576,7 @@ const TuringCanvasInner: React.FC = () => {
       if (portError) clearPortError();
       const nodeId = hit?.nodeId;
       if (nodeId) {
+        openActiveCall(event, nodeId);
         const selected =
           event.ctrlKey || event.metaKey
             ? nodes.filter((node) => node.selected && node.id !== nodeId).map((node) => node.id)
@@ -626,6 +596,7 @@ const TuringCanvasInner: React.FC = () => {
       flowStore,
       nodes,
       onNodesChange,
+      openActiveCall,
       portError,
       scene,
       screenToFlowPosition,
@@ -1027,7 +998,8 @@ const TuringCanvasInner: React.FC = () => {
               onNodeContextMenu={handleNodeContextMenu}
               onEdgeContextMenu={(event) => event.preventDefault()}
               onMoveStart={() => setContextMenu(null)}
-              onNodeClick={(_, node) => {
+              onNodeClick={(event, node) => {
+                openActiveCall(event, node.id);
                 setSelectedNodeId(node.id);
                 setSelectedEdgeId(null);
                 setContextMenu(null);
@@ -1104,18 +1076,19 @@ const TuringCanvasInner: React.FC = () => {
                 <DiagramOverview
                   scene={mapScene}
                   dark={theme === 'dark'}
-                  onMiniMapClick={centerOnMiniMap}
+                  onMiniMapNavigate={centerOnMiniMap}
                 />
               )}
               {showMiniMap && !canDrawOverview && (
                 <MiniMap
+                  pannable
                   nodeColor={miniMapNodeColor}
                   onClick={(_, position) => centerOnMiniMap(position)}
                   ariaLabel={t('Мини-карта')}
                   maskColor={
                     theme === 'dark' ? 'rgba(9, 9, 11, 0.75)' : 'rgba(244, 244, 245, 0.75)'
                   }
-                  className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md cursor-pointer overflow-hidden"
+                  className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md cursor-grab active:cursor-grabbing overflow-hidden"
                 />
               )}
             </ReactFlow>
@@ -1168,10 +1141,10 @@ const TuringCanvasInner: React.FC = () => {
   );
 };
 
-export const TuringCanvas: React.FC = () => {
+export const TuringCanvas: React.FC<TuringCanvasProps> = (props) => {
   return (
     <ReactFlowProvider>
-      <TuringCanvasInner />
+      <TuringCanvasInner {...props} />
     </ReactFlowProvider>
   );
 };

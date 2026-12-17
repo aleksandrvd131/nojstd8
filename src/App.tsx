@@ -1,9 +1,10 @@
 import { useTranslation } from './i18n/useTranslation';
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useTuringStore } from './store/useTuringStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { HeaderNavbar } from './components/navbar/HeaderNavbar';
 import { TuringCanvas } from './components/canvas/TuringCanvas';
+import { ExecutionView } from './components/canvas/ExecutionView';
 import { DiagnosticsPanel } from './components/inspector/DiagnosticsPanel';
 import { BatchTestRunner } from './components/tape/BatchTestRunner';
 import { InfiniteTapeDock } from './components/tape/InfiniteTapeDock';
@@ -58,6 +59,17 @@ export const App: React.FC = () => {
   const isExportModalOpen = useTuringStore((s) => s.isExportModalOpen);
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const hasConfirmModal = useTuringStore((s) => s.confirmModal !== null);
+  const activeProjectId = useTuringStore((s) => s.activeProjectId);
+  const [executionViewProject, setExecutionViewProject] = useState<string | null>(null);
+  const executionViewOpen = executionViewProject === activeProjectId;
+  const openExecutionView = useCallback(
+    () => setExecutionViewProject(activeProjectId),
+    [activeProjectId]
+  );
+
+  useEffect(() => {
+    setExecutionViewProject(null);
+  }, [activeProjectId]);
 
   // Sync dark mode class on root HTML element
   useEffect(() => {
@@ -83,10 +95,10 @@ export const App: React.FC = () => {
       <HeaderNavbar />
 
       {/* Main Workspace (Full-width VTM Canvas + Debug/Tests Dropdown) */}
-      <div className="flex-1 flex min-h-0 relative">
+      <div className="flex-1 flex min-h-0 relative flex-col md:flex-row">
         {/* 2. Visual Diagrammer Canvas */}
-        <main className="flex-1 h-full min-w-0 relative">
-          <TuringCanvas />
+        <main className="flex-1 min-h-0 min-w-0 relative">
+          <TuringCanvas onOpenExecutionView={openExecutionView} />
 
           {/* 3. Dropdown Debug & Tests Panel */}
           {isInspectorOpen && (
@@ -145,12 +157,16 @@ export const App: React.FC = () => {
             </div>
           )}
         </main>
+        {executionViewOpen && <ExecutionView onClose={() => setExecutionViewProject(null)} />}
       </div>
 
       {/* 4. Bottom Dock: Infinite Tape & Debugger Controls */}
       <footer className="flex-shrink-0 z-20">
         <InfiniteTapeDock />
-        <DebuggerControls />
+        <DebuggerControls
+          onOpenExecutionView={openExecutionView}
+          executionViewOpen={executionViewOpen}
+        />
       </footer>
 
       {/* 5. Drawers and Modals */}

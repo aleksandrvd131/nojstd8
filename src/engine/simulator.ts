@@ -421,7 +421,6 @@ function stepMachineCore(
       if (!match) {
         return {
           ...next,
-          callStack: remainingStack,
           status: 'halted',
           haltReason: 'no-transition',
           statusMessage: `Останов: после подмашины '${topFrame.subMachineName}' нет перехода для символа '${currentSymbol}'.`,
@@ -433,7 +432,7 @@ function stepMachineCore(
       return {
         ...next,
         currentNodeId: edge.target,
-        activeEdgeId: remainingStack.length === 0 ? edge.id : undefined,
+        activeEdgeId: edge.id,
         activeRuleId: rule.id,
         callStack: remainingStack,
         status: 'running',
@@ -525,6 +524,7 @@ function stepMachineCore(
         subMachineId: subMachine.id,
         subMachineName: subMachine.name,
         callerNodeId: currentNode.id,
+        enteredAtStep: state.stepCount + 1,
         repeatRemaining: repeat,
       },
     ];
