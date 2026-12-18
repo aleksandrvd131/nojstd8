@@ -1,7 +1,8 @@
 import { Node, Edge } from '@xyflow/react';
 
-export type TuringMode = '4-tuple';
-export type FourTupleSubMode = 'operational';
+// File-format markers for existing JSON readers and browser saves, not editor settings.
+export const VTM_PROJECT_FORMAT = { mode: '4-tuple', subMode: 'operational' } as const;
+type ProjectFormat = typeof VTM_PROJECT_FORMAT;
 
 export type BlankSymbolType = 'λ' | '_' | '␣' | 'a0';
 
@@ -20,7 +21,6 @@ export type OperationalNodeType =
   | 'WRITE_SYM' // [a]
   | 'COMPLEX_MACHINE'; // Nested sub-machine call
 
-export type CodeOperation = 'SHIFT_L' | 'SHIFT_R' | 'SEARCH_L' | 'SEARCH_R';
 export const MAX_OPERATION_REPEAT = 100;
 
 export function operationRepeatCount(value: unknown): number {
@@ -42,11 +42,11 @@ export interface ParsedCodeOp {
 }
 
 export interface FourTupleRule {
-  id: string;
-  fromState: string;
-  readSymbol: string;
-  command: string; // writeSymbol or 'L' | 'R' | 'N'
-  toState: string;
+  readonly id: string;
+  readonly fromState: string;
+  readonly readSymbol: string;
+  readonly command: string; // writeSymbol or 'L' | 'R' | 'N'
+  readonly toState: string;
 }
 
 export interface OperationNodeData extends Record<string, unknown> {
@@ -73,8 +73,6 @@ export interface CustomEdgeData extends Record<string, unknown> {
   sourcePortMode?: 'auto' | 'manual';
   targetPortMode?: 'auto' | 'manual';
   rules: EdgeRuleItem[];
-  mode: TuringMode;
-  subMode?: FourTupleSubMode;
   isBiDirectional?: boolean;
   offsetDirection?: 1 | -1;
   isActive?: boolean;
@@ -90,7 +88,7 @@ export interface SubMachine {
   description?: string;
   nodes: TuringNode[];
   edges: TuringEdge[];
-  rules4?: FourTupleRule[];
+  rules4?: readonly FourTupleRule[];
 }
 
 export interface TestCase {
@@ -166,16 +164,14 @@ export interface RuntimeStats {
   currentSymbol: string;
 }
 
-export interface ProjectSession {
+export interface ProjectSession extends ProjectFormat {
   id: string;
   name: string;
   description: string;
-  mode: TuringMode;
-  subMode: FourTupleSubMode;
   alphabet: AlphabetConfig;
   nodes: TuringNode[];
   edges: TuringEdge[];
-  rules4: FourTupleRule[];
+  rules4: readonly FourTupleRule[];
   subMachines: SubMachine[];
   initialTape: SparseTape;
   initialHeadPosition: number;

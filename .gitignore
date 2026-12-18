@@ -12,6 +12,13 @@ dist
 dist-ssr
 *.local
 
+# Graphify snapshots, caches and machine-local state
+/graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
+/graphify-out/cache/
+/graphify-out/.graphify_partition_cache.json
+/graphify-out/.graphify_python
+/graphify-out/.cloud-cta-shown
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

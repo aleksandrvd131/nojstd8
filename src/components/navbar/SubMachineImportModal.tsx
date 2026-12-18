@@ -32,11 +32,7 @@ export const SubMachineImportModal: React.FC = () => {
   if (!isOpen) return null;
 
   const availableProjects = projects.filter(
-    (candidate) =>
-      candidate.id !== project.id &&
-      candidate.mode === '4-tuple' &&
-      candidate.subMode === 'operational' &&
-      candidate.nodes.length > 0
+    (candidate) => candidate.id !== project.id && candidate.nodes.length > 0
   );
   const selectedSourceId = availableProjects.some((candidate) => candidate.id === sourceId)
     ? sourceId

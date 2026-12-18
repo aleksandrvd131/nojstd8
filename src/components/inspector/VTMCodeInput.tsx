@@ -33,7 +33,6 @@ export const VTMCodeInput: React.FC<{
   const { ops, errors } = parsed;
 
   const canSubmit = ops.length > 0 && errors.length === 0;
-  const canInsert = canSubmit && project.subMode === 'operational';
 
   const changeCode = (value: string) => {
     setCode(value);
@@ -41,7 +40,7 @@ export const VTMCodeInput: React.FC<{
   };
 
   const handleInsert = () => {
-    if (!canInsert) return;
+    if (!canSubmit) return;
     const insertTarget = getInsertTarget?.();
     const ok = insertVTMCode(parsed.code, parsed, insertTarget, !!onInsertAndSelect);
     if (ok && onInsertAndSelect) {
@@ -181,7 +180,7 @@ export const VTMCodeInput: React.FC<{
         <button
           type="button"
           onClick={handleInsert}
-          disabled={!canInsert}
+          disabled={!canSubmit}
           className={primaryButtonClass}
         >
           {t('Вставить в текущую схему')}
@@ -195,12 +194,6 @@ export const VTMCodeInput: React.FC<{
           {t('Создать новый проект')}
         </button>
       </div>
-
-      {project.subMode !== 'operational' && (
-        <p className="mt-2 text-[10px] leading-4 text-zinc-400 dark:text-zinc-500">
-          {t('Вставка доступна в операционной VTM-схеме.')}
-        </p>
-      )}
 
       {message && (
         <p

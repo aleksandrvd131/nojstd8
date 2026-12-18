@@ -59,8 +59,6 @@ export function buildSubMachineImport(
     ...edge,
     data: {
       ...edge.data,
-      mode: '4-tuple',
-      subMode: 'operational',
       rules: [...(edge.data?.rules ?? [])],
     },
   }));
@@ -85,8 +83,6 @@ export function buildSubMachineImport(
       targetHandle: 'left',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: `${functionId}_entry_rule`, readSymbol: '*', isWildcard: true }],
       },
     });
@@ -113,8 +109,6 @@ export function buildSubMachineImport(
         targetHandle: 'left',
         type: 'customTransition',
         data: {
-          mode: '4-tuple',
-          subMode: 'operational',
           rules: [{ id: `${functionId}_exit_rule_${node.id}`, readSymbol: '*', isWildcard: true }],
         },
       });

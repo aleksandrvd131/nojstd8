@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { ProjectSession, RuntimeStats } from '../types/turing';
+import { ProjectSession } from '../types/turing';
+import { hasCompatibleProjectFormat, parseProject } from '../engine/exporter';
 import { EXAMPLE_PROJECTS } from './exampleProjects';
 import { deferredProjectStorage, safeStorage } from './storage';
 import { TuringStoreState } from './types';
@@ -12,6 +13,8 @@ import { createRuntimeSlice, getRuntimeStats, isPlaybackActive } from './slices/
 
 export { ALPHABET_PRESETS, safeStorage, getRuntimeStats, isPlaybackActive };
 export type { TuringStoreState } from './types';
+
+const STORAGE_KEY = 'turing_diagrammer_storage_v1';
 
 // Unreferenced phantom submachines shipped in early example JSON files.
 const LEGACY_PHANTOM_SUBMACHINE_IDS = new Set([
@@ -46,7 +49,7 @@ export const useTuringStore = create<TuringStoreState>()(
       ...createRuntimeSlice(set, get, store),
     }),
     {
-      name: 'turing_diagrammer_storage_v1',
+      name: STORAGE_KEY,
       storage: deferredProjectStorage,
       partialize: (state) => ({
         projects: state.projects,
@@ -64,16 +67,55 @@ export const useTuringStore = create<TuringStoreState>()(
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<TuringStoreState>;
         const rawProjects = Array.isArray(persisted.projects) ? persisted.projects : [];
-        const vtmProjects = rawProjects
-          .filter((p) => p.mode === '4-tuple' && p.subMode === 'operational')
-          .map(stripLegacyPhantomSubMachines);
+        const vtmProjects: ProjectSession[] = [];
+        const rejected: unknown[] = [];
+        for (const project of rawProjects) {
+          if (!hasCompatibleProjectFormat(project)) continue;
+          try {
+            vtmProjects.push(stripLegacyPhantomSubMachines(parseProject(project)));
+          } catch {
+            rejected.push(project);
+          }
+        }
+        // Keep a recovery copy before autosave replaces the old project list.
+        if (rejected.length) {
+          safeStorage.setItem(`${STORAGE_KEY}_recovery`, JSON.stringify(rejected));
+        }
         const projects = vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS;
         const activeProjectId = projects.some((p) => p.id === persisted.activeProjectId)
           ? (persisted.activeProjectId as string)
           : projects[0].id;
         return {
           ...currentState,
-          ...persisted,
+          theme:
+            persisted.theme === 'light' || persisted.theme === 'dark'
+              ? persisted.theme
+              : currentState.theme,
+          canvasBackground:
+            persisted.canvasBackground === 'none' ||
+            persisted.canvasBackground === 'lines' ||
+            persisted.canvasBackground === 'dots'
+              ? persisted.canvasBackground
+              : currentState.canvasBackground,
+          executionSpeedMs:
+            typeof persisted.executionSpeedMs === 'number' &&
+            Number.isFinite(persisted.executionSpeedMs) &&
+            persisted.executionSpeedMs >= 0
+              ? persisted.executionSpeedMs
+              : currentState.executionSpeedMs,
+          ...Object.fromEntries(
+            (
+              [
+                'keyboardShortcutsEnabled',
+                'hideEdgeRules',
+                'hideNodeDescriptions',
+                'showMiniMap',
+                'showCanvasControls',
+              ] as const
+            )
+              .filter((key) => typeof persisted[key] === 'boolean')
+              .map((key) => [key, persisted[key]])
+          ),
           language: persisted.language === 'en' ? 'en' : 'ru',
           projects,
           activeProjectId,
@@ -91,15 +133,5 @@ export const useActiveProject = (): ProjectSession => {
     return (
       s.projects.find((p) => p.id === s.activeProjectId) || s.projects[0] || EXAMPLE_PROJECTS[0]
     );
-  });
-};
-
-export const useRuntimeStats = (): RuntimeStats => {
-  return useTuringStore((state) => {
-    const project =
-      state.projects.find((p) => p.id === state.activeProjectId) ||
-      state.projects[0] ||
-      EXAMPLE_PROJECTS[0];
-    return getRuntimeStats(project, state.runtime);
   });
 };

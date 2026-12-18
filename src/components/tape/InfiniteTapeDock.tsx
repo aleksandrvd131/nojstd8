@@ -37,8 +37,9 @@ export const InfiniteTapeDock: React.FC = () => {
   // Window of 25 cells centered on head + rangeOffset
   const centerPos = head + rangeOffset;
   const visibleCells: number[] = [];
-  for (let i = centerPos - 12; i <= centerPos + 12; i++) {
-    visibleCells.push(i);
+  for (let offset = -12; offset <= 12; offset++) {
+    const position = centerPos + offset;
+    if (Number.isSafeInteger(position)) visibleCells.push(position);
   }
 
   const handleApplyInputWord = (e: React.FormEvent<HTMLFormElement>) => {

@@ -19,10 +19,19 @@ if (
   !Number.isSafeInteger(samples) ||
   samples < 1 ||
   !['isolated', 'chain', 'grid', 'hub', 'loops'].includes(shape) ||
-  !['ports', 'route', 'drag', 'layout', 'compile', 'history', 'serialize'].includes(operation)
+  ![
+    'ports',
+    'route',
+    'drag',
+    'layout',
+    'compile',
+    'history',
+    'history-compiled',
+    'serialize',
+  ].includes(operation)
 ) {
   throw new Error(
-    'Usage: perf-graph.ts ports|route|drag|layout|compile|history|serialize isolated|chain|grid|hub|loops <positive nodes> [positive samples]'
+    'Usage: perf-graph.ts ports|route|drag|layout|compile|history|history-compiled|serialize isolated|chain|grid|hub|loops <positive nodes> [positive samples]'
   );
 }
 
@@ -44,8 +53,6 @@ function add(source: number, target: number) {
     source: `n${source}`,
     target: `n${target}`,
     data: {
-      mode: '4-tuple',
-      subMode: 'operational',
       rules: [{ id: `r${edges.length}`, readSymbol: '*', isWildcard: true }],
     },
   });
@@ -69,10 +76,14 @@ const project = {
   id: 'perf-project',
   nodes,
   edges,
-  rules4: [],
+  rules4:
+    operation === 'history-compiled'
+      ? compileOperationalDiagramTo4Tuples(nodes, edges, store.getActiveProject().alphabet)
+      : [],
   subMachines: [],
 };
-if (operation === 'history')
+const measureHistory = operation === 'history' || operation === 'history-compiled';
+if (measureHistory)
   useTuringStore.setState({
     projects: [project],
     activeProjectId: project.id,
@@ -110,6 +121,7 @@ function run() {
       compileOperationalDiagramTo4Tuples(nodes, edges, { symbols: ['0', '1'], blankSymbol: 'λ' });
       break;
     case 'history':
+    case 'history-compiled':
       useTuringStore.getState().pushEditorSnapshot();
       assert.ok(useTuringStore.getState().editorUndoStack.length > 0);
       break;
@@ -118,6 +130,13 @@ function run() {
   }
 }
 
+function retainedHeap() {
+  if (!measureHistory || !globalThis.gc) return undefined;
+  globalThis.gc();
+  return process.memoryUsage().heapUsed;
+}
+
+const startHeap = retainedHeap();
 const durations: number[] = [];
 for (let i = 0; i < samples; i++) {
   const start = performance.now();
@@ -125,6 +144,8 @@ for (let i = 0; i < samples; i++) {
   durations.push(performance.now() - start);
 }
 durations.sort((a, b) => a - b);
+const endHeap = retainedHeap();
+const history = useTuringStore.getState().editorUndoStack;
 console.log(
   JSON.stringify({
     operation,
@@ -132,6 +153,15 @@ console.log(
     nodes: nodes.length,
     edges: edges.length,
     samples,
+    ...(measureHistory && {
+      compiledRules: project.rules4.length,
+      snapshots: history.length,
+      distinctRuleTables: new Set(history.map((snapshot) => snapshot.rules4)).size,
+      retainedMiB:
+        startHeap !== undefined && endHeap !== undefined
+          ? Math.round(((endHeap - startHeap) / 1024 / 1024) * 100) / 100
+          : undefined,
+    }),
     milliseconds: durations.map((n) => Math.round(n * 100) / 100),
     medianMs: Math.round(durations[Math.floor(durations.length / 2)] * 100) / 100,
     heapUsedMiB: Math.round((process.memoryUsage().heapUsed / 1024 / 1024) * 100) / 100,

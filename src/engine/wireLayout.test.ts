@@ -42,9 +42,10 @@ describe('optimized wire layout', () => {
         })
       );
       const resolved = resolvePorts(nodes, edges).edges;
+      const untagged = resolved.map((edge) => ({ ...edge, data: { rules: edge.data!.rules } }));
       for (const interactive of [false, true]) {
         expect(
-          [...layoutWires(nodes, resolved, { interactive })],
+          [...layoutWires(nodes, untagged, { interactive })],
           `trial ${trial}, interactive ${interactive}`
         ).toEqual([...referenceLayoutWires(nodes, resolved, { interactive })]);
       }
@@ -123,8 +124,6 @@ describe('optimized wire layout', () => {
       source: 'h0',
       target: `h${i + 1}`,
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: `hr${i}`, readSymbol: '*', isWildcard: true }],
       },
     }));

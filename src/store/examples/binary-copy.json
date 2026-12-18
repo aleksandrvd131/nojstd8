@@ -1223,7 +1223,6 @@
       "toState": "op_finish_1"
     }
   ],
-  "rules5": [],
   "subMachines": [],
   "initialTape": {
     "0": "1",

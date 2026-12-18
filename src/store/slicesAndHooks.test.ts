@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { initRuntimeState } from '../engine/simulator';
+import { validateMachine } from '../engine/validator';
 import {
   handleDebuggerKeyboardShortcut,
   useKeyboardShortcuts,
@@ -167,6 +168,17 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     );
     expect(mergedFiltered.projects.map((p) => p.id)).toEqual([vtmProj.id]);
     expect(mergedFiltered.activeProjectId).toBe(vtmProj.id);
+    const oldSave = {
+      ...vtmProj,
+      edges: vtmProj.edges.map((edge) => ({
+        ...edge,
+        data: { ...edge.data, mode: '4-tuple', subMode: 'operational' },
+      })),
+    };
+    const restored = merge({ projects: [oldSave] }, current).projects[0];
+    expect(restored.edges).toEqual(vtmProj.edges);
+    expect(oldSave.edges[0].data.subMode).toBe('operational');
+    expect(merge({ projects: [restored] }, current).projects[0].edges).toEqual(vtmProj.edges);
 
     const mergedFallback = merge(
       { projects: [legacyFiveTuple], activeProjectId: legacyFiveTuple.id },
@@ -197,6 +209,32 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
       ],
     };
     expect(merge({ projects: [withPhantom] }, current).projects[0].subMachines).toEqual([]);
+  });
+
+  it('recovers valid projects without restoring malformed data or overwriting store actions', () => {
+    const merge = useTuringStore.persist.getOptions().merge!;
+    const current = useTuringStore.getState();
+    const project = EXAMPLE_PROJECTS[1];
+    const recovered = merge(
+      {
+        projects: [null, { ...project, id: 'broken', nodes: [null] }, project],
+        activeProjectId: 'broken',
+        getActiveProject: null,
+        runtime: null,
+        theme: 'invalid',
+        showMiniMap: false,
+      },
+      current
+    );
+    expect(recovered.projects.map((p) => p.id)).toEqual([project.id]);
+    expect(recovered.activeProjectId).toBe(project.id);
+    expect(recovered.getActiveProject).toBe(current.getActiveProject);
+    expect(recovered.runtime).toBe(current.runtime);
+    expect(recovered.theme).toBe(current.theme);
+    expect(recovered.showMiniMap).toBe(false);
+    const recoveryKey = 'turing_diagrammer_storage_v1_recovery';
+    expect(JSON.parse(localStorage.getItem(recoveryKey)!)).toMatchObject([{ id: 'broken' }]);
+    localStorage.removeItem(recoveryKey);
   });
 
   it('addProjectFunction copies only reachable dependencies from the source project', () => {
@@ -268,12 +306,76 @@ describe('rulesSlice — alphabet presets, refactorSymbol & operational edge rul
     expect(p.testCases[0].inputTape).toBe('xbx');
     expect(p.testCases[0].expectedTape).toBe('xxb');
 
+    const store = useTuringStore.getState();
+    store.addTestCase({ name: 'added later', inputTape: 'xb' });
+    store.undoEditor();
+    expect(store.getActiveProject().testCases[1].inputTape).toBe('ab');
+    expect(store.getActiveProject().initialTape[0]).toBe('a');
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      inputTape: 'aba',
+      expectedTape: 'aab',
+    });
+    store.redoEditor();
+    expect(store.getActiveProject().initialTape).toEqual(p.initialTape);
+    expect(store.getActiveProject().testCases[0]).toEqual(p.testCases[0]);
+    expect(store.getActiveProject().testCases[1].inputTape).toBe('xb');
+
     // Applying preset overwrites symbols & blankSymbol
     useTuringStore.getState().applyAlphabetPreset('unary');
     expect(useTuringStore.getState().getActiveProject().alphabet).toEqual({
       symbols: ['1', '*', 'x', '='],
       blankSymbol: '_',
     });
+  });
+
+  it('renames whole tape symbols and preserves an explicitly empty expected tape', () => {
+    const store = useTuringStore.getState();
+    store.createProject();
+    store.setBlankSymbol('a0');
+    store.addTestCase({ name: 'blank', inputTape: '0a00', expectedTape: '' });
+    store.refactorSymbol('0', 'x');
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      inputTape: 'xa0x',
+      expectedTape: '',
+    });
+  });
+
+  it('targets parallel edges by ID and distinguishes a literal star from a wildcard', () => {
+    const store = useTuringStore.getState();
+    store.createProject();
+    store.setAlphabetSymbols(['*', '1']);
+    const endpoints = { sourceNodeId: 'op_start', targetNodeId: 'op_finish' };
+    store.updateActiveProject((project) => ({
+      ...project,
+      edges: ['any', 'literal'].map((id) => ({
+        id,
+        source: 'op_start',
+        target: 'op_finish',
+        data: {
+          rules: [
+            { id: 'shared', readSymbol: '*', ...(id === 'literal' && { isWildcard: false }) },
+          ],
+        },
+      })),
+    }));
+    expect(
+      validateMachine(store.getActiveProject()).some((i) => i.id.startsWith('non_det_op_'))
+    ).toBe(false);
+    store.refactorSymbol('*', 'x');
+    const conditions = () =>
+      store.getActiveProject().edges.map((e) => e.data?.rules[0]?.readSymbol);
+    expect(conditions()).toEqual(['*', 'x']);
+    store.upsertOperationalEdgeRule({
+      ...endpoints,
+      edgeId: 'literal',
+      ruleId: 'shared',
+      readSymbol: '1',
+      isWildcard: false,
+      isComplement: false,
+    });
+    expect(conditions()).toEqual(['*', '1']);
+    store.deleteEdgeRule('literal', 'shared');
+    expect(conditions()).toEqual(['*', undefined]);
   });
 
   it('performs CRUD on VTM operational edge rules (including deleteEdgeRule & wildcard dedup)', () => {
@@ -392,9 +494,7 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
   it('runtimeSlice manipulates tape, fastRun, runtimeStats, and batch test cases', () => {
     vi.useFakeTimers();
     try {
-      const demo = INITIAL_PROJECTS.find(
-        (p) => p.mode === '4-tuple' && p.subMode === 'operational'
-      )!;
+      const demo = INITIAL_PROJECTS[0];
       useTuringStore.getState().switchProject(demo.id);
 
       useTuringStore.getState().setTapeString('101', -1);

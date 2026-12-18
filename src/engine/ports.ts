@@ -71,12 +71,13 @@ export function resolvePorts<Node extends RoutingNode, Edge extends PortEdge>(
       if (!box || !dest) continue;
       const dx = dest.x + dest.width / 2 - box.x - box.width / 2;
       const dy = dest.y + dest.height / 2 - box.y - box.height / 2;
+      const distance = Math.hypot(dx, dy) || 1;
+      const horizontallySeparated = Math.abs(dx) >= (box.width + dest.width) / 2;
       const costs = sides.map((side) => {
         if (edge.source === edge.target)
           return side === (end === 'source' ? 'top' : 'right') ? 0 : 2;
         const n = normals[side];
-        const alignment = (dx * n.x + dy * n.y) / (Math.hypot(dx, dy) || 1);
-        const horizontallySeparated = Math.abs(dx) >= (box.width + dest.width) / 2;
+        const alignment = (dx * n.x + dy * n.y) / distance;
         const verticalPenalty =
           horizontallySeparated && (side === 'top' || side === 'bottom') ? 0.8 : 0;
         return 1 - alignment + (alignment < 0 ? 2 : 0) + verticalPenalty;
@@ -121,13 +122,9 @@ export function resolvePorts<Node extends RoutingNode, Edge extends PortEdge>(
       conflicts.add(id);
       continue;
     }
-    const usage: Partial<Record<Side, Role>> = {};
     list.forEach(({ index, end }, i) => {
-      const side = sides[best![i]];
-      resolved[index][`${end}Handle`] = side;
-      usage[side] = end === 'source' ? 'out' : 'in';
+      resolved[index][`${end}Handle`] = sides[best![i]];
     });
-    roles.set(id, usage);
   }
   // Resolve aligned endpoints as a pair: if a clear, straight connection is
   // possible without changing a manual pin or mixing input/output roles on a
@@ -149,6 +146,8 @@ export function resolvePorts<Node extends RoutingNode, Edge extends PortEdge>(
     }
     if (!pair) return;
     const [sourceSide, targetSide] = pair;
+    // The obstacle scan only vetoes a change. Already aligned ports need no refinement.
+    if (edge.sourceHandle === sourceSide && edge.targetHandle === targetSide) return;
     const original = edges[index];
     const sourcePin = pinnedSide(original, 'source'),
       targetPin = pinnedSide(original, 'target');
@@ -232,7 +231,7 @@ export function resolvePorts<Node extends RoutingNode, Edge extends PortEdge>(
     candidates.sort((x, y) => usage(x) - usage(y));
     if (candidates.length) edge.sourceHandle = edge.targetHandle = candidates[0];
   });
-  // Pair refinement can move an endpoint, so rebuild the role display.
+  // Build roles after pair refinement, which can move an endpoint.
   for (const [id, list] of endpoints) {
     if (conflicts.has(id)) continue;
     const usage: Partial<Record<Side, Role>> = {};

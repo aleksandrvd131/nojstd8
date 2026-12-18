@@ -65,7 +65,6 @@ export function useDiagramRouting(
             data: data && {
               sourcePortMode: data.sourcePortMode,
               targetPortMode: data.targetPortMode,
-              subMode: data.subMode,
               rules: data.rules?.map(({ readSymbol }) => ({ readSymbol })),
             },
           })),

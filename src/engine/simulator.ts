@@ -346,31 +346,20 @@ function stepMachineCore(
   if (state.callStack.length > 0) {
     const topFrame = state.callStack[state.callStack.length - 1];
     const subMachine = findById(subMachines, subMachineIndexes, topFrame.subMachineId);
-    if (subMachine) {
-      activeNodes = subMachine.nodes;
-      activeEdges = subMachine.edges;
-      activeSubMachineName = subMachine.name;
+    if (!subMachine) {
+      return {
+        ...next,
+        status: 'error',
+        statusMessage: `Подмашина '${topFrame.subMachineId}' не найдена.`,
+      };
     }
+    activeNodes = subMachine.nodes;
+    activeEdges = subMachine.edges;
+    activeSubMachineName = subMachine.name;
   }
 
-  let currentNode = findById(activeNodes, nodeIndexes, state.currentNodeId);
-  if (!currentNode) {
-    currentNode = findById(nodes, nodeIndexes, state.currentNodeId);
-    if (currentNode) {
-      activeEdges = edges;
-    } else {
-      for (const sm of subMachines || []) {
-        const found = findById(sm.nodes, nodeIndexes, state.currentNodeId);
-        if (found) {
-          currentNode = found;
-          activeEdges = sm.edges;
-          activeSubMachineName = sm.name;
-          break;
-        }
-      }
-    }
-  }
-
+  // Node IDs are local to the active diagram, including after edits during a pause.
+  const currentNode = findById(activeNodes, nodeIndexes, state.currentNodeId);
   if (!currentNode) {
     return {
       ...next,
@@ -422,6 +411,7 @@ function stepMachineCore(
         return {
           ...next,
           callStack: remainingStack,
+          currentNodeId: topFrame.callerNodeId,
           status: 'halted',
           haltReason: 'no-transition',
           statusMessage: `Останов: после подмашины '${topFrame.subMachineName}' нет перехода для символа '${currentSymbol}'.`,
@@ -611,6 +601,20 @@ export function stepBackMachine(state: RuntimeState, steps = 1): RuntimeState {
   };
 }
 
+// Observing FINISH is free, even when the last operation used the entire step budget.
+export function finishAtStepLimit(
+  session: ProjectSession,
+  state: RuntimeState,
+  recordHistory: boolean
+) {
+  if (
+    state.callStack.length ||
+    findById(session.nodes, nodeIndexes, state.currentNodeId)?.data.opType !== 'FINISH'
+  )
+    return state;
+  return advanceMachine(session, state, recordHistory);
+}
+
 export function runTestCase(
   session: ProjectSession,
   testCase: TestCase,
@@ -619,11 +623,10 @@ export function runTestCase(
   let state = initRuntimeState(session, testCase.inputTape, testCase.initialHeadPos ?? 0);
   const inputTape = state.tape;
   const blank = session.alphabet.blankSymbol;
-  let steps = 0;
-  while (state.status !== 'halted' && state.status !== 'error' && steps < maxSteps) {
+  while (state.status !== 'halted' && state.status !== 'error' && state.stepCount < maxSteps) {
     state = advanceMachine(session, state, false);
-    steps++;
   }
+  if (state.stepCount >= maxSteps) state = finishAtStepLimit(session, state, false);
 
   let minPos = Infinity;
   let maxPos = -Infinity;
@@ -665,7 +668,7 @@ export function runTestCase(
     ...testCase,
     lastActualTape: actualTapeStr,
     lastActualHeadPos: state.headPosition,
-    lastStepsCount: steps,
+    lastStepsCount: state.stepCount,
     status: passed ? 'passed' : 'failed',
     errorMessage: errors.length > 0 ? errors.join(' ') : undefined,
     outputNormalizationWarning: getOutputNormalizationWarning(state, inputTape, blank),

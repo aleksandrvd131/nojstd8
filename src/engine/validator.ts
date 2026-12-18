@@ -10,6 +10,7 @@ let cachedSession: ProjectSession | undefined;
 let cachedIssues: ValidationIssue[] = [];
 export function validateMachineCached(session: ProjectSession): ValidationIssue[] {
   const old = cachedSession;
+  if (old === session) return cachedIssues;
   const sameNodes =
     old &&
     old.nodes.length === session.nodes.length &&
@@ -31,7 +32,6 @@ export function validateMachineCached(session: ProjectSession): ValidationIssue[
     old.id === session.id &&
     old.alphabet === session.alphabet &&
     old.subMachines === session.subMachines &&
-    old.rules4 === session.rules4 &&
     old.initialTape === session.initialTape &&
     old.testCases === session.testCases &&
     sameNodes &&
@@ -132,7 +132,14 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
     const conditionMap = new Map<string, number>();
     for (const e of outgoing) {
       for (const r of e.data?.rules || []) {
-        const key = isWildcardRule(r) ? '*' : r.isComplement ? `¬${r.readSymbol}` : r.readSymbol;
+        // Literal '*' and '¬…' must not collide with wildcard or complement rules.
+        const key = isWildcardRule(r)
+          ? '*'
+          : r.isComplement
+            ? `¬${r.readSymbol}`
+            : /^[*¬"]/.test(r.readSymbol)
+              ? JSON.stringify(r.readSymbol)
+              : r.readSymbol;
         conditionMap.set(key, (conditionMap.get(key) || 0) + 1);
       }
     }
@@ -180,21 +187,11 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
       queue.push(initNode.id);
     }
 
-    const adj = new Map<string, Set<string>>();
-    for (const edge of edges) {
-      if (!adj.has(edge.source)) adj.set(edge.source, new Set());
-      adj.get(edge.source)!.add(edge.target);
-    }
-
     for (let head = 0; head < queue.length; head++) {
-      const curr = queue[head];
-      const neighbors = adj.get(curr);
-      if (neighbors) {
-        for (const nextId of neighbors) {
-          if (!reachableNodeIds.has(nextId)) {
-            reachableNodeIds.add(nextId);
-            queue.push(nextId);
-          }
+      for (const { target } of outgoingBySource.get(queue[head]) ?? []) {
+        if (!reachableNodeIds.has(target)) {
+          reachableNodeIds.add(target);
+          queue.push(target);
         }
       }
     }

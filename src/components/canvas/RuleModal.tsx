@@ -30,10 +30,10 @@ export const RuleModal: React.FC = () => {
     const defaultSym = syms[0] || '0';
 
     if (ruleModalData.ruleId) {
-      const edge = latestProject.edges.find(
-        (e) =>
-          e.id === ruleModalData.edgeId ||
-          (e.source === ruleModalData.sourceNodeId && e.target === ruleModalData.targetNodeId)
+      const edge = latestProject.edges.find((e) =>
+        ruleModalData.edgeId
+          ? e.id === ruleModalData.edgeId
+          : e.source === ruleModalData.sourceNodeId && e.target === ruleModalData.targetNodeId
       );
       const existingRule = edge?.data?.rules?.find((r) => r.id === ruleModalData.ruleId);
       if (existingRule) {

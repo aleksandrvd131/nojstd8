@@ -611,7 +611,8 @@ describe('React UI Components', () => {
 
     const tests = render(<BatchTestRunner />);
     fireEvent.click(screen.getByText('Запустить все тесты'));
-    expect(tests.getAllByText('53 такта')).toHaveLength(2);
+    // START and 51 shifts; observing FINISH does not execute another tick.
+    expect(tests.getAllByText('52 такта')).toHaveLength(2);
     expect(tests.getByRole('status')).toHaveTextContent(/^Результат не нормирован$/);
     expect(store.getActiveProject().testCases.map((tc) => tc.status)).toEqual(['passed', 'passed']);
     tests.unmount();
@@ -1254,8 +1255,6 @@ describe('React UI Components', () => {
                 targetPosition: Position.Left,
                 selected: false,
                 data: {
-                  mode: '4-tuple',
-                  subMode: 'operational',
                   rules: [{ id: 'r_test', readSymbol: '*', isWildcard: true }],
                 },
               } as unknown as ComponentProps<typeof CustomTransitionEdge>)}

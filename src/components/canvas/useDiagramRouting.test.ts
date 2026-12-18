@@ -34,8 +34,6 @@ it('coalesces geometry changes, ignores obsolete results, and cancels on project
       source: 'n0',
       target: 'n1',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'rule', readSymbol: 'long-symbol' }],
         labelOffset: { x: 8, y: 3 },
       },

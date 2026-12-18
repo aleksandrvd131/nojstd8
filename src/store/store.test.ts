@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProjectSession } from '../types/turing';
 import { DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
 import { initRuntimeState } from '../engine/simulator';
+import { exportProjectToJSON, importProjectFromJSON } from '../engine/exporter';
 import {
   createDeferredJSONStorage,
   hasStoragePersistError,
@@ -51,6 +52,65 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(store.getActiveProject().nodes[1].position.x).toBe(moved[1].position.x + 200);
     store.undoEditor();
     expect(store.getActiveProject().nodes).toEqual(original);
+  });
+
+  it('reuses compiled commands for port edits and restores the correct target across undo and redo', () => {
+    const store = useTuringStore.getState();
+    store.createProject('Ports');
+    store.addOperationNode('SHIFT_R', 'r');
+    store.upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: 'op_finish',
+      readSymbol: '*',
+      isWildcard: true,
+      isComplement: false,
+    });
+    const initial = store.getActiveProject();
+    const edge = initial.edges[0];
+    const connection = {
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: 'top',
+      targetHandle: 'bottom',
+    };
+    store.reconnectEdge(edge.id, connection);
+    expect(store.getActiveProject().edges[0].sourceHandle).toBe('top');
+    expect(store.getActiveProject().rules4).toBe(initial.rules4);
+    const target = initial.nodes.find((node) => node.data.opType === 'SHIFT_R')!.id;
+    store.reconnectEdge(edge.id, { ...connection, target });
+    const exportedTarget = () =>
+      importProjectFromJSON(exportProjectToJSON(store.getActiveProject())).rules4.find(
+        (rule) => rule.fromState === 'op_start'
+      )?.toState;
+    expect(exportedTarget()).toBe(target);
+    store.undoEditor();
+    expect(exportedTarget()).toBe('op_finish');
+    expect(store.getActiveProject().rules4).toBe(initial.rules4);
+    store.undoEditor();
+    expect(store.getActiveProject().edges[0].sourceHandle).toBeUndefined();
+    store.redoEditor();
+    expect(store.getActiveProject().edges[0].sourceHandle).toBe('top');
+    store.redoEditor();
+    expect(exportedTarget()).toBe(target);
+  });
+
+  it('keeps earlier submachine commands intact across a symbol rename and undo', () => {
+    const store = useTuringStore.getState();
+    store.createProject('Nested commands');
+    store.setAlphabetSymbols([...DEMO_PROJECT_3.alphabet.symbols]);
+    expect(store.addProjectFunction(DEMO_PROJECT_3.id, 'K')).toBe(true);
+    const original = store.getActiveProject().subMachines[0];
+    expect(original.rules4?.some((rule) => rule.command === '*')).toBe(true);
+    store.refactorSymbol('*', 'X');
+    const edited = store.getActiveProject().subMachines[0];
+    expect(edited.rules4?.some((rule) => rule.command === 'X')).toBe(true);
+    store.undoEditor();
+    const restored = store.getActiveProject().subMachines[0];
+    expect(restored.nodes).not.toBe(original.nodes);
+    expect(restored.rules4).toBe(original.rules4);
+    expect(restored.rules4?.some((rule) => rule.command === '*')).toBe(true);
+    store.redoEditor();
+    expect(store.getActiveProject().subMachines[0].rules4).toBe(edited.rules4);
   });
 
   it('inserts a wrapped 500-operation VTM fragment as one undoable edit', () => {

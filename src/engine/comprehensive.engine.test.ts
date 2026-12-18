@@ -93,8 +93,6 @@ function opEdge(
     target,
     type: 'customTransition',
     data: {
-      mode: '4-tuple',
-      subMode: 'operational',
       rules: rules.map((r, i) => ({
         id: r.id ?? `${id}_r${i}`,
         readSymbol: r.readSymbol,
@@ -280,6 +278,34 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     ).toMatchObject({ status: 'passed', lastStepsCount: 2 });
   });
 
+  it('does not charge a step for observing root FINISH at the batch limit', () => {
+    const project = makeProject({
+      nodes: [opNode('s', 'START', 'START'), opNode('f', 'FINISH', 'FINISH')],
+      edges: [opEdge('sf', 's', 'f', [{ readSymbol: '*' }])],
+    });
+    const test = { id: 'budget', name: 'budget', inputTape: '' };
+    expect(runTestCase(project, test, 0)).toMatchObject({ status: 'failed', lastStepsCount: 0 });
+    expect(runTestCase(project, test, 1)).toMatchObject({ status: 'passed', lastStepsCount: 1 });
+    expect(runTestCase(project, test)).toMatchObject({ status: 'passed', lastStepsCount: 1 });
+  });
+
+  it('does not execute a same-ID submachine node when a root target is missing', () => {
+    const project = makeProject({
+      nodes: [opNode('s', 'START', 'START')],
+      edges: [opEdge('sf', 's', 'missing', [{ readSymbol: '*' }])],
+      subMachines: [
+        {
+          id: 'other',
+          name: 'other',
+          nodes: [opNode('missing', 'FINISH', 'FINISH')],
+          edges: [],
+        },
+      ],
+    });
+    const entered = stepMachine(project, initRuntimeState(project));
+    expect(stepMachine(project, entered)).toMatchObject({ status: 'error' });
+  });
+
   it('stops a search at the scan limit without taking a branch from a nonblank cell', () => {
     const project = makeProject({
       nodes: [
@@ -390,6 +416,11 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
       expectedTape: '#',
     });
     expect(noExitRes.status).toBe('passed');
+    let runtime = initRuntimeState(noExitProj);
+    for (let i = 0; i < 10 && runtime.status !== 'halted'; i++) {
+      runtime = stepMachine(noExitProj, runtime);
+    }
+    expect(runtime).toMatchObject({ status: 'halted', currentNodeId: 'call', callStack: [] });
 
     // Direct recursion hits MAX_CALL_STACK_DEPTH error cleanly
     const recSub: SubMachine = {
@@ -753,6 +784,36 @@ describe('transpiler — operational compilation, feedback cycles & VTM parser',
 });
 
 describe('exporter — JSON roundtrip, LaTeX/TikZ/PlantUML/Markdown generation', () => {
+  it('keeps legacy markers at the file boundary for root and nested transitions', () => {
+    const edge = opEdge('e', 's', 'f', [{ readSymbol: '0', isComplement: true }]);
+    edge.data!.sourcePortMode = 'manual';
+    edge.data!.labelOffset = { x: 13, y: -7 };
+    const diagram = {
+      nodes: [opNode('s', 'START', 'START'), opNode('f', 'FINISH', 'FINISH')],
+      edges: [edge],
+    };
+    const project = makeProject({
+      ...diagram,
+      subMachines: [{ id: 'nested', name: 'Nested', ...diagram }],
+    });
+    const file = JSON.parse(exportProjectToJSON(project));
+    const format = { mode: '4-tuple', subMode: 'operational' };
+    expect(file).toMatchObject(format);
+    expect(file.edges[0].data).toMatchObject(format);
+    expect(file.subMachines[0].edges[0].data).toMatchObject(format);
+    expect(edge.data).not.toHaveProperty('mode');
+    const imported = importProjectFromJSON(JSON.stringify(file));
+    expect(imported.edges).toEqual(diagram.edges);
+    expect(imported.subMachines).toEqual(project.subMachines);
+
+    delete file.mode;
+    delete file.subMode;
+    expect(importProjectFromJSON(JSON.stringify(file))).toMatchObject(format);
+    expect(() =>
+      importProjectFromJSON(JSON.stringify({ ...file, subMode: 'state-graph' }))
+    ).toThrow('VTM');
+  });
+
   it('exports and re-imports VTM project JSON and rejects non-VTM or invalid payloads', () => {
     const proj = makeProject({
       nodes: [opNode('s', 'START', 'START'), opNode('f', 'FINISH', 'FINISH')],
@@ -776,6 +837,19 @@ describe('exporter — JSON roundtrip, LaTeX/TikZ/PlantUML/Markdown generation',
       edges: [],
     });
     expect(importProjectFromJSON(minimalJson).subMode).toBe('operational');
+    for (const invalid of [
+      { nodes: [null] },
+      { nodes: [{ id: 'state', data: { stateType: 'initial' }, position: { x: 0, y: 0 } }] },
+      { edges: [{ ...proj.edges[0], data: { rules: [null] } }] },
+      { subMachines: [{ id: 'sub', name: 'broken', nodes: [null], edges: [] }] },
+      { testCases: [{ id: 'bad', name: 'bad', inputTape: 123 }] },
+      { initialTape: { bad: '1' } },
+      { initialHeadPosition: 0.5 },
+    ]) {
+      expect(() => importProjectFromJSON(JSON.stringify({ ...proj, ...invalid }))).toThrow(
+        'Некорректный формат'
+      );
+    }
 
     const legacy5Json = JSON.stringify({
       id: 'old_5',

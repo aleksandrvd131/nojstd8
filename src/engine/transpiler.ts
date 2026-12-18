@@ -123,20 +123,21 @@ function appendOperationalRules(
         source: last,
         target: id,
         data: {
-          mode: '4-tuple',
-          subMode: 'operational',
           rules: [{ id: `repeat_rule_${last}_${id}`, readSymbol: '*', isWildcard: true }],
         },
       });
       last = id;
     }
-    lastIds.set(node.id, last);
+    if (last !== node.id) lastIds.set(node.id, last);
   }
-  nodes = expandedNodes;
-  edges = [
-    ...expandedEdges,
-    ...edges.map((edge) => ({ ...edge, source: lastIds.get(edge.source) ?? edge.source })),
-  ];
+  if (expandedEdges.length) {
+    nodes = expandedNodes;
+    for (const edge of edges) {
+      const source = lastIds.get(edge.source);
+      expandedEdges.push(source === undefined ? edge : { ...edge, source });
+    }
+    edges = expandedEdges;
+  }
 
   const allSymbols = [...alphabet.symbols, alphabet.blankSymbol];
   const prefixId = (id: string) => `${statePrefix}${id}`;
@@ -537,8 +538,6 @@ export function createVTMCodeTransition(source: string, target: string): TuringE
     data: {
       sourcePortMode: 'auto',
       targetPortMode: 'auto',
-      mode: '4-tuple',
-      subMode: 'operational',
       rules: [{ id: `r_${source}_${target}`, readSymbol: '*', isWildcard: true }],
     },
   };

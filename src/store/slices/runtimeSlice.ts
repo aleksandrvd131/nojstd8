@@ -6,6 +6,7 @@ import {
   stepBackMachine,
   runTestCase,
   tokenizeTapeInput,
+  finishAtStepLimit,
 } from '../../engine/simulator';
 import { EXAMPLE_PROJECTS } from '../exampleProjects';
 import { RuntimeSlice, SliceCreator, TuringStoreState } from '../types';
@@ -206,6 +207,7 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
         current = stepMachine(project, current);
         if (current.status === 'halted' || current.status === 'error') break;
       }
+      if (steps >= maxSteps) current = finishAtStepLimit(project, current, true);
       const finished = current.status === 'halted' || current.status === 'error';
       if (!finished && steps >= maxSteps) {
         current = {

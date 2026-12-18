@@ -38,8 +38,6 @@ function makeEdge(
     target,
     type: 'customTransition',
     data: {
-      mode: '4-tuple',
-      subMode: 'operational',
       rules: [{ id: `r_${id}`, readSymbol: '*', isWildcard: true }],
       ...extra.data,
     },
@@ -149,7 +147,7 @@ describe('ports — nodeBox, pinnedSide & resolvePorts', () => {
     const autoEdge = makeEdge('e1', 'a', 'b', {
       sourceHandle: 'right',
       targetHandle: 'left',
-      data: { mode: '4-tuple', sourcePortMode: 'auto', targetPortMode: 'auto', rules: [] },
+      data: { sourcePortMode: 'auto', targetPortMode: 'auto', rules: [] },
     });
     expect(pinnedSide(autoEdge, 'source')).toBeUndefined();
     expect(pinnedSide(autoEdge, 'target')).toBeUndefined();
@@ -164,7 +162,6 @@ describe('ports — nodeBox, pinnedSide & resolvePorts', () => {
       sourceHandle: 'top',
       targetHandle: 'bottom',
       data: {
-        mode: '4-tuple',
         sourcePortMode: 'manual',
         targetPortMode: 'manual',
         rules: [],

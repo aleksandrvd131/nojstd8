@@ -85,9 +85,9 @@ export const DiagramOverview = memo(function DiagramOverview({
           ? dark
             ? 'rgba(125, 211, 252, 0.65)'
             : 'rgba(14, 165, 233, 0.6)'
-          : data.opType === 'START' || data.stateType === 'initial'
+          : data.opType === 'START'
             ? '#10b981'
-            : data.opType === 'FINISH' || data.stateType === 'halt'
+            : data.opType === 'FINISH'
               ? '#f59e0b'
               : box.node.type === 'operationNode'
                 ? dark

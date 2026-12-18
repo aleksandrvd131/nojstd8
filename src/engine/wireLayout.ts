@@ -246,7 +246,7 @@ export type WireRoutingEdge = Pick<
   TuringEdge,
   'id' | 'source' | 'target' | 'sourceHandle' | 'targetHandle'
 > & {
-  data?: Pick<CustomEdgeData, 'sourcePortMode' | 'targetPortMode' | 'subMode'> & {
+  data?: Pick<CustomEdgeData, 'sourcePortMode' | 'targetPortMode'> & {
     rules?: Pick<EdgeRuleItem, 'readSymbol'>[];
   };
 };
@@ -359,11 +359,7 @@ export function layoutWires(
     }
     const w = Math.min(
       240,
-      44 +
-        (edge.data?.rules ?? []).reduce(
-          (n, r) => n + 26 + (edge.data?.subMode === 'operational' ? r.readSymbol.length : 9) * 7,
-          0
-        )
+      44 + (edge.data?.rules ?? []).reduce((n, r) => n + 26 + r.readSymbol.length * 7, 0)
     );
     let label = a,
       score = Infinity;

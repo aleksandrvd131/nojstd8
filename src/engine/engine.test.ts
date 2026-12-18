@@ -115,8 +115,6 @@ const subMachineProject: ProjectSession = {
       target: 'main_complex',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r1', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -126,8 +124,6 @@ const subMachineProject: ProjectSession = {
       target: 'main_finish',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r2', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -169,8 +165,6 @@ const subMachineProject: ProjectSession = {
           target: 'sub_shift',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'sr1', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -180,8 +174,6 @@ const subMachineProject: ProjectSession = {
           target: 'sub_write',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'sr2', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -191,8 +183,6 @@ const subMachineProject: ProjectSession = {
           target: 'sub_finish',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'sr3', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -244,8 +234,6 @@ const searchProject: ProjectSession = {
       target: 'sr_search',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'sr_r1', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -255,8 +243,6 @@ const searchProject: ProjectSession = {
       target: 'sr_finish',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'sr_r2', readSymbol: '_' }],
       },
     },
@@ -406,8 +392,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'w_fin_wild',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'rw', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -416,7 +400,7 @@ describe('Simulator & Demo Projects', () => {
           source: 'w_start',
           target: 'w_fin_exact',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 're', readSymbol: '1' }] },
+          data: { rules: [{ id: 're', readSymbol: '1' }] },
         },
       ],
     };
@@ -447,8 +431,6 @@ describe('Simulator & Demo Projects', () => {
           target: 's0',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'l1', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -515,8 +497,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'wa',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r1', readSymbol: 'a,1:b' }],
           },
         },
@@ -526,8 +506,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'sr',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r2', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -536,7 +514,7 @@ describe('Simulator & Demo Projects', () => {
           source: 'sr',
           target: 'wb',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r3', readSymbol: '_' }] },
+          data: { rules: [{ id: 'r3', readSymbol: '_' }] },
         },
         {
           id: 'e4',
@@ -544,8 +522,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'sl',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r4', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -555,8 +531,6 @@ describe('Simulator & Demo Projects', () => {
           target: 's',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r5', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -594,8 +568,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'r',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r1', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -605,8 +577,6 @@ describe('Simulator & Demo Projects', () => {
           target: 'r',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r2', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -704,14 +674,14 @@ describe('Validator', () => {
           source: 'n1',
           target: 'n1',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r1', readSymbol: '0' }] },
+          data: { rules: [{ id: 'r1', readSymbol: '0' }] },
         },
         {
           id: 'e2',
           source: 'n1',
           target: 'n1',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [{ id: 'r2', readSymbol: '0' }] },
+          data: { rules: [{ id: 'r2', readSymbol: '0' }] },
         },
       ],
     };
@@ -746,14 +716,14 @@ describe('Validator', () => {
           source: 'cycle_a',
           target: 'cycle_b',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+          data: { rules: [] },
         },
         {
           id: 'e_cb_ca',
           source: 'cycle_b',
           target: 'cycle_a',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+          data: { rules: [] },
         },
       ],
     };
@@ -777,8 +747,6 @@ describe('Validator', () => {
           target: 'main_finish',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'rw2', readSymbol: '*', isWildcard: true }],
           },
         },
@@ -814,8 +782,6 @@ describe('Validator', () => {
           target: 'main_complex',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'rc1', readSymbol: '0', isComplement: true }],
           },
         },
@@ -825,8 +791,6 @@ describe('Validator', () => {
           target: 'main_finish',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'rc2', readSymbol: '1', isComplement: true }],
           },
         },
@@ -874,8 +838,6 @@ describe('Validator', () => {
           target: 'vtm_start',
           type: 'customTransition',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'r_fin_bad', readSymbol: '0', isComplement: true }],
           },
         },
@@ -1094,7 +1056,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
       id: `e${i}`,
       source,
       target,
-      data: { mode: '4-tuple' as const, rules: [] },
+      data: { rules: [] },
     })) as TuringEdge[];
     const horizontal = autoLayoutGraph(nodes, edges, 'LR');
     const balanced = autoLayoutGraph(nodes, edges);
@@ -1119,7 +1081,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
       id: `e${i}`,
       source: nodes[i].id,
       target: node.id,
-      data: { mode: '4-tuple' as const, rules: [] },
+      data: { rules: [] },
     })) as TuringEdge[];
     const layout = autoLayoutGraph(nodes, edges);
     expect(new Set(layout.map((node) => node.position.y)).size).toBe(2);
@@ -1173,8 +1135,6 @@ describe('Zustand Store Reactivity & Mutations', () => {
       target: vtmFirstNode.id,
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_test_vtm_start', readSymbol: '*', isWildcard: true }],
       },
     };
@@ -1184,8 +1144,6 @@ describe('Zustand Store Reactivity & Mutations', () => {
       target: vtmFinishNode.id,
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_test_vtm_finish', readSymbol: '*', isWildcard: true }],
       },
     };
@@ -1334,14 +1292,14 @@ describe('Zustand Store Reactivity & Mutations', () => {
           source: 'left_node',
           target: 'right_node',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+          data: { rules: [] },
         },
         {
           id: 'vertical',
           source: 'left_node',
           target: 'lower_node',
           type: 'customTransition',
-          data: { mode: '4-tuple', subMode: 'operational', rules: [] },
+          data: { rules: [] },
         },
       ]
     ).edges;
@@ -1365,7 +1323,7 @@ describe('Zustand Store Reactivity & Mutations', () => {
           data: { label: 'b', opType: 'SHIFT_L' },
         },
       ],
-      [{ id: 'diagonal', source: 'a', target: 'b', data: { mode: '4-tuple', rules: [] } }]
+      [{ id: 'diagonal', source: 'a', target: 'b', data: { rules: [] } }]
     ).edges;
     expect(diagonalPorts[0].sourceHandle).toBe('right');
     expect(diagonalPorts[0].targetHandle).toBe('left');
@@ -1396,13 +1354,13 @@ describe('Zustand Store Reactivity & Mutations', () => {
           id: 'fan_upper_edge',
           source: 'fan_source',
           target: 'fan_upper',
-          data: { mode: '4-tuple', rules: [] },
+          data: { rules: [] },
         },
         {
           id: 'fan_lower_edge',
           source: 'fan_source',
           target: 'fan_lower',
-          data: { mode: '4-tuple', rules: [] },
+          data: { rules: [] },
         },
       ]
     ).edges;
@@ -1423,8 +1381,8 @@ describe('Zustand Store Reactivity & Mutations', () => {
       },
     ];
     const reciprocalEdges: TuringEdge[] = [
-      { id: 'forward', source: 'left', target: 'right', data: { mode: '4-tuple', rules: [] } },
-      { id: 'return', source: 'right', target: 'left', data: { mode: '4-tuple', rules: [] } },
+      { id: 'forward', source: 'left', target: 'right', data: { rules: [] } },
+      { id: 'return', source: 'right', target: 'left', data: { rules: [] } },
     ];
     const reciprocalPorts = resolvePorts(reciprocalNodes, reciprocalEdges).edges;
     expect(reciprocalPorts[0].sourceHandle).not.toBe(reciprocalPorts[1].targetHandle);

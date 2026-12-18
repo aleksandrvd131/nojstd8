@@ -3,8 +3,9 @@
 `npm run perf:graph -- <operation> <shape> <nodes> [samples]` generates a
 deterministic graph in memory and measures the actual application engine.
 It does not change saved projects. Operations are `ports`, `route`, `drag`
-(interactive routing), `layout`, `compile`, `history` (snapshot creation),
-and `serialize`. Shapes are `isolated`, `chain`, `grid`, `hub`, and `loops`.
+(interactive routing), `layout`, `compile`, `history` (snapshot creation with
+an empty rule table), `history-compiled` (with a populated rule table), and
+`serialize`. Shapes are `isolated`, `chain`, `grid`, `hub`, and `loops`.
 The output includes node and edge counts, sorted sample times, median, and
 Node's heap usage at the end of the case. The first sample is cold; heap
 usage includes the process baseline and is not peak or retained memory.
@@ -15,6 +16,7 @@ For example:
 npm run perf:graph -- ports grid 1000 3
 timeout 20s npm run perf:graph -- route grid 200 3
 npm run perf:graph -- history chain 2000 50
+node --expose-gc node_modules/vite-node/vite-node.mjs scripts/perf-graph.ts history-compiled chain 2000 50
 ```
 
 Run each case in a separate process and use a timeout for large routed graphs.
@@ -65,4 +67,54 @@ medians of 120.52 ms for the 200-node grid, 613.65 ms for the 200-node hub,
 routing. A 500-node grid completed normal routing in 685.58 ms in one sample;
 the original run timed out after 15 seconds including startup and setup.
 Runs were made under differing concurrent load, so these are indicative rather
-than controlled speedup measurements. Browser rendering remains unmeasured.
+than controlled speedup measurements.
+
+### Review baseline (Node 26.14.0, Linux x86-64)
+
+Three samples per case, separate processes run sequentially. Medians include
+the cold sample. These engine measurements are not browser frame times.
+
+| Operation | Shape | Nodes | Edges | Median |
+| --- | --- | ---: | ---: | ---: |
+| Ports | Grid | 2,000 | 3,954 | 97.38 ms |
+| Compile | Grid | 2,000 | 3,954 | 3.19 ms |
+| Route | Grid | 200 | 384 | 16.10 ms |
+| Route | Hub | 200 | 199 | 26.76 ms |
+| Drag | Grid | 200 | 384 | 12.48 ms |
+| History | Chain | 2,000 | 1,999 | 7.40 ms |
+| Serialize | Chain | 2,000 | 1,999 | 5.39 ms |
+
+### Port resolution profile
+
+The 2,000-node grid CPU profile attributed 653 of 854 samples in `ports.ts`
+to scanning for obstacles along aligned edges. When both ports already match
+the proposed pair, that scan cannot change the result. Skipping it, computing
+distance once per endpoint and building the role map only after refinement
+gave the following medians (ms):
+
+| Shape | Nodes | Edges | Before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Grid | 2,000 | 3,954 | 85.46 | 14.49 |
+| Chain | 2,000 | 1,999 | 39.37 | 6.33 |
+| Hub | 2,000 | 1,999 | 13.83 | 6.01 |
+| Loops | 2,000 | 2,798 | 35.63 | 10.33 |
+
+These are paired measurements, not comparisons with the earlier three-sample
+baseline. Both versions ran in one Node process on the same fixtures, with a
+correctness comparison before timing and 11 runs per version alternating
+which ran first. Edges, roles and conflicts matched on all four fixtures
+and 1,000 additional seeded graphs.
+
+### Undo history and compiled rules
+
+The history cases repeatedly snapshot one project, modeling edits where the
+compiled commands stay the same. `history-compiled` compiles once before timing.
+With `--expose-gc`, `retainedMiB` is the change in process heap after forced
+garbage collection before and after the entire run. This estimates the added
+heap retained by history, not peak memory or the total size of the application.
+
+On a 2,000-node chain with 5,997 rules and 50 snapshots, deep-copying the
+compiled table retained 125.08 MiB versus 72.62 MiB with an empty table.
+Sharing the read-only table reduced the populated case to 72.58 MiB and
+`distinctRuleTables` from 50 to 1. Editable graph data is still cloned.
+Edits that generate new commands can retain multiple table versions.

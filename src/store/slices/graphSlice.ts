@@ -18,33 +18,42 @@ import { initRuntimeState } from '../../engine/simulator';
 import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
-import { EditorSnapshot, GraphSlice, SliceCreator } from '../types';
+import { EditorSnapshot, GraphSlice, SliceCreator, SymbolRename } from '../types';
+import { renameProjectInputs } from './rulesSlice';
 import { buildSubMachineImport } from './subMachineImport';
 
 const MAX_EDITOR_HISTORY = 50;
 
-function captureEditorSnapshot(project: ProjectSession): EditorSnapshot {
-  return structuredClone({
-    mode: project.mode,
-    subMode: project.subMode,
-    alphabet: project.alphabet,
-    nodes: project.nodes,
-    edges: project.edges,
+function captureEditorSnapshot(
+  project: ProjectSession,
+  renameInputs?: SymbolRename
+): EditorSnapshot {
+  // Compilers replace entire readonly tables. Keep those references across
+  // layout edits, but isolate editable nodes, edges and nested diagrams.
+  return {
+    ...structuredClone({
+      renameInputs,
+      alphabet: project.alphabet,
+      nodes: project.nodes,
+      edges: project.edges,
+    }),
     rules4: project.rules4,
-    subMachines: project.subMachines,
-  });
+    subMachines: project.subMachines.map(({ rules4, ...machine }) => ({
+      ...structuredClone(machine),
+      ...(rules4 && { rules4 }),
+    })),
+  };
 }
 
-function applyEditorSnapshot(prev: ProjectSession, snapshot: EditorSnapshot): ProjectSession {
+function reverseRename(rename?: SymbolRename) {
+  return rename && { from: rename.to, to: rename.from };
+}
+
+function applyEditorSnapshot(project: ProjectSession, { renameInputs, ...graph }: EditorSnapshot) {
   return {
-    ...prev,
-    mode: snapshot.mode,
-    subMode: snapshot.subMode,
-    alphabet: snapshot.alphabet,
-    nodes: snapshot.nodes,
-    edges: snapshot.edges,
-    rules4: snapshot.rules4,
-    subMachines: snapshot.subMachines ?? prev.subMachines,
+    ...project,
+    ...graph,
+    ...(renameInputs && renameProjectInputs(project, renameInputs)),
   };
 }
 
@@ -180,9 +189,12 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       return true;
     },
 
-    pushEditorSnapshot: (snapshot?: EditorSnapshot) => {
+    pushEditorSnapshot: (snapshot) => {
       pendingPasteDrag = null;
-      const snap = snapshot ?? captureEditorSnapshot(get().getActiveProject());
+      const snap =
+        snapshot && 'nodes' in snapshot
+          ? snapshot
+          : captureEditorSnapshot(get().getActiveProject(), snapshot);
       set((state) => {
         const nextStack = [...state.editorUndoStack, snap];
         if (nextStack.length > MAX_EDITOR_HISTORY) {
@@ -209,7 +221,10 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (editorUndoStack.length === 0) return;
 
       const previous = editorUndoStack[editorUndoStack.length - 1];
-      const currentSnapshot = captureEditorSnapshot(get().getActiveProject());
+      const currentSnapshot = captureEditorSnapshot(
+        get().getActiveProject(),
+        reverseRename(previous.renameInputs)
+      );
 
       get().updateActiveProject((prev) => applyEditorSnapshot(prev, previous));
       const updatedProject = get().getActiveProject();
@@ -232,7 +247,10 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (editorRedoStack.length === 0) return;
 
       const next = editorRedoStack[editorRedoStack.length - 1];
-      const currentSnapshot = captureEditorSnapshot(get().getActiveProject());
+      const currentSnapshot = captureEditorSnapshot(
+        get().getActiveProject(),
+        reverseRename(next.renameInputs)
+      );
 
       get().updateActiveProject((prev) => applyEditorSnapshot(prev, next));
       const updatedProject = get().getActiveProject();
@@ -363,7 +381,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         target: connection.target,
         id: previous?.id ?? 'pending',
         data: {
-          ...(previous?.data ?? { mode: project.mode, subMode: project.subMode, rules: [] }),
+          ...(previous?.data ?? { rules: [] }),
           ...(connection.sourceHandle ? { sourcePortMode: 'manual' as const } : {}),
           ...(connection.targetHandle ? { targetPortMode: 'manual' as const } : {}),
         },
@@ -423,7 +441,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         sourceHandle: nextSourceHandle,
         targetHandle: nextTargetHandle,
         data: {
-          ...(current.data ?? { mode: project.mode, rules: [] }),
+          ...(current.data ?? { rules: [] }),
           sourcePortMode:
             moved === 'target'
               ? current.data?.sourcePortMode
@@ -439,10 +457,8 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         },
       };
 
-      const check = resolvePorts(
-        project.nodes,
-        project.edges.map((e) => (e.id === edgeId ? replacement : e))
-      );
+      const edges = project.edges.map((e) => (e.id === edgeId ? replacement : e));
+      const check = resolvePorts(project.nodes, edges);
       if (check.conflicts.has(connection.source) || check.conflicts.has(connection.target)) {
         set({ portError: 'Невозможно совместить вход и выход в одной точке.' });
         return;
@@ -452,18 +468,20 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       set({ portError: null });
 
       get().updateActiveProject((prev) => {
-        const oldEdge = prev.edges.find((edge) => edge.id === edgeId);
-        if (!oldEdge) return prev;
-
-        const edges = prev.edges.map((edge) => (edge.id === edgeId ? replacement : edge));
-        const rules4 = compileOperationalDiagramTo4Tuples(
-          prev.nodes,
+        // Moving a handle without changing its node only changes the drawing.
+        if (current.source === replacement.source && current.target === replacement.target) {
+          return { ...prev, edges };
+        }
+        return {
+          ...prev,
           edges,
-          prev.alphabet,
-          prev.subMachines
-        );
-
-        return { ...prev, edges, rules4 };
+          rules4: compileOperationalDiagramTo4Tuples(
+            prev.nodes,
+            edges,
+            prev.alphabet,
+            prev.subMachines
+          ),
+        };
       });
     },
 
@@ -505,10 +523,6 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
 
     insertVTMCode: (code, preview, target, selectFragment = false) => {
       const project = get().getActiveProject();
-      if (project.subMode !== 'operational') {
-        return false;
-      }
-
       const { ops, errors } = resolveVTMCode(code, project.alphabet, project.subMachines, preview);
 
       if (errors.length > 0 || ops.length === 0) {
@@ -621,8 +635,6 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (
         !source ||
         source.id === activeProjectId ||
-        source.mode !== '4-tuple' ||
-        source.subMode !== 'operational' ||
         getProjectFunctionCodeError(parent, functionCode) ||
         source.nodes.length === 0
       ) {
@@ -739,7 +751,6 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
                 ...e,
                 data: {
                   ...e.data,
-                  mode: e.data?.mode ?? prev.mode,
                   rules: e.data?.rules ?? [],
                   labelOffset,
                 },
@@ -831,7 +842,6 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
           targetHandle: undefined,
           data: {
             ...edge.data,
-            mode: edge.data?.mode ?? prev.mode,
             rules: edge.data?.rules ?? [],
             sourcePortMode: 'auto',
             targetPortMode: 'auto',

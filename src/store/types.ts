@@ -1,11 +1,7 @@
 import { StateCreator } from 'zustand';
 import {
   ProjectSession,
-  TuringMode,
-  FourTupleSubMode,
   BlankSymbolType,
-  AlphabetConfig,
-  FourTupleRule,
   TuringNode,
   TuringEdge,
   TestCase,
@@ -21,15 +17,12 @@ import { NodeChange, EdgeChange, Connection, type XYPosition } from '@xyflow/rea
 export type VTMCodeInsertTarget =
   { nodeId: string } | { position: XYPosition } | { center: XYPosition };
 
-export interface EditorSnapshot {
-  mode: TuringMode;
-  subMode: FourTupleSubMode;
-  alphabet: AlphabetConfig;
-  nodes: TuringNode[];
-  edges: TuringEdge[];
-  rules4: FourTupleRule[];
-  subMachines?: SubMachine[];
-}
+export type SymbolRename = { from: string; to: string };
+
+export type EditorSnapshot = Pick<
+  ProjectSession,
+  'alphabet' | 'nodes' | 'edges' | 'rules4' | 'subMachines'
+> & { renameInputs?: SymbolRename };
 
 export interface RuleModalData {
   edgeId?: string;
@@ -127,7 +120,7 @@ export interface GraphSlice {
   portError: string | null;
   clearPortError: () => void;
 
-  pushEditorSnapshot: (snapshot?: EditorSnapshot) => void;
+  pushEditorSnapshot: (snapshot?: EditorSnapshot | SymbolRename) => void;
   clearEditorHistory: () => void;
   undoEditor: () => void;
   redoEditor: () => void;

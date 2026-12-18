@@ -406,8 +406,6 @@ describe('DebuggerControls, ExportModal, HeaderNavbar & SessionManagerDrawer', (
           source: 's',
           target: 'w',
           data: {
-            mode: '4-tuple',
-            subMode: 'operational',
             rules: [{ id: 'blank', readSymbol: '_' }],
           },
         },

@@ -18,8 +18,6 @@ const edges: TuringEdge[] = nodes.slice(1).map((node, i) => ({
   sourceHandle: 'right',
   targetHandle: 'left',
   data: {
-    mode: '4-tuple',
-    subMode: 'operational',
     rules: [],
     sourcePortMode: 'auto',
     targetPortMode: 'auto',
@@ -60,8 +58,8 @@ describe('wrapped chain routing', () => {
 
   it('wraps the same backbone when it has a return transition and a self-loop', () => {
     const extra: TuringEdge[] = [
-      { id: 'return', source: 'n5', target: 'n2', data: { mode: '4-tuple', rules: [] } },
-      { id: 'loop', source: 'n3', target: 'n3', data: { mode: '4-tuple', rules: [] } },
+      { id: 'return', source: 'n5', target: 'n2', data: { rules: [] } },
+      { id: 'loop', source: 'n3', target: 'n3', data: { rules: [] } },
     ];
     const layout = autoLayoutGraph(nodes, [...edges, ...extra]);
     expect(layout.map((n) => n.position)).toEqual(
@@ -83,8 +81,8 @@ describe('wrapped chain routing', () => {
 
   it('wraps a backbone with both forward shortcuts and return transitions', () => {
     const extra: TuringEdge[] = [
-      { id: 'shortcut', source: 'n1', target: 'n5', data: { mode: '4-tuple', rules: [] } },
-      { id: 'return', source: 'n4', target: 'n2', data: { mode: '4-tuple', rules: [] } },
+      { id: 'shortcut', source: 'n1', target: 'n5', data: { rules: [] } },
+      { id: 'return', source: 'n4', target: 'n2', data: { rules: [] } },
     ];
     const layout = autoLayoutGraph(nodes, [...edges, ...extra]);
     expect(new Set(layout.map((node) => node.position.y)).size).toBe(2);

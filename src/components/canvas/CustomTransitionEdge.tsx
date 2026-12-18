@@ -146,14 +146,14 @@ export const CustomTransitionEdge = memo(
       deleteEdgeRule(id, ruleId);
     };
 
-    const savedOffset = edgeData?.labelOffset;
-    const [offset, setOffset] = useState(savedOffset ?? { x: 0, y: 0 });
+    const { x: savedX = 0, y: savedY = 0 } = edgeData?.labelOffset ?? {};
+    const [offset, setOffset] = useState({ x: savedX, y: savedY });
     const latestOffsetRef = useRef(offset);
     useEffect(() => {
-      const next = savedOffset ?? { x: 0, y: 0 };
+      const next = { x: savedX, y: savedY };
       setOffset(next);
       latestOffsetRef.current = next;
-    }, [savedOffset?.x, savedOffset?.y]);
+    }, [savedX, savedY]);
 
     const dragRef = useRef<{
       startX: number;

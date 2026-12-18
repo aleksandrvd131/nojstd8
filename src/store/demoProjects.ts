@@ -1,12 +1,11 @@
-import { ProjectSession } from '../types/turing';
+import { ProjectSession, VTM_PROJECT_FORMAT } from '../types/turing';
 
 export const DEMO_PROJECT_3: ProjectSession = {
   id: 'demo-project-vtm-copy',
   name: 'Копирование слова через # (VTM Диаграмма)',
   description:
     'Академическая операционная диаграмма Тьюринга в стандарте VTM. Циклически копирует унарное слово из единиц слева от # вправо от # с маркировкой обработанных символов.',
-  mode: '4-tuple',
-  subMode: 'operational',
+  ...VTM_PROJECT_FORMAT,
   alphabet: {
     symbols: ['0', '1', '#', '*'],
     blankSymbol: '_',
@@ -143,8 +142,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_mark_x',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r1', readSymbol: '1' }],
       },
     },
@@ -154,8 +151,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_finish',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r1_hash', readSymbol: '#' }],
       },
     },
@@ -165,8 +160,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_seek_left',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r1_blank', readSymbol: '_' }],
       },
     },
@@ -176,8 +169,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_rewind',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_seek_rewind', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -187,8 +178,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_to_first',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_rewind_first', readSymbol: '_', isWildcard: true }],
       },
     },
@@ -198,8 +187,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_mark_x',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_first_mark', readSymbol: '1' }],
       },
     },
@@ -209,8 +196,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_finish',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r_first_finish', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -220,8 +205,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_search_right',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r4', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -231,8 +214,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_write_copy',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r5', readSymbol: '_' }],
       },
     },
@@ -242,8 +223,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_return_left',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r6', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -253,8 +232,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_find_mark',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r7', readSymbol: '_', isWildcard: true }],
       },
     },
@@ -264,8 +241,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_find_mark',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r7_loop', readSymbol: '*', isComplement: true, isWildcard: false }],
       },
     },
@@ -275,8 +250,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_restore_char',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r7_hit', readSymbol: '*', isWildcard: false }],
       },
     },
@@ -286,8 +259,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_check_char',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r8', readSymbol: '*', isWildcard: true }],
       },
     },
@@ -297,8 +268,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_mark_x',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [{ id: 'r2', readSymbol: '1' }],
       },
     },
@@ -308,8 +277,6 @@ export const DEMO_PROJECT_3: ProjectSession = {
       target: 'vtm_finish',
       type: 'customTransition',
       data: {
-        mode: '4-tuple',
-        subMode: 'operational',
         rules: [
           { id: 'r3', readSymbol: '_' },
           { id: 'r3_hash', readSymbol: '#' },

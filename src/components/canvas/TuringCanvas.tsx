@@ -247,7 +247,6 @@ const TuringCanvasInner: React.FC = () => {
           edge.targetHandle !== prior.targetHandle ||
           edge.data?.sourcePortMode !== prior.data?.sourcePortMode ||
           edge.data?.targetPortMode !== prior.data?.targetPortMode ||
-          edge.data?.subMode !== prior.data?.subMode ||
           edge.data?.rules !== prior.data?.rules
         );
       }))
@@ -292,11 +291,7 @@ const TuringCanvasInner: React.FC = () => {
         sourceHandle,
         targetHandle,
         data: {
-          ...(edge.data ?? {
-            rules: [],
-            mode: '4-tuple' as const,
-            subMode: 'operational' as const,
-          }),
+          ...(edge.data ?? { rules: [] }),
           wire,
         },
       };
@@ -413,7 +408,11 @@ const TuringCanvasInner: React.FC = () => {
     flowStore.setState({ nodesSelectionActive: true });
     return () => flowStore.setState({ nodesSelectionActive: false });
   }, [activeProjectId, bulkOverview, flowStore]);
-  const { measuredIds, onNodesChange: handleNodesChange } = useCanvasMeasurements(
+  const {
+    measuredIds,
+    estimates,
+    onNodesChange: handleNodesChange,
+  } = useCanvasMeasurements(
     activeProjectId,
     largeDiagram && !showAllForExport,
     applyCanvasNodeChanges
@@ -423,7 +422,6 @@ const TuringCanvasInner: React.FC = () => {
   // layer. Seed their known dimensions again when switching back to detail.
   if (lastOverview.current && !overview) measuredIds.clear();
   lastOverview.current = overview;
-  const estimates = useMemo(() => new WeakMap<TuringNode, TuringNode>(), [activeProjectId]);
   const flowNodes = useMemo(() => {
     if (!largeDiagram) return nodes;
     return nodes.map((node) => {
@@ -556,14 +554,7 @@ const TuringCanvasInner: React.FC = () => {
   const [functionPosition, setFunctionPosition] = useState<{ x: number; y: number } | null>(null);
   const [functionImportError, setFunctionImportError] = useState('');
   const functionSources = useMemo(
-    () =>
-      projects.filter(
-        (project) =>
-          project.id !== activeProjectId &&
-          project.mode === '4-tuple' &&
-          project.subMode === 'operational' &&
-          project.nodes.length > 0
-      ),
+    () => projects.filter((project) => project.id !== activeProjectId && project.nodes.length > 0),
     [projects, activeProjectId]
   );
   const selectedFunctionProjectId = functionSources.some(

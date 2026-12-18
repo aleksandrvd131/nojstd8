@@ -1,4 +1,11 @@
-import { ProjectSession, TuringNode, operationRepeatCount } from '../types/turing';
+import {
+  ProjectSession,
+  TuringNode,
+  TuringEdge,
+  OperationalNodeType,
+  VTM_PROJECT_FORMAT,
+  operationRepeatCount,
+} from '../types/turing';
 import { compileOperationalDiagramTo4Tuples, formatRuleCondition } from './transpiler';
 import type { Language } from '../store/types';
 
@@ -25,52 +32,157 @@ function latexNodeLabel(node: TuringNode, inMath = false): string {
   return `${escapeLatex(String(data.label || node.id))}${count > 1 ? (inMath ? `^{${count}}` : `$^{${count}}$`) : ''}`;
 }
 
+function mapProjectEdges(
+  project: ProjectSession,
+  transform: (edge: TuringEdge) => TuringEdge
+): ProjectSession {
+  return {
+    ...project,
+    edges: project.edges.map(transform),
+    subMachines: project.subMachines.map((machine) => ({
+      ...machine,
+      edges: machine.edges.map(transform),
+    })),
+  };
+}
+
 export function exportProjectToJSON(project: ProjectSession): string {
-  return JSON.stringify(project, null, 2);
+  // Older readers use the redundant per-edge markers to size labels.
+  const file = mapProjectEdges(project, (edge) =>
+    edge.data ? { ...edge, data: { ...edge.data, ...VTM_PROJECT_FORMAT } } : edge
+  );
+  return JSON.stringify(file, null, 2);
 }
 
 export function importProjectFromJSON(jsonString: string): ProjectSession {
-  const parsed = JSON.parse(jsonString) as Partial<ProjectSession> & {
-    mode?: string;
-    subMode?: string;
-  };
+  return parseProject(JSON.parse(jsonString));
+}
+
+const operations = new Set<OperationalNodeType>([
+  'START',
+  'FINISH',
+  'SHIFT_L',
+  'SHIFT_R',
+  'SEARCH_L',
+  'SEARCH_R',
+  'WRITE_SYM',
+  'COMPLEX_MACHINE',
+]);
+
+function isId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function validDiagram(nodes: TuringNode[], edges: TuringEdge[]) {
+  return (
+    Array.isArray(nodes) &&
+    nodes.every(
+      (node) =>
+        isId(node?.id) &&
+        Number.isFinite(node.position?.x) &&
+        Number.isFinite(node.position?.y) &&
+        operations.has(node.data?.opType) &&
+        typeof node.data.label === 'string' &&
+        (node.data.symbolToWrite === undefined || typeof node.data.symbolToWrite === 'string')
+    ) &&
+    Array.isArray(edges) &&
+    edges.every(
+      (edge) =>
+        isId(edge?.id) &&
+        isId(edge.source) &&
+        isId(edge.target) &&
+        (edge.data === undefined ||
+          (Array.isArray(edge.data?.rules) &&
+            edge.data.rules.every((rule) => isId(rule?.id) && typeof rule.readSymbol === 'string')))
+    )
+  );
+}
+
+export function hasCompatibleProjectFormat(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const { mode, subMode } = value as { mode?: unknown; subMode?: unknown };
+  return (
+    (mode === undefined || mode === VTM_PROJECT_FORMAT.mode) &&
+    (subMode === undefined || subMode === VTM_PROJECT_FORMAT.subMode)
+  );
+}
+
+function stripEdgeFormat(edge: TuringEdge): TuringEdge {
+  if (!edge.data || !('mode' in edge.data || 'subMode' in edge.data)) return edge;
+  const data = { ...edge.data };
+  delete data.mode;
+  delete data.subMode;
+  return { ...edge, data };
+}
+
+// Both JSON imports and persisted sessions cross the same untyped boundary.
+// Incomplete diagrams remain editable; semantic errors belong to the validator.
+export function parseProject(value: unknown): ProjectSession {
+  const parsed = value as Partial<ProjectSession>;
+  if (parsed && typeof parsed === 'object' && !hasCompatibleProjectFormat(parsed)) {
+    throw new Error('Поддерживаются только проекты операционных диаграмм VTM.');
+  }
   if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    !parsed.id ||
-    !parsed.alphabet ||
-    !Array.isArray(parsed.alphabet.symbols) ||
-    !Array.isArray(parsed.nodes) ||
-    !Array.isArray(parsed.edges)
+    !isId(parsed?.id) ||
+    !Array.isArray(parsed.alphabet?.symbols) ||
+    !parsed.alphabet.symbols.every(isId) ||
+    !isId(parsed.alphabet.blankSymbol) ||
+    !parsed.nodes ||
+    !parsed.edges ||
+    !validDiagram(parsed.nodes, parsed.edges) ||
+    (parsed.subMachines !== undefined &&
+      (!Array.isArray(parsed.subMachines) ||
+        !parsed.subMachines.every(
+          (sm) =>
+            isId(sm?.id) &&
+            typeof sm.name === 'string' &&
+            (sm.code === undefined || typeof sm.code === 'string') &&
+            validDiagram(sm.nodes, sm.edges)
+        ))) ||
+    (parsed.testCases !== undefined &&
+      (!Array.isArray(parsed.testCases) ||
+        !parsed.testCases.every(
+          (tc) =>
+            isId(tc?.id) &&
+            typeof tc.name === 'string' &&
+            typeof tc.inputTape === 'string' &&
+            (tc.expectedTape === undefined || typeof tc.expectedTape === 'string') &&
+            (tc.initialHeadPos === undefined || Number.isSafeInteger(tc.initialHeadPos))
+        ))) ||
+    (parsed.initialTape !== undefined &&
+      (!parsed.initialTape ||
+        typeof parsed.initialTape !== 'object' ||
+        Array.isArray(parsed.initialTape) ||
+        !Object.entries(parsed.initialTape).every(
+          ([key, symbol]) =>
+            Number.isSafeInteger(Number(key)) &&
+            String(Number(key)) === key &&
+            typeof symbol === 'string'
+        ))) ||
+    (parsed.initialHeadPosition !== undefined && !Number.isSafeInteger(parsed.initialHeadPosition))
   ) {
     throw new Error('Некорректный формат файла проекта Машины Тьюринга.');
   }
-  if (
-    (parsed.mode && parsed.mode !== '4-tuple') ||
-    (parsed.subMode && parsed.subMode !== 'operational')
-  ) {
-    throw new Error('Поддерживаются только проекты операционных диаграмм VTM (4-tuple).');
-  }
-  return {
-    id: parsed.id,
-    name: parsed.name || 'Импортированный проект',
-    description: parsed.description || '',
-    mode: '4-tuple',
-    subMode: 'operational',
-    alphabet: parsed.alphabet,
-    nodes: parsed.nodes,
-    edges: parsed.edges,
-    rules4: Array.isArray(parsed.rules4) ? parsed.rules4 : [],
-    subMachines: Array.isArray(parsed.subMachines) ? parsed.subMachines : [],
-    initialTape:
-      parsed.initialTape && typeof parsed.initialTape === 'object' ? parsed.initialTape : {},
-    initialHeadPosition:
-      typeof parsed.initialHeadPosition === 'number' ? parsed.initialHeadPosition : 0,
-    initialHeadPositionExplicit: parsed.initialHeadPositionExplicit,
-    testCases: Array.isArray(parsed.testCases) ? parsed.testCases : [],
-    createdAt: parsed.createdAt || Date.now(),
-    updatedAt: parsed.updatedAt || Date.now(),
-  };
+  return mapProjectEdges(
+    {
+      id: parsed.id,
+      name: isId(parsed.name) ? parsed.name : 'Импортированный проект',
+      description: typeof parsed.description === 'string' ? parsed.description : '',
+      ...VTM_PROJECT_FORMAT,
+      alphabet: parsed.alphabet,
+      nodes: parsed.nodes,
+      edges: parsed.edges,
+      rules4: Array.isArray(parsed.rules4) ? parsed.rules4.filter((rule) => isId(rule?.id)) : [],
+      subMachines: parsed.subMachines ?? [],
+      initialTape: parsed.initialTape ?? {},
+      initialHeadPosition: parsed.initialHeadPosition ?? 0,
+      initialHeadPositionExplicit: parsed.initialHeadPositionExplicit === true,
+      testCases: parsed.testCases ?? [],
+      createdAt: parsed.createdAt || Date.now(),
+      updatedAt: parsed.updatedAt || Date.now(),
+    },
+    stripEdgeFormat
+  );
 }
 
 export function escapeLatex(text: string): string {
@@ -140,7 +252,7 @@ export function exportToLaTeX(project: ProjectSession, language: Language = 'ru'
   latex += `  \\item ${text('Входной алфавит', 'Input alphabet')}: $\\Sigma = \\{ ${symbols} \\}$\n`;
   latex += `  \\item ${text('Алфавит ленты', 'Tape alphabet')}: $\\Gamma = \\{ ${symbols}, ${blank} \\}$\n`;
   latex += `  \\item ${text('Пустой символ', 'Blank symbol')}: $B = '${blank}'$\n`;
-  latex += `  \\item ${text('Режим работы', 'Operating mode')}: ${text('Операционная диаграмма VTM (четвёрки)', 'Operational VTM diagram (four-tuples)')}\n`;
+  latex += `  \\item ${text('Режим работы', 'Operating mode')}: ${text('Операционная диаграмма VTM', 'Operational VTM diagram')}\n`;
   latex += `\\end{itemize}\n\n`;
 
   latex += `\\subsection*{${text('Таблица команд и переходов', 'Commands and transitions')}}\n`;

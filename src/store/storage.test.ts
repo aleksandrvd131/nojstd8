@@ -105,16 +105,38 @@ describe('project storage failures', () => {
     }
   });
 
-  it('flushes the latest pending project state on unload', () => {
-    const key = 'unload-storage-project';
+  it('saves on backgrounding and does not repeat the write on pagehide', () => {
+    const key = 'background-project';
+    const writes = vi.spyOn(window.localStorage, 'setItem');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
     try {
-      deferredProjectStorage.setItem(key, { state: { activeProjectId: 'first' } });
-      deferredProjectStorage.setItem(key, { state: { activeProjectId: 'last' } });
+      deferredProjectStorage.setItem(key, { state: { activeProjectId: 'edited' } });
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
       expect(window.localStorage.getItem(key)).toBeNull();
-      window.dispatchEvent(new Event('beforeunload'));
-      expect(window.localStorage.getItem(key)).toBe('{"state":{"activeProjectId":"last"}}');
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pagehide'));
+      expect(window.localStorage.getItem(key)).toBe('{"state":{"activeProjectId":"edited"}}');
+      expect(writes.mock.calls.filter(([name]) => name === key)).toHaveLength(1);
     } finally {
       deferredProjectStorage.removeItem(key);
     }
   });
+
+  it.each(['beforeunload', 'pagehide'])(
+    'flushes the latest pending project state on %s',
+    (event) => {
+      const key = 'unload-storage-project';
+      try {
+        deferredProjectStorage.setItem(key, { state: { activeProjectId: 'first' } });
+        deferredProjectStorage.setItem(key, { state: { activeProjectId: 'last' } });
+        expect(window.localStorage.getItem(key)).toBeNull();
+        window.dispatchEvent(new Event(event));
+        expect(window.localStorage.getItem(key)).toBe('{"state":{"activeProjectId":"last"}}');
+      } finally {
+        deferredProjectStorage.removeItem(key);
+      }
+    }
+  );
 });

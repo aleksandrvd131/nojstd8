@@ -9,13 +9,6 @@ export const messages: Readonly<Record<string, string>> = {
     "Current state '{0}' was not found in submachine '{1}'.",
   "Текущее состояние '{0}' не найдено на диаграмме.":
     "Current state '{0}' was not found in the diagram.",
-  'Останов в конечном состоянии {0} ({1}).': 'Halted in final state {0} ({1}).',
-  "Останов: нет правила для состояния '{0}' и символа '{1}'.":
-    "Halted: no rule for state '{0}' and symbol '{1}'.",
-  'Останов в конечном состоянии {0}.': 'Halted in final state {0}.',
-  'Достигнуто состояние останова {0}.': 'Reached halting state {0}.',
-  'Шаг {0}: {1} ({2} -> {3}, {4}) -> {5}': 'Step {0}: {1} ({2} -> {3}, {4}) -> {5}',
-  'Шаг {0}: {1} [{2} : {3}] -> {4}': 'Step {0}: {1} [{2} : {3}] -> {4}',
   'Шаг {0}: {1} -> перешли в {2}': 'Step {0}: {1} -> moved to {2}',
   'Шаг назад: вернулись на такт {0}.': 'Stepped back to tick {0}.',
   'Не найден START подмашины.': 'Submachine START node not found.',
@@ -25,6 +18,10 @@ export const messages: Readonly<Record<string, string>> = {
   "Возврат из подмашины '{0}' в узел '{1}'.": "Returned from submachine '{0}' to node '{1}'.",
   'Программа успешно завершена (узел FINISH).': 'Program completed successfully (FINISH node).',
   "Подмашина '{0}' не найдена.": "Submachine '{0}' not found.",
+  "Останов: после подмашины '{0}' нет перехода для символа '{1}'.":
+    "Halted: no transition after submachine '{0}' for symbol '{1}'.",
+  'Превышена максимальная глубина вызовов подмашин ({0}). Возможна рекурсия.':
+    'Submachine call depth limit ({0}) exceeded. Possible recursion.',
   "У подмашины '{0}' отсутствует узел START.": "Submachine '{0}' has no START node.",
   "Вызов подмашины '{0}' -> вход в {1}": "Calling submachine '{0}' -> entering {1}",
   "Останов: из узла '{0}' нет перехода для символа '{1}'.":
@@ -34,7 +31,6 @@ export const messages: Readonly<Record<string, string>> = {
     'Step limit ({0}) exceeded. The machine may be looping.',
   'Ожидалась лента "{0}", получено "{1}".': 'Expected tape "{0}", got "{1}".',
   'Ожидалась позиция головки {0}, получено {1}.': 'Expected head position {0}, got {1}.',
-  "Ожидался останов в состоянии '{0}', получено '{1}'.": "Expected a halt in '{0}', got '{1}'.",
   'Быстрый запуск приостановлен: достигнут лимит {0} шагов.':
     'Fast run paused at the limit of {0} steps.',
   'Результат не нормирован.': 'Result is not normalized.',
@@ -45,24 +41,14 @@ export const messages: Readonly<Record<string, string>> = {
   "Символ '{0}' является зарезервированным служебным обозначением (L, R, N, <, >, .).":
     "Symbol '{0}' is reserved (L, R, N, <, >, .).",
   "Символ '{0}' дублируется в алфавите.": "Symbol '{0}' occurs more than once in the alphabet.",
-  'Отсутствует начальное состояние (initial state). Отметьте одно из состояний как начальное.':
-    'Mark one state as the initial state.',
-  'Обнаружено {0} начальных состояний. Должно быть ровно одно.':
-    'Found {0} initial states. There must be exactly one.',
-  'Не задано ни одного конечного состояния (Halt / Accept / Reject). Машина может зациклиться.':
-    'No final state (Halt / Accept / Reject) is defined. The machine may loop.',
   'На операционной диаграмме отсутствует узел START (точка входа).':
     'The operational diagram has no START node.',
   'Обнаружено {0} узлов START. На диаграмме должна быть ровно одна точка входа.':
     'Found {0} START nodes. The diagram must have exactly one entry point.',
   'На операционной диаграмме отсутствует узел FINISH (точка останова).':
     'The operational diagram has no FINISH node.',
-  "Из конечного состояния '{0}' ({1}) не могут выходить переходы.":
-    "Final state '{0}' ({1}) cannot have outgoing transitions.",
   "Из конечного узла FINISH ('{0}') не могут выходить переходы.":
     "FINISH node '{0}' cannot have outgoing transitions.",
-  "Нарушение детерминированности: из состояния '{0}' задано {1} перехода(ов) по символу '{2}'.":
-    "Nondeterministic rules: state '{0}' has {1} transitions for symbol '{2}'.",
   "Из узла '{0}' выходит {1} ветвления по условию '{2}'.":
     "Node '{0}' has {1} branches for condition '{2}'.",
   "У узла '{0}' несколько рёбер с условием '¬' ({1}) — они пересекаются на остальных символах.":
@@ -78,8 +64,6 @@ export const messages: Readonly<Record<string, string>> = {
   "В подмашине '{0}' отсутствует узел FINISH.": "Submachine '{0}' has no FINISH node.",
   "В подмашине '{0}' из узла FINISH выходят переходы.":
     "The FINISH node in submachine '{0}' has outgoing transitions.",
-  "Состояние '{0}' не содержит правил для символов: {1}.":
-    "State '{0}' has no rules for these symbols: {1}.",
   "Узел '{0}' не имеет переходов для символов: {1}.":
     "Node '{0}' has no transitions for these symbols: {1}.",
   "Обнаружена циклическая рекурсия в подмашине '{0}'.":
@@ -99,17 +83,13 @@ export const messages: Readonly<Record<string, string>> = {
   'Эта буква уже занята другой функцией.': 'This letter is already used by another function.',
   'Невозможно провести переход из конечного узла FINISH (точки останова).':
     'Cannot create an outgoing transition from the FINISH node.',
-  "Невозможно провести переход из конечного состояния '{0}' ({1}).":
-    "Cannot create an outgoing transition from final state '{0}' ({1}).",
   'Невозможно подключить узел к самому себе через одну и ту же точку. Выберите разные точки.':
     'A self-loop must use two different ports.',
   'Эта точка уже закреплена в другом направлении. Выберите свободную точку или измените подключение.':
     'This port already points the other way. Choose a free port or change the connection.',
   'Невозможно совместить вход и выход в одной точке.':
     'A port cannot be used for both entry and exit.',
-  'Переключение в режим VTM': 'Switch to VTM mode',
-  'Переключение в режим операционной диаграммы (VTM) заменит текущий граф состояний на схему VTM. Продолжить?':
-    'Switching to operational (VTM) mode will replace the current state graph with a VTM diagram. Continue?',
-  Переключить: 'Switch',
+  'Поддерживаются только проекты операционных диаграмм VTM.':
+    'Only VTM diagram projects are supported.',
   'Некорректный формат файла проекта Машины Тьюринга.': 'Invalid Turing machine project file.',
 };

@@ -1,4 +1,4 @@
-import { ProjectSession } from '../../types/turing';
+import { ProjectSession, VTM_PROJECT_FORMAT } from '../../types/turing';
 import { initRuntimeState } from '../../engine/simulator';
 import { compileVTMCode } from '../../engine/transpiler';
 import { exportDiagramAsImage, ExportImageOptions } from '../../utils/exportImage';
@@ -48,8 +48,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       id: newId,
       name: name || 'Новая ВТМ-схема',
       description: 'Описание и условие задачи...',
-      mode: '4-tuple',
-      subMode: 'operational',
+      ...VTM_PROJECT_FORMAT,
       alphabet: {
         symbols: ['0', '1'],
         blankSymbol: '_',
@@ -189,8 +188,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       id: newId,
       name: name?.trim() || result.projectName,
       description: `Операционная диаграмма ВТМ, сгенерированная из кода: "${code}"`,
-      mode: '4-tuple',
-      subMode: 'operational',
+      ...VTM_PROJECT_FORMAT,
       alphabet: { ...alphabet, symbols: [...alphabet.symbols] },
       nodes: result.nodes,
       edges: result.edges,
@@ -202,8 +200,6 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
           ...edge,
           data: {
             ...edge.data,
-            mode: edge.data?.mode ?? '4-tuple',
-            subMode: edge.data?.subMode ?? 'operational',
             rules: [...(edge.data?.rules ?? [])],
           },
         })),

@@ -80,18 +80,41 @@ function parseStoredJSON<T>(text: string | null): StorageValue<T> | null {
 export function createDeferredJSONStorage<T>(
   base: StateStorage = safeStorage,
   delayMs = 250,
-  equalState?: (a: T, b: T) => boolean
+  equalState?: (a: T, b: T) => boolean,
+  flushOnPageExit = false
 ): PersistStorage<T> & { flush: () => void } {
   const pending = new Map<string, StorageValue<T>>();
   const lastScheduled = new Map<string, StorageValue<T>>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  function flush() {
+    for (const name of pending.keys()) void flushKey(name);
+  }
+  function onVisibilityChange() {
+    if (document.visibilityState === 'hidden') flush();
+  }
+  // Keep the page eligible for Firefox's back/forward cache while there are no edits to save.
+  function watchPageExit(enabled: boolean) {
+    if (!flushOnPageExit || typeof window === 'undefined') return;
+    if (enabled) {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('beforeunload', flush);
+      window.addEventListener('pagehide', flush);
+    } else {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+    }
+  }
+  function clearPending(name: string) {
+    if (pending.delete(name) && !pending.size) watchPageExit(false);
+  }
   const flushKey = (name: string) => {
     const timer = timers.get(name);
     if (timer !== undefined) clearTimeout(timer);
     timers.delete(name);
     const value = pending.get(name);
     if (value !== undefined) {
-      pending.delete(name);
+      clearPending(name);
       return base.setItem(name, JSON.stringify(value));
     }
   };
@@ -116,6 +139,7 @@ export function createDeferredJSONStorage<T>(
         }
         lastScheduled.set(name, value);
       }
+      if (!pending.size) watchPageExit(true);
       pending.set(name, value);
       const timer = timers.get(name);
       if (timer !== undefined) clearTimeout(timer);
@@ -130,22 +154,14 @@ export function createDeferredJSONStorage<T>(
       const timer = timers.get(name);
       if (timer !== undefined) clearTimeout(timer);
       timers.delete(name);
-      pending.delete(name);
+      clearPending(name);
       lastScheduled.delete(name);
       return base.removeItem(name);
     },
-    flush: () => {
-      for (const name of pending.keys()) void flushKey(name);
-    },
+    flush,
   };
 }
 
 export const deferredProjectStorage = createDeferredJSONStorage<
   Partial<import('./types').TuringStoreState>
->(safeStorage, 250, shallow);
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', () => {
-    deferredProjectStorage.flush();
-  });
-}
+>(safeStorage, 250, shallow, true);

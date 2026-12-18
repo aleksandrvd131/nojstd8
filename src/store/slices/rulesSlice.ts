@@ -1,7 +1,7 @@
-import { BlankSymbolType, TuringEdge, OperationNodeData } from '../../types/turing';
-import { initRuntimeState } from '../../engine/simulator';
+import { BlankSymbolType, ProjectSession, TuringEdge, TuringNode } from '../../types/turing';
+import { initRuntimeState, tokenizeTapeInput } from '../../engine/simulator';
 import { compileOperationalDiagramTo4Tuples, isWildcardRule } from '../../engine/transpiler';
-import { RulesSlice, SliceCreator } from '../types';
+import { RulesSlice, SliceCreator, SymbolRename } from '../types';
 import { isPlaybackActive } from './runtimeSlice';
 
 export const ALPHABET_PRESETS: Record<
@@ -34,6 +34,23 @@ export const ALPHABET_PRESETS: Record<
     blank: '_',
   },
 };
+
+// Apply the rename to current inputs, including tests edited since the last graph change.
+export function renameProjectInputs(project: ProjectSession, { from, to }: SymbolRename) {
+  const rename = (symbol: string) => (symbol === from ? to : symbol);
+  const renameTape = (word: string) =>
+    tokenizeTapeInput(word, project.alphabet).map(rename).join('');
+  const initialTape: Record<number, string> = {};
+  for (const [pos, val] of Object.entries(project.initialTape)) {
+    initialTape[Number(pos)] = rename(val);
+  }
+  const testCases = project.testCases.map((tc) => ({
+    ...tc,
+    inputTape: renameTape(tc.inputTape),
+    expectedTape: tc.expectedTape === undefined ? undefined : renameTape(tc.expectedTape),
+  }));
+  return { initialTape, testCases };
+}
 
 export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   setAlphabetSymbols: (symbols: string[]) => {
@@ -79,7 +96,7 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
       return;
     }
 
-    get().pushEditorSnapshot();
+    get().pushEditorSnapshot({ from: newSymbol, to: oldSymbol });
     get().updateActiveProject((prev) => {
       const symbols = prev.alphabet.symbols.map((s) => (s === oldSymbol ? newSymbol : s));
       const blankSymbol =
@@ -87,105 +104,49 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
           ? (newSymbol as BlankSymbolType)
           : prev.alphabet.blankSymbol;
 
-      const nodes = prev.nodes.map((node) => {
-        if (node.type === 'operationNode') {
-          const opData = node.data as OperationNodeData;
-          if (opData.opType === 'WRITE_SYM' && opData.symbolToWrite === oldSymbol) {
-            const updatedLabel =
-              opData.label === `[${oldSymbol}]` || opData.label === oldSymbol
-                ? `[${newSymbol}]`
-                : opData.label;
-            return {
-              ...node,
-              data: {
-                ...opData,
-                symbolToWrite: newSymbol,
-                label: updatedLabel,
-              },
-            };
-          }
-        }
-        return node;
-      });
-
-      const edges = prev.edges.map((e) => ({
+      const renameNode = (node: TuringNode) => {
+        const { opType, symbolToWrite, label } = node.data;
+        if (opType !== 'WRITE_SYM' || symbolToWrite !== oldSymbol) return node;
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            symbolToWrite: newSymbol,
+            label: label === `[${oldSymbol}]` || label === oldSymbol ? `[${newSymbol}]` : label,
+          },
+        };
+      };
+      const renameEdge = (e: TuringEdge) => ({
         ...e,
         data: {
           ...e.data,
-          mode: e.data?.mode || prev.mode,
-          subMode: e.data?.subMode || prev.subMode,
-          rules: (e.data?.rules || []).map((r) => ({
-            ...r,
-            readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-          })),
+          rules: (e.data?.rules || []).map((r) =>
+            isWildcardRule(r) || r.readSymbol !== oldSymbol
+              ? r
+              : { ...r, readSymbol: newSymbol, isWildcard: false }
+          ),
         },
-      }));
-
-      const rules4 = compileOperationalDiagramTo4Tuples(
-        nodes,
-        edges,
-        { symbols, blankSymbol },
-        prev.subMachines
-      );
-
-      const initialTape: Record<number, string> = {};
-      for (const [pos, val] of Object.entries(prev.initialTape)) {
-        initialTape[Number(pos)] = val === oldSymbol ? newSymbol : val;
-      }
-
-      const testCases = prev.testCases.map((tc) => ({
-        ...tc,
-        inputTape: tc.inputTape.split(oldSymbol).join(newSymbol),
-        expectedTape: tc.expectedTape
-          ? tc.expectedTape.split(oldSymbol).join(newSymbol)
-          : undefined,
-      }));
+      });
+      const nodes = prev.nodes.map(renameNode);
+      const edges = prev.edges.map(renameEdge);
 
       const subMachines = (prev.subMachines || []).map((sm) => ({
         ...sm,
-        nodes: sm.nodes.map((node) => {
-          if (node.type === 'operationNode') {
-            const opData = node.data as OperationNodeData;
-            if (opData.opType === 'WRITE_SYM' && opData.symbolToWrite === oldSymbol) {
-              return {
-                ...node,
-                data: {
-                  ...opData,
-                  symbolToWrite: newSymbol,
-                  label: opData.label === `[${oldSymbol}]` ? `[${newSymbol}]` : opData.label,
-                },
-              };
-            }
-          }
-          return node;
-        }),
-        rules4: (sm.rules4 || []).map((r) => ({
-          ...r,
-          readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-          command: r.command === oldSymbol ? newSymbol : r.command,
-        })),
-        edges: (sm.edges || []).map((e) => ({
-          ...e,
-          data: {
-            ...e.data,
-            mode: e.data?.mode || prev.mode,
-            subMode: e.data?.subMode || prev.subMode,
-            rules: (e.data?.rules || []).map((r) => ({
-              ...r,
-              readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-            })),
-          },
-        })),
+        nodes: sm.nodes.map(renameNode),
+        edges: sm.edges.map(renameEdge),
       }));
+      const alphabet = { symbols, blankSymbol };
+      for (const sm of subMachines) {
+        sm.rules4 = compileOperationalDiagramTo4Tuples(sm.nodes, sm.edges, alphabet, subMachines);
+      }
 
       return {
         ...prev,
-        alphabet: { symbols, blankSymbol },
+        alphabet,
         nodes,
-        rules4,
+        rules4: compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines),
         edges,
-        initialTape,
-        testCases,
+        ...renameProjectInputs(prev, { from: oldSymbol, to: newSymbol }),
         subMachines,
       };
     });
@@ -195,16 +156,21 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   },
 
   deleteEdgeRule: (edgeId: string, ruleId: string) => {
+    const edge = get()
+      .getActiveProject()
+      .edges.find(
+        (e) => (!edgeId || e.id === edgeId) && e.data?.rules.some((r) => r.id === ruleId)
+      );
+    if (!edge) return;
     get().pushEditorSnapshot();
     get().updateActiveProject((prev) => {
       const newEdges: TuringEdge[] = prev.edges.map((e) => {
-        if (e.id === edgeId || (e.data?.rules || []).some((r) => r.id === ruleId)) {
+        if (e === edge) {
           const rules = (e.data?.rules || []).filter((r) => r.id !== ruleId);
           return {
             ...e,
             data: {
               ...e.data,
-              mode: e.data?.mode ?? prev.mode,
               rules,
             },
           };
@@ -238,14 +204,14 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
     isWildcard,
     isComplement,
   }) => {
-    const existing = get()
+    const matchedEdge = get()
       .getActiveProject()
-      .edges.find(
-        (e) =>
-          (providedEdgeId && e.id === providedEdgeId) ||
-          (e.source === sourceNodeId && e.target === targetNodeId)
+      .edges.find((e) =>
+        providedEdgeId
+          ? e.id === providedEdgeId
+          : e.source === sourceNodeId && e.target === targetNodeId
       );
-    const duplicate = existing?.data?.rules.some((r) => {
+    const duplicate = matchedEdge?.data?.rules.some((r) => {
       const wildcard = isWildcardRule(r);
       return (
         r.id !== ruleId &&
@@ -253,21 +219,16 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
         (wildcard || (r.readSymbol === readSymbol && !!r.isComplement === !!isComplement))
       );
     });
-    const existingWildcard = existing?.data?.rules.some(
+    const existingWildcard = matchedEdge?.data?.rules.some(
       (r) => r.id !== ruleId && isWildcardRule(r)
     );
     if (
-      (duplicate && !(isWildcard && (existing?.data?.rules.length ?? 0) > 1)) ||
+      (duplicate && !(isWildcard && (matchedEdge?.data?.rules.length ?? 0) > 1)) ||
       (!isWildcard && existingWildcard)
     )
       return;
     get().pushEditorSnapshot();
     get().updateActiveProject((prev) => {
-      const matchedEdge = prev.edges.find(
-        (e) =>
-          (providedEdgeId && e.id === providedEdgeId) ||
-          (e.source === sourceNodeId && e.target === targetNodeId)
-      );
       const edgeId = matchedEdge?.id || providedEdgeId || `edge_${sourceNodeId}_${targetNodeId}`;
 
       const newRuleItem = {
@@ -300,8 +261,6 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
                 ...e.data,
                 ...(sourceHandle ? { sourcePortMode: 'manual' as const } : {}),
                 ...(targetHandle ? { targetPortMode: 'manual' as const } : {}),
-                mode: e.data?.mode || prev.mode,
-                subMode: e.data?.subMode || prev.subMode,
                 rules: updatedRules,
               },
             };
@@ -319,8 +278,6 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
           data: {
             ...(sourceHandle ? { sourcePortMode: 'manual' as const } : {}),
             ...(targetHandle ? { targetPortMode: 'manual' as const } : {}),
-            mode: prev.mode,
-            subMode: prev.subMode,
             isBiDirectional: hasReverse,
             rules: [newRuleItem],
           },
@@ -331,7 +288,6 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
                 ...e,
                 data: {
                   ...e.data,
-                  mode: e.data?.mode || prev.mode,
                   rules: e.data?.rules || [],
                   isBiDirectional: true,
                 },

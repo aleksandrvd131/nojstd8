@@ -31,7 +31,6 @@ it('finds overview cards and routed wires in flow coordinates, skipping hidden e
       source: 'a',
       target: 'b',
       data: {
-        mode: '4-tuple',
         rules: [],
         wire: {
           points: [
