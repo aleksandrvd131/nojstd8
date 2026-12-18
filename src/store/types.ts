@@ -157,6 +157,7 @@ export interface GraphSlice {
     position?: { x: number; y: number },
     insertNode?: boolean
   ) => boolean;
+  updateImportedSubMachine: (subMachineId: string) => boolean;
   deleteSubMachine: (subMachineId: string) => void;
   updateNodeData: (id: string, data: Record<string, unknown>) => void;
   updateEdgeLabelOffset: (edgeId: string, labelOffset: { x: number; y: number }) => void;

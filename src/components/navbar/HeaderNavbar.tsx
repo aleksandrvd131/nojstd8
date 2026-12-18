@@ -2,6 +2,7 @@ import { useTranslation } from '../../i18n/useTranslation';
 import React, { useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
+import { getOutdatedImportedSubMachines } from '../../store/slices/subMachineImport';
 import {
   FolderOpen,
   Boxes,
@@ -51,8 +52,9 @@ export const HeaderNavbar: React.FC = () => {
   const checkCounts = useMemo(() => {
     const counts = { error: 0, warning: Number(hasNormalizationWarning), info: 0 };
     for (const issue of validateMachineCached(project)) counts[issue.severity]++;
+    counts.warning += getOutdatedImportedSubMachines(project, projects).length;
     return counts;
-  }, [project, hasNormalizationWarning]);
+  }, [project, projects, hasNormalizationWarning]);
   const checkSummary = checkBadges
     .map(({ severity, label }) => `${t(label)}: ${checkCounts[severity]}`)
     .join(', ');

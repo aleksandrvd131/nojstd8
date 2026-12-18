@@ -300,7 +300,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     (sm) => Boolean(sm.code) || !sm.id.includes('_dependency_')
   );
 
-  const { setViewport, screenToFlowPosition, setCenter } = useReactFlow();
+  const { setViewport, screenToFlowPosition, setCenter, getNode } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
   const pendingPortUpdates = React.useRef(new Set<string>());
   const enqueuePortUpdate = useCallback(
@@ -326,6 +326,23 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
   const detailRef = useRef(detail);
   const restoreDetailTimer = useRef<ReturnType<typeof setTimeout>>();
   const flowStore = useStoreApi();
+  const focusDiagnosticNode = useCallback(
+    (event: Event) => {
+      const nodeId = (event as CustomEvent<string>).detail;
+      const node = getNode(nodeId);
+      if (!node) return;
+      const bounds = nodeBox(node);
+      void setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, {
+        zoom: Math.max(flowStore.getState().transform[2], 0.8),
+        duration: 250,
+      });
+    },
+    [flowStore, getNode, setCenter]
+  );
+  useEffect(() => {
+    window.addEventListener('diagram-focus-node', focusDiagnosticNode);
+    return () => window.removeEventListener('diagram-focus-node', focusDiagnosticNode);
+  }, [focusDiagnosticNode]);
   const showOverview = useCallback(() => {
     if (detailRef.current === 'overview') return;
     detailRef.current = 'overview';

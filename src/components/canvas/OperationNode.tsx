@@ -154,14 +154,6 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
                 nodeData.opType !== 'FINISH' &&
                 (nodeData.repeatCount ?? 1) > 1 && <sup>{nodeData.repeatCount}</sup>}
             </span>
-            <span
-              className={clsx(
-                'shrink-0 font-mono text-[9px] leading-3 font-bold px-0.5 py-0.5 rounded border',
-                badge.color
-              )}
-            >
-              {badge.code}
-            </span>
           </div>
 
           {!hideNodeDescriptions && (

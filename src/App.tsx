@@ -1,5 +1,5 @@
 import { useTranslation } from './i18n/useTranslation';
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useTuringStore } from './store/useTuringStore';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { HeaderNavbar } from './components/navbar/HeaderNavbar';
@@ -60,8 +60,11 @@ export const App: React.FC = () => {
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const hasConfirmModal = useTuringStore((s) => s.confirmModal !== null);
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
+  const callStackDepth = useTuringStore((s) => s.runtime.callStack.length);
+  const runtimeStepMessage = useTuringStore((s) => s.runtime.lastStep?.message);
   const [executionViewProject, setExecutionViewProject] = useState<string | null>(null);
   const executionViewOpen = executionViewProject === activeProjectId;
+  const previousCallStackDepth = useRef(callStackDepth);
   const openExecutionView = useCallback(
     () => setExecutionViewProject(activeProjectId),
     [activeProjectId]
@@ -70,6 +73,17 @@ export const App: React.FC = () => {
   useEffect(() => {
     setExecutionViewProject(null);
   }, [activeProjectId]);
+
+  useEffect(() => {
+    if (
+      previousCallStackDepth.current > 0 &&
+      callStackDepth === 0 &&
+      runtimeStepMessage?.startsWith('Возврат из подмашины')
+    ) {
+      setExecutionViewProject(null);
+    }
+    previousCallStackDepth.current = callStackDepth;
+  }, [callStackDepth, runtimeStepMessage]);
 
   // Sync dark mode class on root HTML element
   useEffect(() => {

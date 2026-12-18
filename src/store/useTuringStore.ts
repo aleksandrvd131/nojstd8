@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ProjectSession, RuntimeStats } from '../types/turing';
-import { EXAMPLE_PROJECTS } from './exampleProjects';
+import { EXAMPLE_PROJECTS, refreshBundledNormalizedIncrement } from './exampleProjects';
 import { deferredProjectStorage, safeStorage } from './storage';
 import { TuringStoreState } from './types';
 import { createUiSlice } from './slices/uiSlice';
@@ -67,7 +67,9 @@ export const useTuringStore = create<TuringStoreState>()(
         const vtmProjects = rawProjects
           .filter((p) => p.mode === '4-tuple' && p.subMode === 'operational')
           .map(stripLegacyPhantomSubMachines);
-        const projects = vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS;
+        const projects = refreshBundledNormalizedIncrement(
+          vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS
+        );
         const activeProjectId = projects.some((p) => p.id === persisted.activeProjectId)
           ? (persisted.activeProjectId as string)
           : projects[0].id;

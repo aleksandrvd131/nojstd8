@@ -47,7 +47,6 @@ export const CustomTransitionEdge = memo(
       updateEdgeLabelOffset,
     } = useTuringStore.getState();
     const isSelected = !execution && Boolean(selected || isStoreSelected);
-    const compact = useContext(CompactCanvas);
 
     const wire = edgeData?.wire as Wire | undefined;
     const isSelfLoop = source === target;
@@ -211,7 +210,7 @@ export const CustomTransitionEdge = memo(
     const showActionWindow = !execution && (isSelected || isActive);
     const showEdgeLabel = execution
       ? rules.length > 0 && (!hideEdgeRules || isActive)
-      : (!hideEdgeRules || isSelected) && (!compact || showActionWindow);
+      : !hideEdgeRules || isSelected;
 
     return (
       <>
