@@ -52,12 +52,15 @@ export function handleDebuggerKeyboardShortcut(
 
   const inTapeStrip = Boolean(target?.closest?.(tapeStripSelector));
   const inInspectorDropdown = Boolean(target?.closest?.('[data-inspector-dropdown]'));
+  const inExecutionView = Boolean(target?.closest?.('[data-execution-view]'));
   const isEditingText = Boolean(
     target?.closest?.('input, textarea, select') || target?.isContentEditable
   );
   const enterOnEmptyTapeInput =
     isEnterKey(e) && Boolean(target?.closest?.('[data-empty-tape-input]'));
   const playbackActive = isPlaybackActive(store);
+
+  if (inExecutionView && isEnterKey(e) && target?.closest?.(enterControlSelector)) return false;
 
   if (
     store.keyboardShortcutsEnabled &&
@@ -87,6 +90,8 @@ export function handleDebuggerKeyboardShortcut(
     }
     return true;
   }
+
+  if (inExecutionView && e.key !== 'Escape') return false;
 
   // During playback, only the dedicated playback keys should affect the workspace.
   if (playbackActive) {

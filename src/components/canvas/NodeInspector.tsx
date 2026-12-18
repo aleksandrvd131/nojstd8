@@ -97,15 +97,9 @@ export const NodeInspector: React.FC = () => {
         <div className="flex items-center gap-2">
           <GripHorizontal className="w-3.5 h-3.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200" />
           <Sliders className="w-3.5 h-3.5 text-zinc-500" />
-          <div>
-            <h4 className="font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
-              {t('Свойства узла')}
-            </h4>
-            <div className="flex items-center gap-1.5 mt-0.5 font-mono text-[10px]">
-              <span className="text-zinc-600 dark:text-zinc-400 font-bold">{node.id}</span>
-              <span className="text-zinc-400 dark:text-zinc-500">• Op</span>
-            </div>
-          </div>
+          <h4 className="font-semibold text-zinc-900 dark:text-zinc-100 leading-tight">
+            {t('Свойства узла')}
+          </h4>
         </div>
 
         <div className="flex items-center gap-1">

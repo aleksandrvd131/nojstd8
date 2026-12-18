@@ -19,7 +19,6 @@ import {
   ViewportPortal,
   ReactFlowProvider,
   Connection,
-  Position,
   type XYPosition,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -30,8 +29,14 @@ import { getCanvasBounds, nodeBox } from '../../engine/ports';
 import type { Wire } from '../../engine/wireLayout';
 import { useDiagramRouting } from './useDiagramRouting';
 import { useCanvasDrag } from './useCanvasDrag';
-import { useCanvasMeasurements } from './useCanvasMeasurements';
-import { FIT_VIEW_PADDING, getMinimumCanvasZoom, MAX_CANVAS_ZOOM } from './canvasZoom';
+import { estimateFlowNode, useCanvasMeasurements } from './useCanvasMeasurements';
+import {
+  FIT_VIEW_PADDING,
+  getMinimumCanvasZoom,
+  LARGE_DIAGRAM_THRESHOLD,
+  MAX_CANVAS_ZOOM,
+  OVERVIEW_ZOOM,
+} from './canvasZoom';
 import { DiagramOverview } from './DiagramOverview';
 import { createOverviewScene, hitOverview } from './overviewScene';
 import {
@@ -42,7 +47,6 @@ import {
   type PortRoleMap,
 } from './NodePorts';
 import { TuringNode, TuringEdge, type OperationNodeData } from '../../types/turing';
-import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 import { OperationNode, OperationNodeCard } from './OperationNode';
 import { CompactCanvas, CustomTransitionEdge } from './CustomTransitionEdge';
 import { RuleModal } from './RuleModal';
@@ -50,7 +54,6 @@ import { NodeInspector } from './NodeInspector';
 import { VTMCodeInput } from '../inspector/VTMCodeInput';
 import { CanvasToolbar } from './CanvasToolbar';
 import { CanvasContextMenu, type CanvasContextMenuState } from './CanvasContextMenu';
-import { ImportFunctionModal } from './ImportFunctionModal';
 import { Maximize } from 'lucide-react';
 
 const nodeTypes = {
@@ -105,54 +108,6 @@ function OperationPreview({
   );
 }
 
-function estimateFlowNode(node: TuringNode): TuringNode {
-  const { width, height } = nodeBox(node);
-  return {
-    ...node,
-    measured: { width, height },
-    // React Flow mounts even off-screen nodes until it has handle bounds.
-    // Seed those bounds on the view only; mounted nodes measure their real ports.
-    handles: node.handles ?? [
-      {
-        id: 'left',
-        type: 'source',
-        position: Position.Left,
-        x: 0,
-        y: height / 2,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'right',
-        type: 'source',
-        position: Position.Right,
-        x: width,
-        y: height / 2,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'top',
-        type: 'source',
-        position: Position.Top,
-        x: width / 2,
-        y: 0,
-        width: 0,
-        height: 0,
-      },
-      {
-        id: 'bottom',
-        type: 'source',
-        position: Position.Bottom,
-        x: width / 2,
-        y: height,
-        width: 0,
-        height: 0,
-      },
-    ],
-  };
-}
-
 function sameWire(previous: Wire | undefined, next: Wire | undefined) {
   return (
     previous === next ||
@@ -167,7 +122,11 @@ function sameWire(previous: Wire | undefined, next: Wire | undefined) {
   );
 }
 
-const TuringCanvasInner: React.FC = () => {
+interface TuringCanvasProps {
+  onOpenExecutionView?: () => void;
+}
+
+const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView }) => {
   const { t, message } = useTranslation();
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
   const playbackActive = useTuringStore(isPlaybackActive);
@@ -186,8 +145,6 @@ const TuringCanvasInner: React.FC = () => {
   const openConfirmModal = useTuringStore((s) => s.openConfirmModal);
 
   const addOperationNode = useTuringStore((s) => s.addOperationNode);
-  const addProjectFunction = useTuringStore((s) => s.addProjectFunction);
-  const projects = useTuringStore((s) => s.projects);
   const applyAutoLayout = useTuringStore((s) => s.applyAutoLayout);
   const undoEditor = useTuringStore((s) => s.undoEditor);
   const redoEditor = useTuringStore((s) => s.redoEditor);
@@ -337,12 +294,13 @@ const TuringCanvasInner: React.FC = () => {
   const portError = useTuringStore((s) => s.portError);
   const clearPortError = useTuringStore((s) => s.clearPortError);
   const moved = React.useRef<'source' | 'target'>();
-  const firstAlphabetSymbol = activeProject.alphabet.symbols[0] || '1';
+  const firstAlphabetSymbol =
+    activeProject.alphabet.symbols[0] || activeProject.alphabet.blankSymbol;
   const firstSubMachine = (activeProject.subMachines ?? []).find(
     (sm) => Boolean(sm.code) || !sm.id.includes('_dependency_')
   );
 
-  const { setViewport, screenToFlowPosition } = useReactFlow();
+  const { setViewport, screenToFlowPosition, setCenter, getNode } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
   const pendingPortUpdates = React.useRef(new Set<string>());
   const enqueuePortUpdate = useCallback(
@@ -360,50 +318,79 @@ const TuringCanvasInner: React.FC = () => {
     [updateNodeInternals]
   );
   const canvasRef = React.useRef<HTMLDivElement>(null);
-  const largeDiagram = nodes.length >= 150 || edges.length >= 150;
+  const largeDiagram =
+    nodes.length >= LARGE_DIAGRAM_THRESHOLD || edges.length >= LARGE_DIAGRAM_THRESHOLD;
   const canDrawOverview = largeDiagram && typeof Path2D !== 'undefined';
   const [showAllForExport, setShowAllForExport] = useState(false);
   const [detail, setDetail] = useState<'full' | 'compact' | 'overview'>('full');
+  const detailRef = useRef(detail);
+  const restoreDetailTimer = useRef<ReturnType<typeof setTimeout>>();
   const flowStore = useStoreApi();
+  const focusDiagnosticNode = useCallback(
+    (event: Event) => {
+      const nodeId = (event as CustomEvent<string>).detail;
+      const node = getNode(nodeId);
+      if (!node) return;
+      const bounds = nodeBox(node);
+      void setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, {
+        zoom: Math.max(flowStore.getState().transform[2], 0.8),
+        duration: 250,
+      });
+    },
+    [flowStore, getNode, setCenter]
+  );
   useEffect(() => {
-    if (!largeDiagram) {
-      setDetail('full');
-      return;
-    }
-    let level: typeof detail = 'full';
-    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-    const publish = (next: typeof detail) => {
-      if (level === next) return;
-      level = next;
-      setDetail(next);
-    };
-    const syncZoom = (zoom: number, previousZoom = zoom) => {
-      clearTimeout(restoreTimer);
+    window.addEventListener('diagram-focus-node', focusDiagnosticNode);
+    return () => window.removeEventListener('diagram-focus-node', focusDiagnosticNode);
+  }, [focusDiagnosticNode]);
+  const showOverview = useCallback(() => {
+    if (detailRef.current === 'overview') return;
+    detailRef.current = 'overview';
+    // Remove detailed elements before React Flow recalculates visibility at the new zoom.
+    flushSync(() => setDetail('overview'));
+  }, []);
+  const syncDetail = useCallback(
+    (zoom: number, zoomingOut = false, beforeViewportChange = false) => {
+      clearTimeout(restoreDetailTimer.current);
+      const publish = (next: typeof detail) => {
+        if (detailRef.current === next) return;
+        if (beforeViewportChange && next === 'overview') return showOverview();
+        detailRef.current = next;
+        setDetail(next);
+      };
+      if (!largeDiagram) {
+        publish('full');
+        return;
+      }
+
+      const level = detailRef.current;
       const next =
-        zoom < (level === 'overview' ? 0.58 : 0.48)
+        canDrawOverview && zoom < (level === 'overview' ? 0.58 : OVERVIEW_ZOOM)
           ? 'overview'
           : zoom < (level === 'full' ? 0.5 : 0.62)
             ? 'compact'
             : 'full';
-      if (zoom < previousZoom && zoom < 1.25 && canDrawOverview) publish('overview');
-      if (level === 'overview' && next !== 'overview') {
-        // Restore detail at the destination, without mounting nodes while the
-        // wheel is still changing which parts of the diagram are visible.
-        restoreTimer = setTimeout(() => publish(next), 110);
+      if (canDrawOverview && zoomingOut && zoom < 1.25) publish('overview');
+      if (detailRef.current === 'overview' && next !== 'overview' && canDrawOverview) {
+        // Restore detail once zoom settles instead of mounting cards on every wheel step.
+        restoreDetailTimer.current = setTimeout(() => publish(next), 110);
       } else {
         publish(next);
       }
-    };
-    syncZoom(flowStore.getState().transform[2]);
-    const unsubscribe = flowStore.subscribe((state, previous) => {
-      if (state.transform[2] !== previous.transform[2])
-        syncZoom(state.transform[2], previous.transform[2]);
-    });
-    return () => {
-      clearTimeout(restoreTimer);
-      unsubscribe();
-    };
-  }, [canDrawOverview, flowStore, largeDiagram]);
+    },
+    [canDrawOverview, largeDiagram, showOverview]
+  );
+  useLayoutEffect(() => {
+    syncDetail(flowStore.getState().transform[2]);
+    return () => clearTimeout(restoreDetailTimer.current);
+  }, [flowStore, syncDetail]);
+  const handleViewportChange = useCallback(
+    ({ zoom }: { zoom: number }) => {
+      const currentZoom = flowStore.getState().transform[2];
+      if (zoom !== currentZoom) syncDetail(zoom, zoom < currentZoom, true);
+    },
+    [flowStore, syncDetail]
+  );
   const compactCanvas = largeDiagram && detail !== 'full' && !showAllForExport;
   const overview = compactCanvas && detail === 'overview' && canDrawOverview;
   const bulkOverview = overview && bulkSelection;
@@ -513,7 +500,9 @@ const TuringCanvasInner: React.FC = () => {
   const fitDiagram = useCallback(
     (duration = 300) => {
       const { width, height } = flowStore.getState();
-      const projectNodes = useTuringStore.getState().getActiveProject().nodes;
+      const { nodes: projectNodes, edges: projectEdges } = useTuringStore
+        .getState()
+        .getActiveProject();
       const bounds = getCanvasBounds(projectNodes);
       if (!bounds || !width || !height) return;
       const minimum = getMinimumCanvasZoom(projectNodes, width, height);
@@ -525,9 +514,18 @@ const TuringCanvasInner: React.FC = () => {
         MAX_CANVAS_ZOOM,
         FIT_VIEW_PADDING
       );
+      if (
+        viewport.zoom < OVERVIEW_ZOOM &&
+        typeof Path2D !== 'undefined' &&
+        (projectNodes.length >= LARGE_DIAGRAM_THRESHOLD ||
+          projectEdges.length >= LARGE_DIAGRAM_THRESHOLD)
+      ) {
+        clearTimeout(restoreDetailTimer.current);
+        showOverview();
+      }
       void setViewport(viewport, { duration });
     },
-    [flowStore, setViewport]
+    [flowStore, setViewport, showOverview]
   );
   const initializeViewport = useCallback(() => fitDiagram(0), [fitDiagram]);
   useEffect(() => {
@@ -551,32 +549,12 @@ const TuringCanvasInner: React.FC = () => {
   } | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
   const [codePanel, setCodePanel] = useState<{ target?: VTMCodeInsertTarget } | null>(null);
-  const [functionProjectId, setFunctionProjectId] = useState('');
-  const [functionCode, setFunctionCode] = useState('');
-  const [functionPosition, setFunctionPosition] = useState<{ x: number; y: number } | null>(null);
-  const [functionImportError, setFunctionImportError] = useState('');
-  const functionSources = useMemo(
-    () =>
-      projects.filter(
-        (project) =>
-          project.id !== activeProjectId &&
-          project.mode === '4-tuple' &&
-          project.subMode === 'operational' &&
-          project.nodes.length > 0
-      ),
-    [projects, activeProjectId]
+  const centerOnMiniMap = useCallback(
+    (position: XYPosition) => {
+      setCenter(position.x, position.y, { zoom: flowStore.getState().transform[2] });
+    },
+    [flowStore, setCenter]
   );
-  const selectedFunctionProjectId = functionSources.some(
-    (project) => project.id === functionProjectId
-  )
-    ? functionProjectId
-    : (functionSources[0]?.id ?? '');
-  const suggestedFunctionCode = [...'KABCDEFGHIJLMNOPQRSTUVWXYZ'].find(
-    (code) => !getProjectFunctionCodeError(activeProject, code)
-  );
-  const functionCodeError = suggestedFunctionCode
-    ? getProjectFunctionCodeError(activeProject, functionCode)
-    : t('Нет свободных букв для новой функции.');
 
   const handlePaneContextMenu = useCallback(
     (event: React.MouseEvent | MouseEvent) => {
@@ -595,6 +573,16 @@ const TuringCanvasInner: React.FC = () => {
     [flowStore, scene, screenToFlowPosition]
   );
 
+  const openActiveCall = useCallback(
+    (event: React.MouseEvent, nodeId: string) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (useTuringStore.getState().runtime.callStack[0]?.callerNodeId === nodeId) {
+        onOpenExecutionView?.();
+      }
+    },
+    [onOpenExecutionView]
+  );
+
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
       const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -605,6 +593,7 @@ const TuringCanvasInner: React.FC = () => {
       if (portError) clearPortError();
       const nodeId = hit?.nodeId;
       if (nodeId) {
+        openActiveCall(event, nodeId);
         const selected =
           event.ctrlKey || event.metaKey
             ? nodes.filter((node) => node.selected && node.id !== nodeId).map((node) => node.id)
@@ -624,6 +613,7 @@ const TuringCanvasInner: React.FC = () => {
       flowStore,
       nodes,
       onNodesChange,
+      openActiveCall,
       portError,
       scene,
       screenToFlowPosition,
@@ -649,12 +639,20 @@ const TuringCanvasInner: React.FC = () => {
   );
 
   const addOperationAt = useCallback(
-    (opType: Parameters<typeof addOperationNode>[0], label?: string, symbolToWrite?: string) => {
+    (
+      opType: Parameters<typeof addOperationNode>[0],
+      label?: string,
+      symbolToWrite?: string,
+      subMachine?: typeof firstSubMachine
+    ) => {
       if (!contextMenu) return;
-      addOperationNode(opType, label, symbolToWrite, {
-        x: contextMenu.flowX,
-        y: contextMenu.flowY,
-      });
+      addOperationNode(
+        opType,
+        label,
+        symbolToWrite,
+        { x: contextMenu.flowX, y: contextMenu.flowY },
+        subMachine
+      );
       setContextMenu(null);
     },
     [addOperationNode, contextMenu]
@@ -678,7 +676,6 @@ const TuringCanvasInner: React.FC = () => {
     setInsertion(null);
     setInsertionPointer(null);
     setCodePanel((panel) => (panel?.target ? {} : panel));
-    setFunctionPosition(null);
     selectionCleanup.current?.();
     setSelectionRect(null);
     const timer = setTimeout(() => {
@@ -704,7 +701,8 @@ const TuringCanvasInner: React.FC = () => {
 
   const updateInsertionPointer = (event: React.MouseEvent<HTMLDivElement>) => {
     if (!insertion) return;
-    if (!(event.target as Element).closest('.react-flow__renderer')) {
+    const target = event.target as Element;
+    if (!target.closest('.react-flow__renderer') || target.closest('.react-flow__minimap')) {
       setInsertionPointer(null);
       return;
     }
@@ -714,11 +712,13 @@ const TuringCanvasInner: React.FC = () => {
 
   const placeOperation = (event: React.MouseEvent<HTMLDivElement>) => {
     const preview = insertionPreviewRef.current;
+    const target = event.target as Element;
     if (
       !insertion ||
       !preview ||
       event.button !== 0 ||
-      !(event.target as Element).closest('.react-flow__renderer')
+      !target.closest('.react-flow__renderer') ||
+      target.closest('.react-flow__minimap')
     ) {
       return;
     }
@@ -824,16 +824,6 @@ const TuringCanvasInner: React.FC = () => {
     [reconnectEdge]
   );
 
-  const importProjectFunction = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!selectedFunctionProjectId || !functionPosition || functionCodeError) return;
-    if (addProjectFunction(selectedFunctionProjectId, functionCode, functionPosition)) {
-      setFunctionPosition(null);
-    } else {
-      setFunctionImportError(t('Не удалось добавить функцию на схему.'));
-    }
-  };
-
   return (
     <div
       ref={canvasRef}
@@ -842,6 +832,13 @@ const TuringCanvasInner: React.FC = () => {
       data-bulk-selection={bulkSelection || undefined}
       data-bulk-drag={Boolean(bulkDragBounds) || undefined}
       onMouseDownCapture={startRectangleSelection}
+      onContextMenuCapture={(event) => {
+        if (!insertion) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setInsertion(null);
+        setInsertionPointer(null);
+      }}
       onMouseMove={updateInsertionPointer}
       onMouseLeave={() => setInsertionPointer(null)}
       onClickCapture={placeOperation}
@@ -899,7 +896,7 @@ const TuringCanvasInner: React.FC = () => {
       {(selectionMode || insertion) && (
         <div className="pointer-events-none absolute bottom-3 left-14 z-10 rounded border border-zinc-300 bg-white/95 px-2 py-1 text-[11px] text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300">
           {insertion
-            ? t('ЛКМ — вставить · Esc — выйти из режима вставки')
+            ? t('ЛКМ — вставить · ПКМ или Esc — выйти из режима вставки')
             : t('ПКМ — выделить · ЛКМ — переместить · Delete — удалить')}
         </div>
       )}
@@ -1018,7 +1015,8 @@ const TuringCanvasInner: React.FC = () => {
               onNodeContextMenu={handleNodeContextMenu}
               onEdgeContextMenu={(event) => event.preventDefault()}
               onMoveStart={() => setContextMenu(null)}
-              onNodeClick={(_, node) => {
+              onNodeClick={(event, node) => {
+                openActiveCall(event, node.id);
                 setSelectedNodeId(node.id);
                 setSelectedEdgeId(null);
                 setContextMenu(null);
@@ -1030,6 +1028,7 @@ const TuringCanvasInner: React.FC = () => {
               }}
               onPaneClick={handlePaneClick}
               onInit={initializeViewport}
+              onViewportChange={handleViewportChange}
               minZoom={minZoom}
               maxZoom={MAX_CANVAS_ZOOM}
               colorMode={theme}
@@ -1091,15 +1090,22 @@ const TuringCanvasInner: React.FC = () => {
                 </Controls>
               )}
               {mapScene && !showAllForExport && (
-                <DiagramOverview scene={mapScene} dark={theme === 'dark'} mini />
+                <DiagramOverview
+                  scene={mapScene}
+                  dark={theme === 'dark'}
+                  onMiniMapNavigate={centerOnMiniMap}
+                />
               )}
               {showMiniMap && !canDrawOverview && (
                 <MiniMap
+                  pannable
                   nodeColor={miniMapNodeColor}
+                  onClick={(_, position) => centerOnMiniMap(position)}
+                  ariaLabel={t('Мини-карта')}
                   maskColor={
                     theme === 'dark' ? 'rgba(9, 9, 11, 0.75)' : 'rgba(244, 244, 245, 0.75)'
                   }
-                  className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md overflow-hidden"
+                  className="!bg-white/95 dark:!bg-zinc-900/95 !border-zinc-200 dark:!border-zinc-800 !shadow-sm !rounded-md cursor-grab active:cursor-grabbing overflow-hidden"
                 />
               )}
             </ReactFlow>
@@ -1134,34 +1140,15 @@ const TuringCanvasInner: React.FC = () => {
           }}
           onOpenCodeAtContextMenu={() => openCodeAtContextMenu()}
           onOpenCodeAttachedToNode={() => openCodeAtContextMenu(true)}
-          onOpenFunctionDialog={(position) => {
-            setFunctionProjectId(functionSources[0]?.id ?? '');
-            setFunctionCode(suggestedFunctionCode ?? '');
-            setFunctionImportError('');
-            setFunctionPosition(position);
-            setContextMenu(null);
-          }}
+          onAddSubMachine={() =>
+            addOperationAt(
+              'COMPLEX_MACHINE',
+              firstSubMachine?.code || firstSubMachine?.name || t('Подмашина'),
+              undefined,
+              firstSubMachine
+            )
+          }
           onAddOperationAt={addOperationAt}
-        />
-      )}
-
-      {functionPosition && (
-        <ImportFunctionModal
-          functionSources={functionSources}
-          selectedProjectId={selectedFunctionProjectId}
-          functionCode={functionCode}
-          codeError={functionCodeError}
-          importError={functionImportError}
-          onSelectProject={(projectId) => {
-            setFunctionProjectId(projectId);
-            setFunctionImportError('');
-          }}
-          onChangeCode={(code) => {
-            setFunctionCode(code);
-            setFunctionImportError('');
-          }}
-          onSubmit={importProjectFunction}
-          onClose={() => setFunctionPosition(null)}
         />
       )}
 
@@ -1171,10 +1158,10 @@ const TuringCanvasInner: React.FC = () => {
   );
 };
 
-export const TuringCanvas: React.FC = () => {
+export const TuringCanvas: React.FC<TuringCanvasProps> = (props) => {
   return (
     <ReactFlowProvider>
-      <TuringCanvasInner />
+      <TuringCanvasInner {...props} />
     </ReactFlowProvider>
   );
 };

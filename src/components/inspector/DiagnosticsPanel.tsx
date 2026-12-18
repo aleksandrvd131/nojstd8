@@ -4,21 +4,42 @@ import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
 import type { ValidationIssue } from '../../types/turing';
 import { CheckCircle2, AlertTriangle, AlertCircle, Info, ShieldCheck } from 'lucide-react';
+import { getOutdatedImportedSubMachines } from '../../store/slices/subMachineImport';
 
 export const DiagnosticsPanel: React.FC = () => {
-  const { t, message } = useTranslation();
+  const { t, message, language } = useTranslation();
   const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
   const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
+  const updateImportedSubMachine = useTuringStore((s) => s.updateImportedSubMachine);
+  const setInspectorOpen = useTuringStore((s) => s.setInspectorOpen);
+  const setSubMachineModalOpen = useTuringStore((s) => s.setSubMachineModalOpen);
+  const switchProject = useTuringStore((s) => s.switchProject);
   const outputNormalizationWarning = useTuringStore((s) => s.runtime.outputNormalizationWarning);
 
   const project = useActiveProject();
+  const projects = useTuringStore((s) => s.projects);
+  const outdatedSubMachines = useMemo(
+    () => getOutdatedImportedSubMachines(project, projects),
+    [project, projects]
+  );
   const staticIssues = useMemo(() => validateMachineCached(project), [project]);
-  const issues: ValidationIssue[] = outputNormalizationWarning
-    ? [
-        { id: 'output-normalization', severity: 'warning', message: outputNormalizationWarning },
-        ...staticIssues,
-      ]
-    : staticIssues;
+  const issues: ValidationIssue[] = [
+    ...outdatedSubMachines.map(({ machine }) => ({
+      id: `outdated-submachine:${machine.id}`,
+      severity: 'warning' as const,
+      message: 'Доступно обновление подмашины.',
+    })),
+    ...(outputNormalizationWarning
+      ? [
+          {
+            id: 'output-normalization',
+            severity: 'warning' as const,
+            message: outputNormalizationWarning,
+          },
+          ...staticIssues,
+        ]
+      : staticIssues),
+  ];
 
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
@@ -34,6 +55,28 @@ export const DiagnosticsPanel: React.FC = () => {
     }
   };
 
+  const navigateToNode = (nodeId: string) => {
+    handleIssueClick(nodeId);
+    setInspectorOpen(false);
+    window.dispatchEvent(new CustomEvent('diagram-focus-node', { detail: nodeId }));
+  };
+
+  const navigateToSubMachine = (subMachineId: string) => {
+    const callNode = project.nodes.find((node) => node.data.subMachineId === subMachineId);
+    if (callNode) {
+      navigateToNode(callNode.id);
+      return;
+    }
+    setInspectorOpen(false);
+    setSubMachineModalOpen(true);
+  };
+
+  const navigateToSourceProject = (projectId: string) => {
+    setInspectorOpen(false);
+    setSubMachineModalOpen(false);
+    switchProject(projectId);
+  };
+
   return (
     <div className="flex flex-col h-full overflow-hidden text-xs">
       {/* Header status */}
@@ -42,7 +85,7 @@ export const DiagnosticsPanel: React.FC = () => {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-sky-500" />
             <h3 className="font-bold text-zinc-900 dark:text-zinc-100">
-              {t('Статический Анализатор (Check)')}
+              {t('Статический Анализатор (Debug)')}
             </h3>
           </div>
 
@@ -94,6 +137,11 @@ export const DiagnosticsPanel: React.FC = () => {
           </div>
         ) : (
           issues.map((issue) => {
+            const outdated = issue.id.startsWith('outdated-submachine:')
+              ? outdatedSubMachines.find(
+                  ({ machine }) => `outdated-submachine:${machine.id}` === issue.id
+                )
+              : undefined;
             const isError = issue.severity === 'error';
             const isWarning = issue.severity === 'warning';
             const canNavigate = Boolean(issue.nodeId || issue.edgeId);
@@ -132,10 +180,68 @@ export const DiagnosticsPanel: React.FC = () => {
                       {message(issue.message)}
                     </p>
 
+                    {outdated && (
+                      <div className="mt-1 space-y-1 text-[11px] font-normal text-zinc-600 dark:text-zinc-300">
+                        <p>
+                          {t('Подмашина:')}{' '}
+                          <button
+                            type="button"
+                            aria-label={t('Перейти к подмашине {0}', outdated.machine.name)}
+                            onClick={() => navigateToSubMachine(outdated.machine.id)}
+                            className="font-medium text-sky-700 hover:underline dark:text-sky-300"
+                          >
+                            {outdated.machine.name}
+                          </button>
+                          {' · '}
+                          {t('Проект-источник:')}{' '}
+                          <button
+                            type="button"
+                            aria-label={t('Открыть проект {0}', outdated.source.name)}
+                            onClick={() => navigateToSourceProject(outdated.source.id)}
+                            className="font-medium text-sky-700 hover:underline dark:text-sky-300"
+                          >
+                            {outdated.source.name}
+                          </button>
+                        </p>
+                        <p>
+                          {t(
+                            'Предыдущая версия: {0}',
+                            new Date(outdated.previousVersion).toLocaleString(
+                              language === 'en' ? 'en-US' : 'ru-RU'
+                            )
+                          )}
+                        </p>
+                        <p>
+                          {t(
+                            'Текущая версия источника: {0}',
+                            new Date(outdated.source.updatedAt).toLocaleString(
+                              language === 'en' ? 'en-US' : 'ru-RU'
+                            )
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => updateImportedSubMachine(outdated.machine.id)}
+                          className="mt-1 rounded-md border border-amber-300 px-2 py-1 font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-900/50"
+                        >
+                          {t('Обновить')}
+                        </button>
+                      </div>
+                    )}
+
                     {issue.nodeId && (
                       <p className="text-[11px] text-zinc-500 mt-1">
                         {t('Узел:')}{' '}
-                        <span className="font-mono font-bold text-sky-600">{issue.nodeId}</span>{' '}
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            navigateToNode(issue.nodeId!);
+                          }}
+                          className="font-mono font-bold text-sky-600 hover:underline dark:text-sky-400"
+                        >
+                          {issue.nodeId}
+                        </button>{' '}
                         {t('(нажмите для перехода)')}
                       </p>
                     )}

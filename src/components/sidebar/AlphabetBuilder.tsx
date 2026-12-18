@@ -27,6 +27,7 @@ export const AlphabetBuilder: React.FC = () => {
   const { symbols, blankSymbol } = project.alphabet;
 
   const [newChar, setNewChar] = useState('');
+  const [presetInput, setPresetInput] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Rename / Refactor state
@@ -34,6 +35,33 @@ export const AlphabetBuilder: React.FC = () => {
   const [renamedValue, setRenamedValue] = useState('');
 
   if (!isAlphabetModalOpen) return null;
+
+  const handleImportPreset = (event: React.FormEvent) => {
+    event.preventDefault();
+    const presetSymbols = presetInput.split(',');
+    if (presetSymbols.some((symbol) => !symbol || /[\s\p{Cc}]/u.test(symbol))) {
+      setErrorMessage(t('Введите символы через запятую, без пробелов и пустых элементов.'));
+      return;
+    }
+
+    const seen = new Set<string>([blankSymbol]);
+    for (const symbol of presetSymbols) {
+      if (RESERVED_SYMBOLS.has(symbol)) {
+        setErrorMessage(t("Символ '{0}' зарезервирован.", symbol));
+        return;
+      }
+      if (seen.has(symbol)) {
+        setErrorMessage(t("Символ '{0}' повторяется или совпадает с пустым символом.", symbol));
+        return;
+      }
+      seen.add(symbol);
+    }
+
+    setAlphabetSymbols(presetSymbols);
+    setPresetInput('');
+    setEditingSymbol(null);
+    setErrorMessage(null);
+  };
 
   const handleAddSymbol = (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,7 +157,10 @@ export const AlphabetBuilder: React.FC = () => {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {errorMessage && (
-          <div className="mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+          <div
+            role="alert"
+            className="mt-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2"
+          >
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{errorMessage}</span>
           </div>
@@ -146,7 +177,11 @@ export const AlphabetBuilder: React.FC = () => {
                 <button
                   key={key}
                   type="button"
-                  onClick={() => applyAlphabetPreset(key)}
+                  onClick={() => {
+                    setErrorMessage(null);
+                    setEditingSymbol(null);
+                    applyAlphabetPreset(key);
+                  }}
                   className="p-2.5 text-left rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-sky-400 dark:hover:border-sky-600 hover:bg-sky-50/50 dark:hover:bg-sky-950/20 transition-all group"
                 >
                   <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200 group-hover:text-sky-600">
@@ -158,6 +193,22 @@ export const AlphabetBuilder: React.FC = () => {
                 </button>
               ))}
             </div>
+            <form onSubmit={handleImportPreset} className="mt-3 flex flex-wrap items-start gap-2">
+              <textarea
+                rows={1}
+                aria-label={t('Символы пресета через запятую')}
+                placeholder="a,b,c"
+                value={presetInput}
+                onChange={(event) => setPresetInput(event.target.value)}
+                className="min-w-0 flex-1 resize-none rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-900 focus:ring-2 focus:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-sky-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-sky-500"
+              >
+                {t('Импортировать пресет')}
+              </button>
+            </form>
           </div>
 
           {/* Blank symbol configuration */}
@@ -170,7 +221,14 @@ export const AlphabetBuilder: React.FC = () => {
                 <button
                   key={blank}
                   type="button"
-                  onClick={() => setBlankSymbol(blank)}
+                  onClick={() => {
+                    if (symbols.includes(blank)) {
+                      setErrorMessage(t("Символ '{0}' уже есть в алфавите.", blank));
+                      return;
+                    }
+                    setErrorMessage(null);
+                    setBlankSymbol(blank);
+                  }}
                   className={`py-2 px-3 text-sm font-mono font-bold rounded-xl border transition-all text-center ${
                     blankSymbol === blank
                       ? 'bg-sky-500 text-white border-sky-500 shadow-sm'

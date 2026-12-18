@@ -1,7 +1,14 @@
-import { BlankSymbolType, TuringEdge, OperationNodeData } from '../../types/turing';
-import { initRuntimeState } from '../../engine/simulator';
+import type { StoreApi } from 'zustand';
+import type {
+  BlankSymbolType,
+  TuringEdge,
+  TuringNode,
+  AlphabetConfig,
+  SparseTape,
+} from '../../types/turing';
+import { initRuntimeState, tokenizeTapeInput } from '../../engine/simulator';
 import { compileOperationalDiagramTo4Tuples, isWildcardRule } from '../../engine/transpiler';
-import { RulesSlice, SliceCreator } from '../types';
+import { RulesSlice, SliceCreator, TuringStoreState } from '../types';
 import { isPlaybackActive } from './runtimeSlice';
 
 export const ALPHABET_PRESETS: Record<
@@ -35,6 +42,88 @@ export const ALPHABET_PRESETS: Record<
   },
 };
 
+function replaceSymbol(
+  set: StoreApi<TuringStoreState>['setState'],
+  get: StoreApi<TuringStoreState>['getState'],
+  oldSymbol: string,
+  newSymbol: string,
+  alphabet: AlphabetConfig
+) {
+  const swap = (symbol: string) => (symbol === oldSymbol ? newSymbol : symbol);
+  const swapTape = (tape: SparseTape): SparseTape =>
+    Object.fromEntries(Object.entries(tape).map(([position, symbol]) => [position, swap(symbol)]));
+  const swapWriteNode = (node: TuringNode): TuringNode => {
+    const { data } = node;
+    if (data.opType !== 'WRITE_SYM' || data.symbolToWrite !== oldSymbol) return node;
+    const label =
+      data.label === `[${oldSymbol}]` || data.label === oldSymbol ? `[${newSymbol}]` : data.label;
+    return { ...node, data: { ...data, symbolToWrite: newSymbol, label } };
+  };
+
+  const { runtime } = get();
+  const blankChanged = get().getActiveProject().alphabet.blankSymbol !== alphabet.blankSymbol;
+  get().pushEditorSnapshot();
+  get().updateActiveProject((prev) => {
+    const swapTapeText = (tape: string) =>
+      tokenizeTapeInput(tape, prev.alphabet).map(swap).join('');
+    const swapEdge = (edge: TuringEdge): TuringEdge => ({
+      ...edge,
+      data: {
+        ...edge.data,
+        mode: edge.data?.mode ?? prev.mode,
+        subMode: edge.data?.subMode ?? prev.subMode,
+        rules: (edge.data?.rules ?? []).map((rule) => ({
+          ...rule,
+          readSymbol: isWildcardRule(rule) ? rule.readSymbol : swap(rule.readSymbol),
+        })),
+      },
+    });
+
+    const nodes = prev.nodes.map(swapWriteNode);
+    const edges = prev.edges.map(swapEdge);
+    const subMachines = (prev.subMachines ?? []).map((machine) => ({
+      ...machine,
+      nodes: machine.nodes.map(swapWriteNode),
+      edges: (machine.edges ?? []).map(swapEdge),
+      rules4: (machine.rules4 ?? []).map((rule) => ({
+        ...rule,
+        readSymbol: swap(rule.readSymbol),
+        command: swap(rule.command),
+      })),
+    }));
+
+    return {
+      ...prev,
+      alphabet,
+      nodes,
+      edges,
+      subMachines,
+      rules4: compileOperationalDiagramTo4Tuples(nodes, edges, alphabet, subMachines),
+      initialTape: swapTape(prev.initialTape),
+      testCases: prev.testCases.map((test) => ({
+        ...test,
+        inputTape: swapTapeText(test.inputTape),
+        expectedTape: test.expectedTape === undefined ? undefined : swapTapeText(test.expectedTape),
+        lastActualTape:
+          test.lastActualTape === undefined ? undefined : swapTapeText(test.lastActualTape),
+      })),
+    };
+  });
+
+  const active = get().getActiveProject();
+  set({
+    runtime:
+      blankChanged && runtime.stepCount === 0
+        ? initRuntimeState(
+            { ...active, initialTape: swapTape(runtime.tape) },
+            undefined,
+            runtime.headPosition
+          )
+        : initRuntimeState(active),
+    isRunning: false,
+  });
+}
+
 export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   setAlphabetSymbols: (symbols: string[]) => {
     if (isPlaybackActive(get())) return;
@@ -47,17 +136,23 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
 
   setBlankSymbol: (blankSymbol: BlankSymbolType) => {
     if (isPlaybackActive(get())) return;
-    get().pushEditorSnapshot();
-    get().updateActiveProject((prev) => ({
-      ...prev,
-      alphabet: { ...prev.alphabet, blankSymbol },
-    }));
+    const { alphabet } = get().getActiveProject();
+    if (alphabet.blankSymbol === blankSymbol || alphabet.symbols.includes(blankSymbol)) return;
+    replaceSymbol(set, get, alphabet.blankSymbol, blankSymbol, { ...alphabet, blankSymbol });
   },
 
   applyAlphabetPreset: (presetKey: string) => {
     if (isPlaybackActive(get())) return;
     const preset = ALPHABET_PRESETS[presetKey];
     if (!preset) return;
+    const { blankSymbol } = get().getActiveProject().alphabet;
+    if (blankSymbol !== preset.blank) {
+      replaceSymbol(set, get, blankSymbol, preset.blank, {
+        symbols: [...preset.symbols],
+        blankSymbol: preset.blank,
+      });
+      return;
+    }
     get().pushEditorSnapshot();
     get().updateActiveProject((prev) => ({
       ...prev,
@@ -71,127 +166,16 @@ export const createRulesSlice: SliceCreator<RulesSlice> = (set, get) => ({
   refactorSymbol: (oldSymbol: string, newSymbol: string) => {
     if (isPlaybackActive(get())) return;
     if (!oldSymbol || !newSymbol || oldSymbol === newSymbol) return;
-    const current = get().getActiveProject();
-    if (
-      current.alphabet.symbols.includes(newSymbol) ||
-      current.alphabet.blankSymbol === newSymbol
-    ) {
+    const { alphabet } = get().getActiveProject();
+    if (alphabet.symbols.includes(newSymbol) || alphabet.blankSymbol === newSymbol) {
       return;
     }
 
-    get().pushEditorSnapshot();
-    get().updateActiveProject((prev) => {
-      const symbols = prev.alphabet.symbols.map((s) => (s === oldSymbol ? newSymbol : s));
-      const blankSymbol =
-        prev.alphabet.blankSymbol === oldSymbol
-          ? (newSymbol as BlankSymbolType)
-          : prev.alphabet.blankSymbol;
-
-      const nodes = prev.nodes.map((node) => {
-        if (node.type === 'operationNode') {
-          const opData = node.data as OperationNodeData;
-          if (opData.opType === 'WRITE_SYM' && opData.symbolToWrite === oldSymbol) {
-            const updatedLabel =
-              opData.label === `[${oldSymbol}]` || opData.label === oldSymbol
-                ? `[${newSymbol}]`
-                : opData.label;
-            return {
-              ...node,
-              data: {
-                ...opData,
-                symbolToWrite: newSymbol,
-                label: updatedLabel,
-              },
-            };
-          }
-        }
-        return node;
-      });
-
-      const edges = prev.edges.map((e) => ({
-        ...e,
-        data: {
-          ...e.data,
-          mode: e.data?.mode || prev.mode,
-          subMode: e.data?.subMode || prev.subMode,
-          rules: (e.data?.rules || []).map((r) => ({
-            ...r,
-            readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-          })),
-        },
-      }));
-
-      const rules4 = compileOperationalDiagramTo4Tuples(
-        nodes,
-        edges,
-        { symbols, blankSymbol },
-        prev.subMachines
-      );
-
-      const initialTape: Record<number, string> = {};
-      for (const [pos, val] of Object.entries(prev.initialTape)) {
-        initialTape[Number(pos)] = val === oldSymbol ? newSymbol : val;
-      }
-
-      const testCases = prev.testCases.map((tc) => ({
-        ...tc,
-        inputTape: tc.inputTape.split(oldSymbol).join(newSymbol),
-        expectedTape: tc.expectedTape
-          ? tc.expectedTape.split(oldSymbol).join(newSymbol)
-          : undefined,
-      }));
-
-      const subMachines = (prev.subMachines || []).map((sm) => ({
-        ...sm,
-        nodes: sm.nodes.map((node) => {
-          if (node.type === 'operationNode') {
-            const opData = node.data as OperationNodeData;
-            if (opData.opType === 'WRITE_SYM' && opData.symbolToWrite === oldSymbol) {
-              return {
-                ...node,
-                data: {
-                  ...opData,
-                  symbolToWrite: newSymbol,
-                  label: opData.label === `[${oldSymbol}]` ? `[${newSymbol}]` : opData.label,
-                },
-              };
-            }
-          }
-          return node;
-        }),
-        rules4: (sm.rules4 || []).map((r) => ({
-          ...r,
-          readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-          command: r.command === oldSymbol ? newSymbol : r.command,
-        })),
-        edges: (sm.edges || []).map((e) => ({
-          ...e,
-          data: {
-            ...e.data,
-            mode: e.data?.mode || prev.mode,
-            subMode: e.data?.subMode || prev.subMode,
-            rules: (e.data?.rules || []).map((r) => ({
-              ...r,
-              readSymbol: r.readSymbol === oldSymbol ? newSymbol : r.readSymbol,
-            })),
-          },
-        })),
-      }));
-
-      return {
-        ...prev,
-        alphabet: { symbols, blankSymbol },
-        nodes,
-        rules4,
-        edges,
-        initialTape,
-        testCases,
-        subMachines,
-      };
+    replaceSymbol(set, get, oldSymbol, newSymbol, {
+      symbols: alphabet.symbols.map((symbol) => (symbol === oldSymbol ? newSymbol : symbol)),
+      blankSymbol:
+        alphabet.blankSymbol === oldSymbol ? (newSymbol as BlankSymbolType) : alphabet.blankSymbol,
     });
-
-    const active = get().getActiveProject();
-    set({ runtime: initRuntimeState(active), isRunning: false });
   },
 
   deleteEdgeRule: (edgeId: string, ruleId: string) => {

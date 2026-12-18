@@ -10,6 +10,10 @@ import {
   within,
 } from '@testing-library/react';
 import { INITIAL_PROJECTS } from '../store/demoProjects';
+import {
+  getImportedSubMachineSource,
+  getImportedSubMachineSourceVersion,
+} from '../store/slices/subMachineImport';
 import { useTuringStore } from '../store/useTuringStore';
 import { getRootExecutionEdgeId, initRuntimeState } from '../engine/simulator';
 import { buildVTMCodeFragment } from '../engine/transpiler';
@@ -26,6 +30,7 @@ import { SubMachineImportModal } from './navbar/SubMachineImportModal';
 import { ConfirmModal } from './navbar/ConfirmModal';
 import { DiagramSettingsModal } from './navbar/DiagramSettingsModal';
 import { SessionManagerDrawer } from './sidebar/SessionManagerDrawer';
+import { AlphabetBuilder } from './sidebar/AlphabetBuilder';
 import { VTMCodeInput } from './inspector/VTMCodeInput';
 import { HeaderNavbar } from './navbar/HeaderNavbar';
 import { App } from '../App';
@@ -54,6 +59,7 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     confirmModal: null,
     isExportModalOpen: false,
     isSubMachineModalOpen: false,
+    isAlphabetModalOpen: false,
     isSettingsModalOpen: false,
     isSessionDrawerOpen: false,
     keyboardShortcutsEnabled: true,
@@ -87,13 +93,23 @@ describe('React UI Components', () => {
     expect(screen.queryByText('Импорт машины в код')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Подмашины' }));
     const drawer = screen.getByRole('dialog', { name: 'Подмашины' });
-    fireEvent.change(within(drawer).getByLabelText('Проект'), { target: { value: source.id } });
+    fireEvent.focus(within(drawer).getByRole('combobox'));
+    fireEvent.change(within(drawer).getByRole('combobox'), {
+      target: { value: 'Моя машина' },
+    });
+    fireEvent.click(within(drawer).getByRole('option', { name: 'Выбрать проект Моя машина' }));
     fireEvent.change(within(drawer).getByLabelText('Буква функции'), { target: { value: 'K' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Импортировать подмашину' }));
 
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(before);
     expect(within(drawer).getByRole('listitem')).toHaveTextContent(/K.*Моя машина/);
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Закрыть подмашины' }));
+    const hostId = useTuringStore.getState().activeProjectId;
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Открыть проект Моя машина' }));
+    expect(useTuringStore.getState().activeProjectId).toBe(source.id);
+    useTuringStore.getState().switchProject(hostId);
+    fireEvent.click(screen.getByRole('button', { name: 'Подмашины' }));
+    const reopenedDrawer = screen.getByRole('dialog', { name: 'Подмашины' });
+    fireEvent.click(within(reopenedDrawer).getByRole('button', { name: 'Закрыть подмашины' }));
 
     fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'K r' } });
     expect(screen.getByRole('button', { name: 'Вставить в текущую схему' })).toBeEnabled();
@@ -120,6 +136,49 @@ describe('React UI Components', () => {
     expect(afterUndo.subMachines.some((sm) => sm.id === subMachineId)).toBe(true);
     expect(afterUndo.nodes.some((node) => node.data.subMachineId === subMachineId)).toBe(true);
     unmount();
+  });
+
+  it('limits source-project search results for large project collections', () => {
+    const source = INITIAL_PROJECTS[0];
+    const manyProjects = Array.from({ length: 1000 }, (_, index) => ({
+      ...source,
+      id: `search-project-${index}`,
+      name: `Search project ${index}`,
+    }));
+    useTuringStore.setState((state) => ({ projects: [...state.projects, ...manyProjects] }));
+    render(
+      <>
+        <HeaderNavbar />
+        <SubMachineImportModal />
+      </>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Подмашины' }));
+    const drawer = screen.getByRole('dialog', { name: 'Подмашины' });
+
+    fireEvent.focus(within(drawer).getByRole('combobox'));
+    expect(
+      within(drawer).getAllByRole('option', { name: /Выбрать проект Search project/ })
+    ).toHaveLength(8);
+    expect(screen.getByText('Показано 8 из 1000. Уточните поиск.')).toBeInTheDocument();
+
+    fireEvent.change(within(drawer).getByRole('combobox'), {
+      target: { value: 'Search project 999' },
+    });
+    expect(
+      within(drawer).getAllByRole('option', { name: /Выбрать проект Search project/ })
+    ).toHaveLength(1);
+    fireEvent.click(
+      within(drawer).getByRole('option', { name: 'Выбрать проект Search project 999' })
+    );
+    const projectPicker = within(drawer).getByRole('combobox');
+    expect(projectPicker).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(projectPicker);
+    expect(projectPicker).toHaveAttribute('aria-expanded', 'true');
+    const pickerToggle = within(drawer).getByRole('button', { name: 'Открыть список проектов' });
+    fireEvent.click(pickerToggle);
+    expect(projectPicker).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(pickerToggle);
+    expect(projectPicker).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('hides internal dependency submachines in NodeInspector', () => {
@@ -213,6 +272,21 @@ describe('React UI Components', () => {
       expect(store.getActiveProject().edges).toHaveLength(0);
     }
   );
+
+  it('only offers Delete node and Attach code in a node context menu', () => {
+    const store = useTuringStore.getState();
+    const [node] = store.getActiveProject().nodes;
+    render(<TuringCanvas />);
+
+    fireEvent.contextMenu(screen.getByTestId(`rf__node-${node.id}`));
+    const remove = screen.getByRole('button', { name: 'Удалить узел' });
+    expect(within(remove.parentElement!).getAllByRole('button')).toEqual([
+      remove,
+      screen.getByRole('button', { name: 'Присоединить код к узлу…' }),
+    ]);
+    fireEvent.click(remove);
+    expect(store.getActiveProject().nodes.some(({ id }) => id === node.id)).toBe(false);
+  });
 
   it.each([
     ['l', 'SHIFT_L'],
@@ -326,16 +400,19 @@ describe('React UI Components', () => {
     const nodeId = store.getActiveProject().nodes[0].id;
     const before = store.getActiveProject().nodes.length;
     store.onNodesChange([{ id: nodeId, type: 'position', position: { x: 10, y: 90 } }]);
-    render(<TuringCanvas />);
+    const { container } = render(<TuringCanvas />);
 
-    fireEvent.contextMenu(screen.getByTestId(`rf__node-${nodeId}`), { clientX: 20, clientY: 100 });
+    fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, {
+      clientX: 5,
+      clientY: 100,
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Ввести код…' }));
     fireEvent.change(screen.getByLabelText('Код'), { target: { value: 'r 0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Вставить в текущую схему' }));
 
     const { nodes, edges } = store.getActiveProject();
     const [first, last] = nodes.slice(before);
-    expect(first.position).toEqual({ x: 20, y: 100 });
+    expect(first.position).toEqual({ x: 5, y: 100 });
     expect(edges.filter((edge) => edge.source === first.id || edge.target === first.id)).toEqual([
       expect.objectContaining({ source: first.id, target: last.id }),
     ]);
@@ -390,44 +467,58 @@ describe('React UI Components', () => {
     ]);
   });
 
-  it('places an imported project function at the canvas menu position when K is taken', () => {
+  it('places a submachine from the canvas menu and uses right-click to cancel toolbar insertion', () => {
     const source = { ...INITIAL_PROJECTS[0], id: 'canvas-source', name: 'Машина для схемы' };
     const store = useTuringStore.getState();
     useTuringStore.setState({ projects: [...store.projects, source] });
-    expect(store.addProjectFunction(source.id, 'K')).toBe(true);
+    expect(store.addProjectFunction(source.id, 'K', undefined, false)).toBe(true);
     const before = store.getActiveProject();
     const { container } = render(<TuringCanvas />);
+    const pane = container.querySelector('.react-flow__pane')!;
+    const toolbarButton = screen.getByRole('button', { name: 'Подмашина' });
 
-    fireEvent.contextMenu(container.querySelector('.react-flow__pane')!, {
-      clientX: 410,
-      clientY: 260,
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Добавить функцию из проекта…' }));
-    const dialog = within(screen.getByRole('dialog', { name: 'Добавить функцию из проекта' }));
-    fireEvent.change(dialog.getByLabelText('Проект'), { target: { value: source.id } });
-    const code = dialog.getByLabelText('Буква функции');
-    const add = dialog.getByRole('button', { name: 'Добавить на схему' });
-    const suggestedCode = (code as HTMLInputElement).value;
-    expect(suggestedCode).toMatch(/^[A-JM-QS-Z]$/);
-    expect(add).toBeEnabled();
+    fireEvent.click(toolbarButton);
+    expect(toolbarButton).toHaveAttribute('aria-pressed', 'true');
+    expect(fireEvent.contextMenu(pane, { button: 2 })).toBe(false);
+    expect(toolbarButton).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Запись' })).not.toBeInTheDocument();
 
-    fireEvent.change(code, { target: { value: 'K' } });
-    expect(dialog.getByRole('alert')).toHaveTextContent('Эта буква уже занята');
-    expect(add).toBeDisabled();
-    fireEvent.change(code, { target: { value: suggestedCode } });
-    fireEvent.click(add);
-
+    fireEvent.contextMenu(pane, { clientX: 410, clientY: 260 });
+    const write = screen.getByRole('button', { name: 'Запись' });
+    const menuSubmachine = within(write.parentElement!).getByRole('button', { name: 'Подмашина' });
+    expect(write.nextElementSibling).toBe(menuSubmachine);
     expect(
-      screen.queryByRole('dialog', { name: 'Добавить функцию из проекта' })
+      screen.queryByRole('button', { name: 'Добавить функцию из проекта…' })
     ).not.toBeInTheDocument();
+    fireEvent.click(menuSubmachine);
+
     const after = store.getActiveProject();
-    const imported = after.subMachines.find((machine) => machine.code === suggestedCode);
-    expect(imported?.name).toBe(source.name);
+    const imported = after.subMachines.find((machine) => machine.code === 'K');
     expect(after.nodes).toHaveLength(before.nodes.length + 1);
     expect(after.nodes[after.nodes.length - 1]).toMatchObject({
       position: { x: 410, y: 260 },
-      data: { label: suggestedCode, opType: 'COMPLEX_MACHINE', subMachineId: imported?.id },
+      data: { label: 'K', opType: 'COMPLEX_MACHINE', subMachineId: imported?.id },
     });
+  });
+
+  it('imports a comma-separated alphabet preset only when all entries are valid', () => {
+    const store = useTuringStore.getState();
+    store.setAlphabetModalOpen(true);
+    const before = store.getActiveProject().alphabet;
+    render(<AlphabetBuilder />);
+    const input = screen.getByRole('textbox', { name: 'Символы пресета через запятую' });
+    const submit = screen.getByRole('button', { name: 'Импортировать пресет' });
+    for (const invalid of ['', 'a, b', 'a,,b', 'a,a', 'a,R', `a,${before.blankSymbol}`]) {
+      fireEvent.change(input, { target: { value: invalid } });
+      fireEvent.click(submit);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(store.getActiveProject().alphabet).toBe(before);
+    }
+
+    fireEvent.change(input, { target: { value: 'a,b,*' } });
+    fireEvent.click(submit);
+    expect(store.getActiveProject().alphabet).toEqual({ ...before, symbols: ['a', 'b', '*'] });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('highlights K on the main diagram while an imported function runs with overlapping IDs', () => {
@@ -482,6 +573,105 @@ describe('React UI Components', () => {
     expect(highlightedNode()).toBe(entry.target);
   });
 
+  it('inspects nested calls, pins the caller, and follows the return and step back', () => {
+    const store = useTuringStore.getState();
+    const root = buildVTMCodeFragment(
+      [
+        { opType: 'START' },
+        {
+          opType: 'COMPLEX_MACHINE',
+          subMachineId: 'outer',
+          subMachineName: 'Outer',
+          repeatCount: 2,
+        },
+        { opType: 'FINISH' },
+      ],
+      'shared'
+    );
+    const outer = buildVTMCodeFragment(
+      [
+        { opType: 'START' },
+        { opType: 'COMPLEX_MACHINE', subMachineId: 'inner', subMachineName: 'Inner' },
+        { opType: 'FINISH' },
+      ],
+      'shared'
+    );
+    const inner = buildVTMCodeFragment(
+      [{ opType: 'START' }, { opType: 'WRITE_SYM', symbolToWrite: '1' }, { opType: 'FINISH' }],
+      'shared'
+    );
+    outer.nodes[0].data.label = 'Outer start';
+    outer.nodes[2].data.label = 'Outer finish';
+    inner.nodes[0].data.label = 'Inner start';
+    inner.nodes[2].data.label = 'Inner finish';
+    store.updateActiveProject((project) => ({
+      ...project,
+      ...root,
+      subMachines: [
+        { ...outer, id: 'outer', name: 'Outer' },
+        { ...inner, id: 'inner', name: 'Inner' },
+      ],
+    }));
+    store.setTapeString('0', 0);
+    store.setHeadPosition(0);
+    render(<App />);
+    const step = () => fireEvent.click(screen.getByTitle('Один такт вперед [E]'));
+
+    step();
+    step();
+    expect(screen.queryByRole('complementary', { name: 'Ход выполнения' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Открыть ход выполнения: Основная машина → Outer/ })
+    ).toBeVisible();
+    fireEvent.click(screen.getByTestId(`rf__node-${root.nodes[1].id}`));
+    const panel = within(screen.getByRole('complementary', { name: 'Ход выполнения' }));
+    expect(panel.getByText('Текущий узел: Outer start')).toBeVisible();
+    expect(panel.getByText('Осталось повторов: 2')).toBeVisible();
+
+    step();
+    step();
+    expect(panel.getByText('Текущий узел: Inner start')).toBeVisible();
+    const innerStart = panel.getByTestId(`rf__node-${inner.nodes[0].id}`);
+    expect(innerStart.querySelector('[data-export-current-node]')).toBeInTheDocument();
+    expect(panel.getByTestId(`rf__node-${inner.nodes[2].id}`)).toHaveTextContent('Inner finish');
+    expect(
+      within(screen.getByRole('main'))
+        .getByTestId(`rf__node-${root.nodes[1].id}`)
+        .querySelector('[data-export-current-node]')
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(panel.getByRole('navigation', { name: 'Стек вызовов' })).getByRole('button', {
+        name: 'Outer',
+      })
+    );
+    expect(panel.getByText('Ожидание возврата из Inner')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Следить за выполнением' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    step();
+    step();
+    expect(panel.getByText('Текущий узел: Inner finish')).toBeVisible();
+    expect(panel.getByText('Ячейка 0: 0 → 1')).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    step();
+    expect(panel.getByText('Этот вызов больше не активен.')).toBeVisible();
+    fireEvent.click(panel.getByRole('button', { name: 'Следить за выполнением' }));
+    expect(panel.getByText('Текущий узел: Outer finish')).toBeVisible();
+    expect(useTuringStore.getState().runtime.activeEdgeId).toBe(outer.edges[1].id);
+    expect(getRootExecutionEdgeId(useTuringStore.getState().runtime)).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'История выполнения' }));
+    expect(
+      screen.getAllByText('Основная машина → Outer → Inner', { selector: 'li span' }).length
+    ).toBeGreaterThan(0);
+    act(() => store.stepBack());
+    expect(panel.getByText('Текущий узел: Inner finish')).toBeVisible();
+    act(() => store.resetExecution());
+    expect(panel.getByText('Текущий узел: START')).toBeVisible();
+  });
+
   it('DiagnosticsPanel reacts to store mutations via useActiveProject', () => {
     render(<DiagnosticsPanel />);
     expect(screen.getByText('Корректна')).toBeInTheDocument();
@@ -508,6 +698,92 @@ describe('React UI Components', () => {
     fireEvent.click(finishErr);
     expect(useTuringStore.getState().selectedEdgeId).toBe('edge_vtm_finish_vtm_start');
     expect(useTuringStore.getState().selectedNodeId).toBeNull();
+  });
+
+  it('navigates from a diagnostic node link to the reported node on the canvas', () => {
+    useTuringStore.getState().updateActiveProject((project) => ({
+      ...project,
+      nodes: [
+        ...project.nodes,
+        {
+          id: 'isolated_diagnostic_target',
+          type: 'operationNode',
+          position: { x: 900, y: 400 },
+          data: { label: 'isolated', opType: 'SHIFT_R' },
+        },
+      ],
+    }));
+    const focusListener = vi.fn();
+    window.addEventListener('diagram-focus-node', focusListener);
+    render(<DiagnosticsPanel />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'isolated_diagnostic_target' })[0]);
+    expect(useTuringStore.getState().selectedNodeId).toBe('isolated_diagnostic_target');
+    expect(focusListener).toHaveBeenCalledOnce();
+    expect(focusListener.mock.calls[0][0]).toMatchObject({
+      detail: 'isolated_diagnostic_target',
+    });
+    window.removeEventListener('diagram-focus-node', focusListener);
+  });
+
+  it('DiagnosticsPanel offers an update for an outdated legacy submachine', () => {
+    const source = { ...INITIAL_PROJECTS[0], id: 'legacy-source', updatedAt: Date.now() - 10_000 };
+    useTuringStore.setState((state) => ({ projects: [...state.projects, source] }));
+    useTuringStore.getState().createProject('Legacy import host');
+    expect(useTuringStore.getState().addProjectFunction(source.id, 'K')).toBe(true);
+
+    const imported = useTuringStore
+      .getState()
+      .getActiveProject()
+      .subMachines.find((machine) => machine.code === 'K')!;
+    expect(getImportedSubMachineSource(imported, useTuringStore.getState().projects)?.id).toBe(
+      source.id
+    );
+    expect(getImportedSubMachineSourceVersion(imported)).toBeDefined();
+    useTuringStore.getState().updateActiveProject((project) => ({
+      ...project,
+      subMachines: project.subMachines.map((machine) =>
+        machine.id === imported.id
+          ? { ...machine, sourceProjectId: undefined, sourceUpdatedAt: undefined }
+          : machine
+      ),
+    }));
+    const legacyImported = useTuringStore
+      .getState()
+      .getActiveProject()
+      .subMachines.find((machine) => machine.id === imported.id)!;
+    expect(
+      getImportedSubMachineSource(legacyImported, useTuringStore.getState().projects)?.id
+    ).toBe(source.id);
+    expect(getImportedSubMachineSourceVersion(legacyImported)).toBeDefined();
+    render(<DiagnosticsPanel />);
+    const warningCountBefore = Number(
+      screen.getByText('Предупреждения:').closest('span')?.querySelector('strong')?.textContent
+    );
+    const newerSourceVersion = Date.now() + 10_000;
+    act(() => {
+      useTuringStore.setState((state) => ({
+        projects: state.projects.map((project) =>
+          project.id === source.id ? { ...project, updatedAt: newerSourceVersion } : project
+        ),
+      }));
+    });
+    expect(screen.getByText('Доступно обновление подмашины.')).toBeInTheDocument();
+    expect(screen.getByText(/Предыдущая версия:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Текущая версия источника:/i)).toBeInTheDocument();
+    const warningCount = Number(
+      screen.getByText('Предупреждения:').closest('span')?.querySelector('strong')?.textContent
+    );
+    expect(warningCount).toBe(warningCountBefore + 1);
+    fireEvent.click(screen.getByRole('button', { name: `Перейти к подмашине ${imported.name}` }));
+    expect(useTuringStore.getState().selectedNodeId).toBe(
+      useTuringStore
+        .getState()
+        .getActiveProject()
+        .nodes.find((node) => node.data.subMachineId === imported.id)?.id
+    );
+    fireEvent.click(screen.getByRole('button', { name: `Открыть проект ${source.name}` }));
+    expect(useTuringStore.getState().activeProjectId).toBe(source.id);
   });
 
   it('RuleModal loads and edits VTM operational edge rules including complement (¬a)', () => {
@@ -580,7 +856,7 @@ describe('React UI Components', () => {
     expect(useTuringStore.getState().runtime.headPosition).toBe(2);
   });
 
-  it('shows a short test warning and full normalization details in Check', () => {
+  it('shows a short test warning and full normalization details in Debug', () => {
     const store = useTuringStore.getState();
     const { nodes, edges } = buildVTMCodeFragment([
       { opType: 'START' },
@@ -624,16 +900,16 @@ describe('React UI Components', () => {
     fireEvent.click(screen.getByRole('button', { name: /Быстрый запуск/ }));
     expect(screen.queryByText(/Результат не нормирован/)).not.toBeInTheDocument();
 
-    const checkButton = screen.getByRole('button', { name: /^Check\..*Предупреждения: 1/ });
+    const checkButton = screen.getByRole('button', { name: /^Debug\..*Предупреждения: 1/ });
     expect(within(checkButton).getByTitle('Предупреждения: 1')).toBeInTheDocument();
     fireEvent.click(checkButton);
-    const check = within(screen.getByRole('dialog', { name: 'Check и Тесты' }));
+    const check = within(screen.getByRole('dialog', { name: 'Debug и Тесты' }));
     expect(check.getByText(/Результат не нормирован/)).toHaveTextContent(/позиции 51.*позиция 52/);
     fireEvent.click(screen.getByRole('button', { name: 'Esc' }));
     expect(check.queryByText(/Результат не нормирован/)).not.toBeInTheDocument();
   });
 
-  it('warns in Check when the input changed even if the final head position is correct', () => {
+  it('warns in Debug when the input changed even if the final head position is correct', () => {
     const store = useTuringStore.getState();
     const { nodes, edges } = buildVTMCodeFragment([
       { opType: 'START' },
@@ -662,16 +938,16 @@ describe('React UI Components', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /^Check\./ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Debug\./ }));
     fireEvent.click(screen.getByRole('button', { name: /Быстрый запуск/ }));
-    const check = within(screen.getByRole('dialog', { name: 'Check и Тесты' }));
+    const check = within(screen.getByRole('dialog', { name: 'Debug и Тесты' }));
     expect(
       check.getByText('Результат не нормирован. Изменены входные данные (ячейка 1).')
     ).toBeInTheDocument();
     expect(useTuringStore.getState().runtime.headPosition).toBe(3);
   });
 
-  it('HeaderNavbar omits mode switcher and App opens Check/Tests dropdown closing on X or Escape', () => {
+  it('HeaderNavbar omits mode switcher and App opens Debug/Tests dropdown closing on X or Escape', () => {
     render(<App />);
 
     // Mode switcher and Table/Matrix tabs are removed
@@ -680,11 +956,11 @@ describe('React UI Components', () => {
     expect(screen.queryByText('4-Tuple (VTM)')).not.toBeInTheDocument();
     expect(screen.queryByText('Таблица')).not.toBeInTheDocument();
     expect(screen.queryByText('Матрица')).not.toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Check и Тесты' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Debug и Тесты' })).not.toBeInTheDocument();
 
-    // Click Check in header -> opens dropdown on Check
-    fireEvent.click(screen.getByRole('button', { name: /Check/i }));
-    const dialog = screen.getByRole('dialog', { name: 'Check и Тесты' });
+    // Click Debug in the header to open its tab.
+    fireEvent.click(screen.getByRole('button', { name: /Debug/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Debug и Тесты' });
     expect(dialog).toBeInTheDocument();
     expect(screen.getByText(/Статический Анализатор/i)).toBeInTheDocument();
 
@@ -696,19 +972,19 @@ describe('React UI Components', () => {
     // Pressing Escape even inside an input closes the dropdown
     const input = screen.getByPlaceholderText('Вход (Input)');
     fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
-    expect(screen.queryByRole('dialog', { name: 'Check и Тесты' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Debug и Тесты' })).not.toBeInTheDocument();
 
     // Re-open via Тесты button in HeaderNavbar and close with X button
     fireEvent.click(screen.getByRole('button', { name: /Тесты/i }));
-    expect(screen.getByRole('dialog', { name: 'Check и Тесты' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Debug и Тесты' })).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Закрыть меню'));
-    expect(screen.queryByRole('dialog', { name: 'Check и Тесты' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Debug и Тесты' })).not.toBeInTheDocument();
   });
 
-  it('HeaderNavbar renders Check and Tests buttons without mode switcher', () => {
+  it('HeaderNavbar renders Debug and Tests buttons without mode switcher', () => {
     render(<HeaderNavbar />);
     expect(screen.queryByText('5-Tuple')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Check/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Debug/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Тесты/i })).toBeInTheDocument();
   });
 
@@ -720,13 +996,13 @@ describe('React UI Components', () => {
     const exportButton = screen.getByRole('button', { name: 'Экспорт' });
     const settingsButton = screen.getByRole('button', { name: 'Настройки оформления диаграммера' });
 
-    fireEvent.click(screen.getByRole('button', { name: /^Check\./ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Debug\./ }));
     fireEvent.click(exportButton);
     const exportDrawer = await screen.findByRole('dialog', { name: 'Экспорт проекта и отчётов' });
     expect(exportDrawer).toHaveClass('h-full', 'max-w-xl');
     expect(exportDrawer.parentElement).toHaveClass('fixed', 'justify-end', 'backdrop-blur-sm');
     expect(exportButton).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.queryByRole('dialog', { name: 'Check и Тесты' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Debug и Тесты' })).not.toBeInTheDocument();
     fireEvent.click(within(exportDrawer).getByRole('button', { name: 'Закрыть экспорт' }));
 
     fireEvent.click(settingsButton);
@@ -772,18 +1048,18 @@ describe('React UI Components', () => {
     expect(alphabet.parentElement).toHaveClass('justify-end');
     expect(within(alphabet).getByText('Blank symbol')).toBeInTheDocument();
     fireEvent.click(within(alphabet).getByRole('button', { name: 'Done' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Check\. Errors:/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Debug\. Errors:/ }));
     expect(screen.getByText('The operational diagram has no START node.')).toBeInTheDocument();
   });
 
-  it('shows separate Check badges for errors, warnings, and info', () => {
+  it('shows separate Debug badges for errors, warnings, and info', () => {
     const store = useTuringStore.getState();
     const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }]);
     const [unreachable] = buildVTMCodeFragment([{ opType: 'SHIFT_R' }], 'unreachable').nodes;
     store.updateActiveProject((prev) => ({ ...prev, nodes, edges }));
     render(<HeaderNavbar />);
     expect(
-      screen.getByRole('button', { name: 'Check. Ошибки: 0, Предупреждения: 0, Инфо: 0' })
+      screen.getByRole('button', { name: 'Debug. Ошибки: 0, Предупреждения: 0, Инфо: 0' })
     ).toBeInTheDocument();
 
     act(() =>
@@ -798,11 +1074,43 @@ describe('React UI Components', () => {
       }))
     );
     const check = within(
-      screen.getByRole('button', { name: 'Check. Ошибки: 1, Предупреждения: 1, Инфо: 1' })
+      screen.getByRole('button', { name: 'Debug. Ошибки: 1, Предупреждения: 1, Инфо: 1' })
     );
     expect(check.getByTitle('Ошибки: 1')).toHaveTextContent('1');
     expect(check.getByTitle('Предупреждения: 1')).toHaveTextContent('1');
     expect(check.getByTitle('Инфо: 1')).toHaveTextContent('1');
+  });
+
+  it('includes outdated submachines in the Debug warning badge', () => {
+    const source = {
+      ...INITIAL_PROJECTS[0],
+      id: 'legacy-badge-source',
+      updatedAt: Date.now() - 10_000,
+    };
+    useTuringStore.setState((state) => ({ projects: [...state.projects, source] }));
+    useTuringStore.getState().createProject('Outdated badge host');
+    expect(useTuringStore.getState().addProjectFunction(source.id, 'K')).toBe(true);
+
+    render(<HeaderNavbar />);
+    const debugButton = screen.getByRole('button', { name: /^Debug\./ });
+    const baselineWarnings = Number(
+      debugButton.getAttribute('aria-label')?.match(/Предупреждения: (\d+)/)?.[1]
+    );
+    act(() => {
+      useTuringStore.setState((state) => ({
+        projects: state.projects.map((project) =>
+          project.id === source.id ? { ...project, updatedAt: Date.now() + 10_000 } : project
+        ),
+      }));
+    });
+    expect(
+      Number(
+        screen
+          .getByRole('button', { name: /^Debug\./ })
+          .getAttribute('aria-label')
+          ?.match(/Предупреждения: (\d+)/)?.[1]
+      )
+    ).toBe(baselineWarnings + 1);
   });
 
   it('opens and closes the project credits from the brand', () => {

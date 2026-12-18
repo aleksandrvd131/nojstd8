@@ -2,13 +2,14 @@ import { useTranslation } from '../../i18n/useTranslation';
 import React, { createContext, memo, useContext, useState, useRef, useEffect } from 'react';
 import { getRootExecutionEdgeId } from '../../engine/simulator';
 import { isWildcardRule } from '../../engine/transpiler';
-import { roundedWire, type Wire } from '../../engine/wireLayout';
+import { attachWireEndpoints, roundedWire, type Wire } from '../../engine/wireLayout';
 import { BaseEdge, EdgeLabelRenderer, EdgeProps, Position, getBezierPath } from '@xyflow/react';
 import { CustomEdgeData, EdgeRuleItem } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Plus, X, GripVertical } from 'lucide-react';
 import clsx from 'clsx';
+import { ReadOnlyDiagram } from './ReadOnlyDiagram';
 
 export const CompactCanvas = createContext(false);
 
@@ -29,13 +30,15 @@ export const CustomTransitionEdge = memo(
   }: EdgeProps) => {
     const { t } = useTranslation();
     const edgeData = data as unknown as CustomEdgeData;
-    const [isActive, isStoreSelected, hideEdgeRules] = useTuringStore(
+    const execution = useContext(ReadOnlyDiagram);
+    const [isRootActive, isStoreSelected, hideEdgeRules] = useTuringStore(
       useShallow((s) => [
-        getRootExecutionEdgeId(s.runtime) === id,
-        s.selectedEdgeId === id,
+        !execution && getRootExecutionEdgeId(s.runtime) === id,
+        !execution && s.selectedEdgeId === id,
         s.hideEdgeRules,
       ])
     );
+    const isActive = execution ? execution.edgeId === id : isRootActive;
     const {
       setSelectedEdgeId,
       setSelectedNodeId,
@@ -43,8 +46,7 @@ export const CustomTransitionEdge = memo(
       deleteEdgeRule,
       updateEdgeLabelOffset,
     } = useTuringStore.getState();
-    const isSelected = Boolean(selected || isStoreSelected);
-    const compact = useContext(CompactCanvas);
+    const isSelected = !execution && Boolean(selected || isStoreSelected);
 
     const wire = edgeData?.wire as Wire | undefined;
     const isSelfLoop = source === target;
@@ -54,12 +56,10 @@ export const CustomTransitionEdge = memo(
     let labelX: number;
     let labelY: number;
 
-    if (wire) {
-      edgePath = roundedWire([
-        { x: sourceX, y: sourceY },
-        ...wire.points.slice(1, -1),
-        { x: targetX, y: targetY },
-      ]);
+    if (wire && wire.points.length >= 2) {
+      edgePath = roundedWire(
+        attachWireEndpoints(wire.points, { x: sourceX, y: sourceY }, { x: targetX, y: targetY })
+      );
       labelX = wire.label.x;
       labelY = wire.label.y;
     } else if (isSelfLoop && sourcePosition === targetPosition) {
@@ -207,8 +207,10 @@ export const CustomTransitionEdge = memo(
       window.addEventListener('mouseup', onMouseUp);
     };
 
-    const showActionWindow = !!(isSelected || isActive);
-    const showEdgeLabel = (!hideEdgeRules || isSelected) && (!compact || showActionWindow);
+    const showActionWindow = !execution && (isSelected || isActive);
+    const showEdgeLabel = execution
+      ? rules.length > 0 && (!hideEdgeRules || isActive)
+      : !hideEdgeRules || isSelected;
 
     return (
       <>
@@ -217,12 +219,12 @@ export const CustomTransitionEdge = memo(
           className={isActive ? 'export-active-edge' : undefined}
           path={edgePath}
           markerEnd={markerEnd}
-          interactionWidth={24}
+          interactionWidth={execution ? 0 : 24}
           style={{
             stroke: isActive ? '#f59e0b' : isSelected ? '#0284c7' : '#71717a',
             strokeWidth: isActive ? 2.5 : isSelected ? 2 : 1.5,
             strokeDasharray: isActive ? '5 4' : undefined,
-            cursor: 'pointer',
+            cursor: execution ? undefined : 'pointer',
             transition: 'stroke 0.15s, stroke-width 0.15s',
           }}
         />
@@ -233,20 +235,21 @@ export const CustomTransitionEdge = memo(
               style={{
                 position: 'absolute',
                 transform: `translate(-50%, -50%) translate(${labelX + offset.x}px,${labelY + offset.y}px)`,
-                pointerEvents: 'all',
+                pointerEvents: execution ? 'none' : 'all',
               }}
               className="flex items-center justify-center z-20"
             >
               <div
-                onMouseDown={handleDragStart}
+                onMouseDown={execution ? undefined : handleDragStart}
                 data-export-active-label={isActive ? '' : undefined}
                 className={clsx(
-                  'flex max-w-[240px] flex-wrap items-center justify-center gap-1 rounded-full border bg-white/95 px-1.5 py-1 shadow-sm dark:bg-zinc-900/95 cursor-move select-none',
+                  'flex max-w-[240px] flex-wrap items-center justify-center gap-1 rounded-full border bg-white/95 px-1.5 py-1 shadow-sm dark:bg-zinc-900/95 select-none',
+                  !execution && 'cursor-move',
                   showActionWindow
                     ? 'border-sky-400 dark:border-sky-500'
                     : 'border-zinc-200/90 dark:border-zinc-700'
                 )}
-                title={t('Окно действий перехода. Перетащите для смещения')}
+                title={execution ? undefined : t('Окно действий перехода. Перетащите для смещения')}
               >
                 {showActionWindow && (
                   <div
@@ -263,43 +266,49 @@ export const CustomTransitionEdge = memo(
                     : rule.isComplement
                       ? `¬${rule.readSymbol}`
                       : rule.readSymbol;
+                  const isActiveRule = isActive && (!execution || execution.ruleId === rule.id);
 
                   return (
                     <div
                       key={rule.id}
-                      data-export-active-rule={isActive ? '' : undefined}
-                      onClick={(e) => handleRuleClick(e, rule)}
+                      data-export-active-rule={isActiveRule ? '' : undefined}
+                      onClick={execution ? undefined : (e) => handleRuleClick(e, rule)}
                       className={clsx(
-                        'group/pill flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-mono font-medium cursor-pointer transition-colors',
-                        isActive
+                        'group/pill flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-mono font-medium transition-colors',
+                        !execution && 'cursor-pointer',
+                        isActiveRule
                           ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200 font-bold'
                           : 'bg-zinc-100 text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700'
                       )}
-                      title={t('Нажмите для редактирования правила')}
+                      title={execution ? undefined : t('Нажмите для редактирования правила')}
                     >
                       <span>{text}</span>
-                      <button
-                        data-export-control=""
-                        type="button"
-                        onClick={(e) => handleDeleteRule(e, rule.id)}
-                        className="opacity-0 group-hover/pill:opacity-100 text-zinc-400 hover:text-rose-500 transition-opacity ml-0.5"
-                        title={t('Удалить правило')}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
+                      {!execution && (
+                        <button
+                          data-export-control=""
+                          type="button"
+                          onClick={(e) => handleDeleteRule(e, rule.id)}
+                          className="opacity-0 group-hover/pill:opacity-100 text-zinc-400 hover:text-rose-500 transition-opacity ml-0.5"
+                          title={t('Удалить правило')}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
 
-                <button
-                  data-export-control=""
-                  type="button"
-                  onClick={handleAddRuleClick}
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                  title={t('Добавить правило перехода')}
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
+                {!execution && (
+                  <button
+                    data-export-control=""
+                    type="button"
+                    onClick={handleAddRuleClick}
+                    className="flex h-5 w-5 items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                    title={t('Добавить правило перехода')}
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             </div>
           </EdgeLabelRenderer>

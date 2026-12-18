@@ -2,17 +2,52 @@ import { ProjectSession, SubMachine, TuringEdge, TuringNode } from '../../types/
 import { compileOperationalDiagramTo4Tuples } from '../../engine/transpiler';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
 
+export function getImportedSubMachineSource(
+  machine: SubMachine,
+  projects: ProjectSession[]
+): ProjectSession | undefined {
+  if (machine.sourceProjectId) {
+    return projects.find((project) => project.id === machine.sourceProjectId);
+  }
+  // Older imported function IDs already encode their source project and import
+  // timestamp: function_<project id>_<base36 timestamp>.
+  return projects.find((project) => machine.id.startsWith(`function_${project.id}_`));
+}
+
+export function getImportedSubMachineSourceVersion(machine: SubMachine): number | undefined {
+  if (machine.sourceUpdatedAt !== undefined) return machine.sourceUpdatedAt;
+  if (!machine.code || !machine.id.startsWith('function_')) return undefined;
+  const timestamp = machine.id.slice(machine.id.lastIndexOf('_') + 1);
+  if (!/^[0-9a-z]+$/i.test(timestamp)) return undefined;
+  const parsed = Number.parseInt(timestamp, 36);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function getOutdatedImportedSubMachines(
+  project: ProjectSession,
+  projects: ProjectSession[]
+) {
+  return project.subMachines.flatMap((machine) => {
+    const source = getImportedSubMachineSource(machine, projects);
+    const previousVersion = getImportedSubMachineSourceVersion(machine);
+    return source && previousVersion !== undefined && source.updatedAt > previousVersion
+      ? [{ machine, source, previousVersion }]
+      : [];
+  });
+}
+
 export function buildSubMachineImport(
   parent: ProjectSession,
   source: ProjectSession,
   functionCode: string,
-  position?: { x: number; y: number }
+  position?: { x: number; y: number },
+  functionIdOverride?: string
 ): {
   sourceMachine: SubMachine;
   dependencies: SubMachine[];
   functionNode: TuringNode;
 } {
-  const functionId = `function_${source.id}_${Date.now().toString(36)}`;
+  const functionId = functionIdOverride ?? `function_${source.id}_${Date.now().toString(36)}`;
   const sourceById = new Map(source.subMachines.map((machine) => [machine.id, machine]));
   const reachable = new Set<string>();
   const queue = source.nodes
@@ -126,6 +161,8 @@ export function buildSubMachineImport(
     name: source.name,
     code: functionCode,
     description: source.description,
+    sourceProjectId: source.id,
+    sourceUpdatedAt: source.updatedAt,
     nodes: sourceNodes,
     edges: sourceEdges,
     rules4: compileOperationalDiagramTo4Tuples(

@@ -19,7 +19,7 @@ import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
 import { EditorSnapshot, GraphSlice, SliceCreator } from '../types';
-import { buildSubMachineImport } from './subMachineImport';
+import { buildSubMachineImport, getImportedSubMachineSource } from './subMachineImport';
 
 const MAX_EDITOR_HISTORY = 50;
 
@@ -644,6 +644,65 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         nodes: insertNode ? [...prev.nodes, functionNode] : prev.nodes,
       }));
       if (insertNode) set({ selectedNodeId: functionNode.id, selectedEdgeId: null });
+      return true;
+    },
+
+    updateImportedSubMachine: (subMachineId: string) => {
+      const parent = get().getActiveProject();
+      const imported = parent.subMachines.find((machine) => machine.id === subMachineId);
+      if (!imported?.code) return false;
+      const source = getImportedSubMachineSource(imported, get().projects);
+      if (!source || source.mode !== '4-tuple' || source.subMode !== 'operational') return false;
+
+      const rebuilt = buildSubMachineImport(parent, source, imported.code, { x: 0, y: 0 });
+      const idMap = new Map<string, string>([[rebuilt.sourceMachine.id, imported.id]]);
+      rebuilt.dependencies.forEach((machine, index) => {
+        idMap.set(machine.id, `${imported.id}_dependency_${index}`);
+      });
+      const remapMachine = (machine: SubMachine): SubMachine => ({
+        ...machine,
+        id: idMap.get(machine.id) ?? machine.id,
+        nodes: machine.nodes.map((node) => ({
+          ...node,
+          data: {
+            ...node.data,
+            subMachineId:
+              typeof node.data.subMachineId === 'string'
+                ? (idMap.get(node.data.subMachineId) ?? node.data.subMachineId)
+                : node.data.subMachineId,
+          },
+        })),
+      });
+      const updatedRoot = remapMachine(rebuilt.sourceMachine);
+      const updatedDependencies = rebuilt.dependencies.map(remapMachine);
+
+      get().pushEditorSnapshot();
+      get().updateActiveProject((prev) => {
+        const oldDependencyPrefix = `${imported.id}_dependency_`;
+        const subMachines = prev.subMachines.filter(
+          (machine) => machine.id !== imported.id && !machine.id.startsWith(oldDependencyPrefix)
+        );
+        const merged = [...subMachines, updatedRoot, ...updatedDependencies];
+        const root = {
+          ...updatedRoot,
+          rules4: compileOperationalDiagramTo4Tuples(
+            updatedRoot.nodes,
+            updatedRoot.edges,
+            source.alphabet,
+            merged
+          ),
+        };
+        return {
+          ...prev,
+          subMachines: [...subMachines, root, ...updatedDependencies],
+          rules4: compileOperationalDiagramTo4Tuples(prev.nodes, prev.edges, prev.alphabet, [
+            ...subMachines,
+            root,
+            ...updatedDependencies,
+          ]),
+        };
+      });
+      set({ runtime: initRuntimeState(get().getActiveProject()), isRunning: false });
       return true;
     },
 
