@@ -86,6 +86,8 @@ export interface SubMachine {
   name: string;
   code?: string;
   description?: string;
+  sourceProjectId?: string;
+  sourceUpdatedAt?: number;
   nodes: TuringNode[];
   edges: TuringEdge[];
   rules4?: readonly FourTupleRule[];
@@ -112,6 +114,7 @@ export interface CallStackFrame {
   subMachineId: string;
   subMachineName: string;
   callerNodeId: string;
+  enteredAtStep?: number;
   repeatRemaining?: number;
 }
 

@@ -1,7 +1,56 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react';
-import { useStoreApi, type NodeChange, type NodeDimensionChange } from '@xyflow/react';
+import { Position, useStoreApi, type NodeChange, type NodeDimensionChange } from '@xyflow/react';
+import { nodeBox } from '../../engine/ports';
 import type { TuringNode } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
+
+export function estimateFlowNode(node: TuringNode): TuringNode {
+  const { width, height } = nodeBox(node);
+  return {
+    ...node,
+    measured: { width, height },
+    // React Flow mounts even off-screen nodes until it has handle bounds.
+    // Seed those bounds on the view only; mounted nodes measure their real ports.
+    handles: node.handles ?? [
+      {
+        id: 'left',
+        type: 'source',
+        position: Position.Left,
+        x: 0,
+        y: height / 2,
+        width: 0,
+        height: 0,
+      },
+      {
+        id: 'right',
+        type: 'source',
+        position: Position.Right,
+        x: width,
+        y: height / 2,
+        width: 0,
+        height: 0,
+      },
+      {
+        id: 'top',
+        type: 'source',
+        position: Position.Top,
+        x: width / 2,
+        y: 0,
+        width: 0,
+        height: 0,
+      },
+      {
+        id: 'bottom',
+        type: 'source',
+        position: Position.Bottom,
+        x: width / 2,
+        y: height,
+        width: 0,
+        height: 0,
+      },
+    ],
+  };
+}
 
 export function useCanvasMeasurements(
   projectId: string,

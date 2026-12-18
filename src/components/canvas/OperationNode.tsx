@@ -1,7 +1,8 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { NodePorts } from './NodePorts';
+import { ReadOnlyDiagram } from './ReadOnlyDiagram';
 import { OPERATION_NODE_WIDTH } from '../../engine/ports';
 import { getRootExecutionNodeId } from '../../engine/simulator';
 import { OperationNodeData } from '../../types/turing';
@@ -26,10 +27,17 @@ interface OperationNodeCardProps {
 
 export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNodeCardProps) => {
   const { t } = useTranslation();
-  const isCurrent = useTuringStore(
-    (s) => id !== undefined && getRootExecutionNodeId(s.runtime) === id
+  const execution = useContext(ReadOnlyDiagram);
+  const isRootCurrent = useTuringStore(
+    (s) => !execution && id !== undefined && getRootExecutionNodeId(s.runtime) === id
   );
+  const isCurrent = execution ? id !== undefined && execution.nodeId === id : isRootCurrent;
   const hideNodeDescriptions = useTuringStore((s) => s.hideNodeDescriptions);
+  const writeSymbol = useTuringStore((s) =>
+    nodeData.opType === 'WRITE_SYM'
+      ? nodeData.symbolToWrite || s.getActiveProject().alphabet.blankSymbol
+      : undefined
+  );
   const subMachine = useTuringStore((s) => {
     if (!nodeData.subMachineId) return undefined;
     return s.projects
@@ -88,8 +96,8 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
       case 'WRITE_SYM':
         return {
           icon: <PenTool className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />,
-          label: t('Запись [{0}]', nodeData.symbolToWrite ?? 'λ'),
-          code: `[${nodeData.symbolToWrite ?? 'λ'}]`,
+          label: t('Запись [{0}]', writeSymbol),
+          code: `[${writeSymbol}]`,
           color: 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400',
         };
       case 'COMPLEX_MACHINE':
@@ -132,7 +140,7 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
         isFinish && 'outline outline-1 outline-offset-2 outline-rose-500/50'
       )}
     >
-      {id !== undefined && <NodePorts id={id} />}
+      {id !== undefined && <NodePorts id={id} readOnly={execution !== null} />}
       <div data-canvas-node-content="" className="flex items-center gap-1">
         <div className="flex-shrink-0">{badge.icon}</div>
         <div className="flex-1 min-w-0">
@@ -145,14 +153,6 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
               {nodeData.opType !== 'START' &&
                 nodeData.opType !== 'FINISH' &&
                 (nodeData.repeatCount ?? 1) > 1 && <sup>{nodeData.repeatCount}</sup>}
-            </span>
-            <span
-              className={clsx(
-                'shrink-0 font-mono text-[9px] leading-3 font-bold px-0.5 py-0.5 rounded border',
-                badge.color
-              )}
-            >
-              {badge.code}
             </span>
           </div>
 

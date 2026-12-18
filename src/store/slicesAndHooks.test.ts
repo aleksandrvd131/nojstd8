@@ -186,15 +186,19 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     );
     expect(mergedFallback.projects).toEqual(EXAMPLE_PROJECTS);
     expect(merge(undefined, current).projects.map((p) => p.name)).toEqual([
-      'Копирование двоичного слова',
       'Инкремент нормированный',
+      'Копирование двоичного слова',
     ]);
     expect(merge({ language: 'en', projects: [vtmProj] }, current).language).toBe('en');
 
-    expect(EXAMPLE_PROJECTS[0].subMachines).toEqual([]);
-    expect(EXAMPLE_PROJECTS[1].subMachines.map((sm) => sm.name)).toEqual([
-      'Копирование двоичного слова',
-    ]);
+    const incrementProject = EXAMPLE_PROJECTS.find((p) => p.name === 'Инкремент нормированный')!;
+    const copyProject = EXAMPLE_PROJECTS.find((p) => p.name === 'Копирование двоичного слова')!;
+    const copyCall = incrementProject.nodes.find((node) => node.data.subMachineId);
+    const importedCopy = incrementProject.subMachines.find((machine) => machine.code === 'K')!;
+    expect(copyProject.subMachines).toEqual([]);
+    expect(copyCall?.data.subMachineId).toBe(importedCopy.id);
+    expect(importedCopy.sourceProjectId).toBe(copyProject.id);
+    expect(importedCopy.sourceUpdatedAt).toBe(copyProject.updatedAt);
     const withPhantom = {
       ...vtmProj,
       subMachines: [
@@ -237,6 +241,27 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
     localStorage.removeItem(recoveryKey);
   });
 
+  it('refreshes the bundled normalized-increment submachine from its saved source project', () => {
+    const merge = useTuringStore.persist.getOptions().merge!;
+    const projects = structuredClone(EXAMPLE_PROJECTS);
+    const source = projects.find((project) => project.id === 'project_vtm_1795522090410')!;
+    const target = projects.find((project) => project.id === 'project_1796153682301')!;
+    const imported = target.subMachines.find((machine) => machine.code === 'K')!;
+    const callNode = target.nodes.find((node) => node.data.subMachineId === imported.id)!;
+    source.updatedAt = Number.MAX_SAFE_INTEGER;
+
+    const restored = merge({ projects, activeProjectId: target.id }, useTuringStore.getState());
+    const refreshedTarget = restored.projects.find((project) => project.id === target.id)!;
+    const refreshedImport = refreshedTarget.subMachines.find((machine) => machine.code === 'K')!;
+
+    expect(refreshedTarget.nodes.find((node) => node.id === callNode.id)?.data.subMachineId).toBe(
+      imported.id
+    );
+    expect(refreshedImport.id).toBe(imported.id);
+    expect(refreshedImport.sourceProjectId).toBe(source.id);
+    expect(refreshedImport.sourceUpdatedAt).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it('addProjectFunction copies only reachable dependencies from the source project', () => {
     const source: ProjectSession = {
       ...INITIAL_PROJECTS[0],
@@ -263,6 +288,54 @@ describe('projectSlice, uiSlice & useTuringStore persist merge', () => {
         .getActiveProject()
         .subMachines.map((sm) => sm.name)
     ).toEqual(['Source']);
+  });
+
+  it('finds and updates a legacy imported function from its encoded source project', () => {
+    useTuringStore.getState().addOperationNode('SHIFT_R', 'r');
+    const sourceId = useTuringStore.getState().activeProjectId;
+    useTuringStore.getState().createProject('Update host');
+    const hostId = useTuringStore.getState().activeProjectId;
+    expect(useTuringStore.getState().addProjectFunction(sourceId, 'M')).toBe(true);
+
+    const imported = useTuringStore
+      .getState()
+      .getActiveProject()
+      .subMachines.find((machine) => machine.code === 'M')!;
+    const callNode = useTuringStore
+      .getState()
+      .getActiveProject()
+      .nodes.find((node) => node.data.subMachineId === imported.id)!;
+    // Simulate an import created before sourceProjectId/sourceUpdatedAt were stored.
+    useTuringStore.getState().updateActiveProject((project) => ({
+      ...project,
+      subMachines: project.subMachines.map((machine) =>
+        machine.id === imported.id
+          ? { ...machine, sourceProjectId: undefined, sourceUpdatedAt: undefined }
+          : machine
+      ),
+    }));
+
+    useTuringStore.getState().switchProject(sourceId);
+    useTuringStore.getState().addOperationNode('SHIFT_L', 'l');
+    useTuringStore.getState().switchProject(hostId);
+    useTuringStore.setState((state) => ({
+      projects: state.projects.map((project) =>
+        project.id === sourceId ? { ...project, updatedAt: Number.MAX_SAFE_INTEGER } : project
+      ),
+    }));
+    expect(useTuringStore.getState().updateImportedSubMachine(imported.id)).toBe(true);
+
+    const updatedProject = useTuringStore.getState().getActiveProject();
+    const updatedMachine = updatedProject.subMachines.find(
+      (machine) => machine.id === imported.id
+    )!;
+    expect(updatedProject.nodes.find((node) => node.id === callNode.id)?.data.subMachineId).toBe(
+      imported.id
+    );
+    expect(updatedMachine.nodes.some((node) => node.data.opType === 'SHIFT_L')).toBe(true);
+    expect(updatedMachine.sourceUpdatedAt).toBe(
+      useTuringStore.getState().projects.find((project) => project.id === sourceId)!.updatedAt
+    );
   });
 });
 
@@ -404,6 +477,50 @@ describe('rulesSlice — alphabet presets, refactorSymbol & operational edge rul
 
     useTuringStore.getState().deleteEdgeRule(edgeId, ruleId);
     expect(useTuringStore.getState().getActiveProject().edges[0].data?.rules).toHaveLength(0);
+  });
+
+  it('updates blank writes and transitions in the project and its submachines in one undo step', () => {
+    const store = useTuringStore.getState();
+    store.createProject('Blank writes');
+    store.setAlphabetSymbols(['0', 'x_']);
+    store.addOperationNode('WRITE_SYM', '[_]', '_');
+    const write = store.getActiveProject().nodes.find((node) => node.data.opType === 'WRITE_SYM')!;
+    store.upsertOperationalEdgeRule({
+      sourceNodeId: 'op_start',
+      targetNodeId: write.id,
+      readSymbol: '_',
+      isWildcard: false,
+      isComplement: false,
+    });
+    store.updateActiveProject((project) => ({
+      ...project,
+      subMachines: [{ id: 'nested', name: 'Nested', nodes: project.nodes, edges: project.edges }],
+      initialTape: { 0: '_', 1: 'x_' },
+    }));
+    store.setTapeString('0_x_');
+    store.addTestCase({ name: 'Blanks', inputTape: '0_x_', expectedTape: '_0' });
+
+    store.setBlankSymbol('a0');
+    const updated = store.getActiveProject();
+    expect(updated.alphabet.blankSymbol).toBe('a0');
+    for (const graph of [updated, updated.subMachines[0]]) {
+      expect(graph.nodes.find((node) => node.id === write.id)?.data).toMatchObject({
+        label: '[a0]',
+        symbolToWrite: 'a0',
+      });
+      expect(graph.edges[0].data?.rules[0].readSymbol).toBe('a0');
+    }
+    expect(updated.initialTape).toEqual({ 0: 'a0', 1: 'x_' });
+    expect(useTuringStore.getState().runtime.tape).toEqual({ 0: '0', 1: 'a0', 2: 'x_' });
+    expect(updated.testCases[0]).toMatchObject({ inputTape: '0a0x_', expectedTape: 'a00' });
+    expect(updated.rules4).toEqual(
+      expect.arrayContaining([expect.objectContaining({ fromState: write.id, command: 'a0' })])
+    );
+
+    store.undoEditor();
+    const restored = store.getActiveProject();
+    expect(restored.alphabet.blankSymbol).toBe('_');
+    expect(restored.nodes.find((node) => node.id === write.id)?.data.symbolToWrite).toBe('_');
   });
 });
 

@@ -151,11 +151,16 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
       if (opType === 'START') {
         expect(container.querySelector('[data-export-current-badge]')).toHaveTextContent('ACT');
       }
+      expect(
+        Array.from(container.querySelectorAll('span')).some((span) =>
+          span.classList.contains('text-[9px]')
+        )
+      ).toBe(false);
       unmount();
     }
   });
 
-  it('CustomTransitionEdge formats VTM rules, compact mode, and triggers edit/add/delete', () => {
+  it('CustomTransitionEdge keeps VTM conditions visible in compact mode and triggers edit/add/delete', () => {
     useTuringStore.getState().createProject('EdgeUI');
     useTuringStore.getState().upsertOperationalEdgeRule({
       sourceNodeId: 'op_start',
@@ -198,7 +203,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
     expect(useTuringStore.getState().ruleModalData?.ruleId).toBe(ruleId);
     useTuringStore.getState().closeRuleModal();
 
-    // Compact mode hides labels on unselected edges
+    // Conditions remain visible when the canvas uses compact rendering.
     rerender(
       <ReactFlowProvider>
         <ReactFlow nodes={[]} edges={[]} />
@@ -221,7 +226,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
         </CompactCanvas.Provider>
       </ReactFlowProvider>
     );
-    expect(screen.queryByText('¬0')).toBeNull();
+    expect(screen.getByText('¬0')).toBeInTheDocument();
   });
 });
 

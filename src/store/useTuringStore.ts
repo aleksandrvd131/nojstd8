@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ProjectSession } from '../types/turing';
 import { hasCompatibleProjectFormat, parseProject } from '../engine/exporter';
-import { EXAMPLE_PROJECTS } from './exampleProjects';
+import { EXAMPLE_PROJECTS, refreshBundledNormalizedIncrement } from './exampleProjects';
 import { deferredProjectStorage, safeStorage } from './storage';
 import { TuringStoreState } from './types';
 import { createUiSlice } from './slices/uiSlice';
@@ -81,7 +81,9 @@ export const useTuringStore = create<TuringStoreState>()(
         if (rejected.length) {
           safeStorage.setItem(`${STORAGE_KEY}_recovery`, JSON.stringify(rejected));
         }
-        const projects = vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS;
+        const projects = refreshBundledNormalizedIncrement(
+          vtmProjects.length > 0 ? vtmProjects : EXAMPLE_PROJECTS
+        );
         const activeProjectId = projects.some((p) => p.id === persisted.activeProjectId)
           ? (persisted.activeProjectId as string)
           : projects[0].id;

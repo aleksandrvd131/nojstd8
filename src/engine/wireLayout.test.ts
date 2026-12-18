@@ -1,10 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { resolvePorts } from './ports';
-import { layoutWires } from './wireLayout';
+import { attachWireEndpoints, layoutWires } from './wireLayout';
 import { layoutWires as referenceLayoutWires } from './__fixtures__/wireLayoutReference';
 import type { TuringEdge, TuringNode } from '../types/turing';
 
 describe('optimized wire layout', () => {
+  it('keeps bends orthogonal when measured ports are offset from the routed endpoints', () => {
+    const points = [
+      { x: 100, y: 120 },
+      { x: 100, y: 80 },
+      { x: 20, y: 80 },
+    ];
+    expect(attachWireEndpoints(points, { x: 64, y: 124 }, { x: 18, y: 76 })).toEqual([
+      { x: 64, y: 124 },
+      { x: 64, y: 76 },
+      { x: 18, y: 76 },
+    ]);
+    expect(
+      attachWireEndpoints(
+        [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+        ],
+        { x: 0, y: 8 },
+        { x: 100, y: 0 }
+      )
+    ).toEqual([
+      { x: 0, y: 8 },
+      { x: 50, y: 8 },
+      { x: 50, y: 0 },
+      { x: 100, y: 0 },
+    ]);
+    expect(
+      attachWireEndpoints(
+        [
+          { x: 0, y: 0 },
+          { x: 50, y: 0 },
+          { x: 20, y: 0 },
+        ],
+        { x: 0, y: 8 },
+        { x: 20, y: 0 }
+      )
+    ).toEqual([
+      { x: 0, y: 8 },
+      { x: 50, y: 8 },
+      { x: 50, y: 0 },
+      { x: 20, y: 0 },
+    ]);
+    expect(points[1]).toEqual({ x: 100, y: 80 });
+  });
+
   it('matches the original paths and labels for varied deterministic graphs', () => {
     let seed = 123456789;
     const random = () => {

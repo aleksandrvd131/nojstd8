@@ -1,8 +1,9 @@
 import React, { useCallback, useState } from 'react';
-import { AlertTriangle, Boxes, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Boxes, ChevronDown, Trash2, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
+import { getImportedSubMachineSource } from '../../store/slices/subMachineImport';
 import type { ProjectSession } from '../../types/turing';
 import { RightDrawer } from '../sidebar/RightDrawer';
 
@@ -21,10 +22,13 @@ export const SubMachineImportModal: React.FC = () => {
   const closeModal = useCallback(() => setOpen(false), [setOpen]);
   const addProjectFunction = useTuringStore((s) => s.addProjectFunction);
   const deleteSubMachine = useTuringStore((s) => s.deleteSubMachine);
+  const switchProject = useTuringStore((s) => s.switchProject);
   const projects = useTuringStore((s) => s.projects);
   const project = useActiveProject();
 
   const [sourceId, setSourceId] = useState('');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [isProjectPickerOpen, setIsProjectPickerOpen] = useState(false);
   const [functionCode, setFunctionCode] = useState(() => suggestFunctionCode(project));
   const [message, setMessage] = useState<Message>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -37,6 +41,16 @@ export const SubMachineImportModal: React.FC = () => {
   const selectedSourceId = availableProjects.some((candidate) => candidate.id === sourceId)
     ? sourceId
     : (availableProjects[0]?.id ?? '');
+  const selectedSource = availableProjects.find((candidate) => candidate.id === selectedSourceId);
+  const filteredProjects = availableProjects.filter((candidate) => {
+    const query = projectSearch.trim().toLocaleLowerCase();
+    return (
+      !query ||
+      candidate.name.toLocaleLowerCase().includes(query) ||
+      candidate.description.toLocaleLowerCase().includes(query)
+    );
+  });
+  const matchingProjects = filteredProjects.slice(0, 8);
   const codeError = getProjectFunctionCodeError(project, functionCode);
   const importedSubMachines = project.subMachines.filter(
     (machine) => Boolean(machine.code) || !machine.id.includes('_dependency_')
@@ -97,39 +111,129 @@ export const SubMachineImportModal: React.FC = () => {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-5">
         {availableProjects.length > 0 ? (
-          <form onSubmit={handleImport} className="space-y-3">
-            <div className="flex items-end gap-2.5">
-              <label className="min-w-0 flex-1 text-xs text-zinc-600 dark:text-zinc-300">
-                {t('Проект')}
-                <select
-                  value={selectedSourceId}
-                  onChange={(event) => {
-                    setSourceId(event.target.value);
-                    setMessage(null);
+          <form onSubmit={handleImport} className="space-y-4">
+            <section aria-label={t('Проект-источник')} className="space-y-2.5">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                {t('Выберите проект-источник')}
+              </h3>
+              <div className="relative">
+                <label className="block text-xs text-zinc-600 dark:text-zinc-300">
+                  {t('Проект')}
+                  <input
+                    type="text"
+                    role="combobox"
+                    aria-label={t('Проект')}
+                    aria-expanded={isProjectPickerOpen}
+                    aria-controls="submachine-project-options"
+                    aria-autocomplete="list"
+                    value={
+                      isProjectPickerOpen
+                        ? projectSearch
+                        : selectedSource
+                          ? t(selectedSource.name)
+                          : ''
+                    }
+                    onFocus={() => {
+                      setProjectSearch('');
+                      setIsProjectPickerOpen(true);
+                    }}
+                    onClick={() => {
+                      if (!isProjectPickerOpen) setProjectSearch('');
+                      setIsProjectPickerOpen(true);
+                    }}
+                    onChange={(event) => {
+                      setProjectSearch(event.target.value);
+                      setIsProjectPickerOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setProjectSearch('');
+                        setIsProjectPickerOpen(false);
+                      }
+                    }}
+                    placeholder={t('Введите название проекта')}
+                    className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 pr-9 text-sm text-zinc-900 placeholder:text-zinc-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </label>
+                <button
+                  type="button"
+                  aria-label={t('Открыть список проектов')}
+                  aria-expanded={isProjectPickerOpen}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (!isProjectPickerOpen) setProjectSearch('');
+                    setIsProjectPickerOpen(!isProjectPickerOpen);
                   }}
-                  className="mt-1 w-full rounded border border-zinc-300 bg-white px-2.5 py-2 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
+                  className="absolute right-1.5 top-[calc(50%+0.125rem)] rounded p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
-                  {availableProjects.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {t(candidate.name)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="w-20 text-xs text-zinc-600 dark:text-zinc-300">
-                {t('Буква')}
-                <input
-                  aria-label={t('Буква функции')}
-                  value={functionCode}
-                  onChange={(event) => {
-                    setFunctionCode(event.target.value.toUpperCase().slice(0, 1));
-                    setMessage(null);
-                  }}
-                  maxLength={1}
-                  className="mt-1 block w-full rounded border border-zinc-300 bg-white px-2.5 py-2 font-mono text-xs uppercase text-zinc-800 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200"
-                />
-              </label>
-            </div>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-4 w-4 transition-transform ${isProjectPickerOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {isProjectPickerOpen && (
+                  <div
+                    id="submachine-project-options"
+                    role="listbox"
+                    aria-label={t('Результаты поиска проектов')}
+                    className="absolute z-10 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+                  >
+                    {matchingProjects.length > 0 ? (
+                      matchingProjects.map((candidate) => (
+                        <button
+                          key={candidate.id}
+                          type="button"
+                          role="option"
+                          aria-selected={candidate.id === selectedSourceId}
+                          aria-label={t('Выбрать проект {0}', t(candidate.name))}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setSourceId(candidate.id);
+                            setProjectSearch('');
+                            setIsProjectPickerOpen(false);
+                            setMessage(null);
+                          }}
+                          className={`block w-full truncate border-b border-zinc-100 px-3 py-2 text-left text-sm last:border-b-0 dark:border-zinc-800 ${
+                            candidate.id === selectedSourceId
+                              ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
+                              : 'text-zinc-700 hover:bg-zinc-50 dark:text-zinc-200 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          {t(candidate.name)}
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-3 py-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        {t('Проекты не найдены.')}
+                      </p>
+                    )}
+                    {filteredProjects.length > matchingProjects.length && (
+                      <p className="border-t border-zinc-100 px-3 py-2 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+                        {t(
+                          'Показано {0} из {1}. Уточните поиск.',
+                          matchingProjects.length,
+                          filteredProjects.length
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <label className="block w-28 text-xs text-zinc-600 dark:text-zinc-300">
+              {t('Буква функции')}
+              <input
+                aria-label={t('Буква функции')}
+                value={functionCode}
+                onChange={(event) => {
+                  setFunctionCode(event.target.value.toUpperCase().slice(0, 1));
+                  setMessage(null);
+                }}
+                maxLength={1}
+                className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-sm uppercase text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              />
+            </label>
 
             {codeError && (
               <p role="alert" className="text-xs text-red-700 dark:text-red-300">
@@ -140,7 +244,7 @@ export const SubMachineImportModal: React.FC = () => {
             <button
               type="submit"
               disabled={!selectedSourceId || !!codeError}
-              className="w-full px-3 py-2 rounded text-xs font-semibold bg-zinc-900 text-white hover:bg-zinc-700 disabled:bg-zinc-200 disabled:text-zinc-400 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500 transition-colors"
+              className="w-full rounded-xl bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-500 disabled:bg-zinc-200 disabled:text-zinc-400 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-500"
             >
               {t('Импортировать подмашину')}
             </button>
@@ -175,6 +279,7 @@ export const SubMachineImportModal: React.FC = () => {
                 ).length;
                 const displayLabel = machine.code || t(machine.name);
                 const isConfirming = confirmDeleteId === machine.id;
+                const sourceProject = getImportedSubMachineSource(machine, projects);
 
                 return (
                   <li
@@ -191,7 +296,21 @@ export const SubMachineImportModal: React.FC = () => {
                             <span className="text-zinc-400">—</span>
                           </>
                         )}
-                        <span className="truncate">{t(machine.name)}</span>
+                        {sourceProject ? (
+                          <button
+                            type="button"
+                            aria-label={t('Открыть проект {0}', t(machine.name))}
+                            onClick={() => {
+                              closeModal();
+                              switchProject(sourceProject.id);
+                            }}
+                            className="truncate text-left text-sky-700 hover:underline dark:text-sky-300"
+                          >
+                            {t(machine.name)}
+                          </button>
+                        ) : (
+                          <span className="truncate">{t(machine.name)}</span>
+                        )}
                       </div>
                       <button
                         type="button"
