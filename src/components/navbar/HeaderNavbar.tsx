@@ -1,5 +1,5 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
 import { getOutdatedImportedSubMachines } from '../../store/slices/subMachineImport';
@@ -14,17 +14,76 @@ import {
   Edit2,
   ShieldCheck,
   CheckSquare,
+  Sparkles,
 } from 'lucide-react';
+
+const warningBadgeColor = 'bg-amber-500/15 text-amber-700 dark:text-amber-400';
 
 const checkBadges = [
   { severity: 'error', label: 'Ошибки', color: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' },
   {
     severity: 'warning',
     label: 'Предупреждения',
-    color: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
+    color: warningBadgeColor,
   },
   { severity: 'info', label: 'Инфо', color: 'bg-sky-500/15 text-sky-700 dark:text-sky-400' },
 ] as const;
+
+function NewYearBadge() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const greetingId = useId();
+  const greeting = t('С Новым 2027 годом!');
+
+  return (
+    <div
+      data-inspector-dropdown=""
+      className="relative shrink-0"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        aria-label={t('Новогоднее поздравление')}
+        aria-expanded={open}
+        aria-controls={greetingId}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          setOpen((value) => !value);
+        }}
+        className="inline-flex items-center gap-1 rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-300/30 dark:bg-amber-400/10 dark:text-amber-200 dark:hover:bg-amber-400/20"
+      >
+        <Sparkles aria-hidden="true" className="h-3 w-3" />
+        2027
+      </button>
+      <div
+        id={greetingId}
+        role="region"
+        aria-label={greeting}
+        hidden={!open}
+        className="absolute -left-12 top-full z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 shadow-lg dark:border-amber-800 dark:bg-zinc-900 dark:text-amber-100"
+      >
+        <p className="flex items-center gap-2 text-sm font-bold">
+          <Sparkles
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300"
+          />
+          {greeting}
+        </p>
+        <p className="mt-1.5">
+          {t('Пусть в новом году машины останавливаются там, где задумано!')}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export const HeaderNavbar: React.FC = () => {
   const { t } = useTranslation();
@@ -44,11 +103,16 @@ export const HeaderNavbar: React.FC = () => {
   const renameProject = useTuringStore((s) => s.renameProject);
   const updateProjectDescription = useTuringStore((s) => s.updateProjectDescription);
   const projects = useTuringStore((s) => s.projects);
+  const newYearAppearance = useTuringStore((s) => s.newYearAppearance);
   const hasNormalizationWarning = useTuringStore((s) =>
     Boolean(s.runtime.outputNormalizationWarning)
   );
 
   const project = useActiveProject();
+  const staleTestCount = project.testCases.filter((test) => test.resultStale).length;
+  const testWarning = staleTestCount
+    ? t('Устаревшие результаты тестов: {0}', staleTestCount)
+    : undefined;
   const checkCounts = useMemo(() => {
     const counts = { error: 0, warning: Number(hasNormalizationWarning), info: 0 };
     for (const issue of validateMachineCached(project)) counts[issue.severity]++;
@@ -99,7 +163,13 @@ export const HeaderNavbar: React.FC = () => {
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-2 text-xs select-none z-20 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:px-3 max-[479px]:h-auto max-[479px]:flex-col max-[479px]:items-stretch max-[479px]:gap-1 max-[479px]:py-1">
+    <header
+      className={`flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-white px-2 text-xs select-none z-20 dark:border-zinc-800 dark:bg-zinc-900 sm:gap-3 sm:px-3 max-[479px]:h-auto max-[479px]:flex-col max-[479px]:items-stretch max-[479px]:gap-1 max-[479px]:py-1 ${
+        newYearAppearance
+          ? 'bg-gradient-to-r from-amber-50 via-transparent dark:from-amber-950/30'
+          : ''
+      }`}
+    >
       {/* Left: Brand & Project Name */}
       <div className="flex items-center gap-2.5 min-w-0">
         <div
@@ -151,6 +221,8 @@ export const HeaderNavbar: React.FC = () => {
             </div>
           )}
         </div>
+
+        {newYearAppearance && <NewYearBadge />}
 
         <div className="w-[1px] h-4 bg-zinc-200 dark:bg-zinc-800 mx-1 hidden sm:block" />
 
@@ -281,6 +353,7 @@ export const HeaderNavbar: React.FC = () => {
             onClick={() => handleToggleToolsTab('tests')}
             aria-expanded={isInspectorOpen && activeTab === 'tests'}
             aria-label={t('Тесты')}
+            aria-description={testWarning}
             className={`flex items-center gap-1.5 px-1.5 sm:px-2.5 py-1 rounded text-xs transition-colors ${
               isInspectorOpen && activeTab === 'tests'
                 ? 'bg-white dark:bg-zinc-900 text-sky-600 dark:text-sky-400 font-semibold shadow-sm border border-zinc-200 dark:border-zinc-700'
@@ -291,7 +364,14 @@ export const HeaderNavbar: React.FC = () => {
             <CheckSquare className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t('Тесты')}</span>
             {project.testCases.length > 0 && (
-              <span className="hidden sm:inline text-[10px] px-1 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-mono">
+              <span
+                title={testWarning}
+                className={`hidden sm:inline text-[10px] px-1 rounded font-mono ${
+                  staleTestCount
+                    ? `${warningBadgeColor} font-bold`
+                    : 'bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300'
+                }`}
+              >
                 {project.testCases.length}
               </span>
             )}
@@ -364,12 +444,12 @@ export const HeaderNavbar: React.FC = () => {
           onClick={() => handleOpenDrawer('settings')}
           aria-expanded={isSettingsModalOpen}
           aria-controls="settings-drawer"
-          aria-label={t('Настройки оформления диаграммера')}
+          aria-label={t('Настройки')}
           title={t('Косметические настройки диаграммера')}
           className="flex items-center gap-1.5 px-1.5 sm:px-3 py-1 rounded bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 text-xs font-semibold shadow-sm transition-colors"
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">{t('Оформление')}</span>
+          <span className="hidden sm:inline">{t('Настройки')}</span>
         </button>
       </div>
     </header>

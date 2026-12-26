@@ -676,12 +676,12 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(false);
     expect(useTuringStore.getState().runtime.tape[0]).toBe('0');
 
-    // Space -> stepForward, Shift+Space -> stepBack
-    expect(handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space' }))).toBe(true);
-    expect(useTuringStore.getState().runtime.stepCount).toBe(1);
-    expect(
-      handleDebuggerKeyboardShortcut(makeKey({ key: ' ', code: 'Space', shiftKey: true }))
-    ).toBe(true);
+    // Leave Space and Shift+Space to the focused control or canvas.
+    const space = makeKey({ key: ' ', code: 'Space', target: document.createElement('button') });
+    expect(handleDebuggerKeyboardShortcut(space)).toBe(false);
+    expect(space.defaultPrevented).toBe(false);
+    const shiftedSpace = makeKey({ key: ' ', code: 'Space', shiftKey: true });
+    expect(handleDebuggerKeyboardShortcut(shiftedSpace)).toBe(false);
     expect(useTuringStore.getState().runtime.stepCount).toBe(0);
 
     // Q/E step on the physical keys, including on the Russian layout.
@@ -710,6 +710,9 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(useTuringStore.getState().isRunning).toBe(false);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'Enter', code: 'Enter' }))).toBe(true);
     expect(useTuringStore.getState().isRunning).toBe(true);
+    const playbackSpace = makeKey({ key: ' ', code: 'Space' });
+    expect(handleDebuggerKeyboardShortcut(playbackSpace)).toBe(false);
+    expect(playbackSpace.defaultPrevented).toBe(false);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: '1', code: 'Digit1' }))).toBe(false);
     expect(useTuringStore.getState().runtime.tape[0]).toBe('0');
     useTuringStore.getState().setSelectedNodeId('op_start');
@@ -743,6 +746,16 @@ describe('graphSlice, runtimeSlice & useKeyboardShortcuts', () => {
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
     expect(handleDebuggerKeyboardShortcut(makeKey({ key: 'к', code: 'KeyR' }))).toBe(true);
     expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
+
+    // A dialog must not pass undo through to the diagram.
+    useTuringStore.setState({ isAlphabetModalOpen: true });
+    const undo = makeKey({ key: 'z', code: 'KeyZ', ctrlKey: true });
+    expect(handleDebuggerKeyboardShortcut(undo)).toBe(false);
+    expect(undo.defaultPrevented).toBe(false);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(2);
+    useTuringStore.setState({ isAlphabetModalOpen: false });
+    expect(handleDebuggerKeyboardShortcut(undo)).toBe(true);
+    expect(useTuringStore.getState().getActiveProject().nodes).toHaveLength(3);
 
     // Ignores events originating inside <input>
     const inputEl = document.createElement('input');

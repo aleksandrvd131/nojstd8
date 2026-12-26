@@ -8,6 +8,7 @@ import {
   OperationalNodeType,
   RuntimeStats,
   SubMachine,
+  InputHeadPosition,
 } from '../types/turing';
 import { RuntimeState } from '../engine/simulator';
 import type { VTMCodePreview } from '../engine/transpiler';
@@ -19,10 +20,11 @@ export type VTMCodeInsertTarget =
 
 export type SymbolRename = { from: string; to: string };
 
-export type EditorSnapshot = Pick<
-  ProjectSession,
-  'alphabet' | 'nodes' | 'edges' | 'rules4' | 'subMachines'
-> & { renameInputs?: SymbolRename };
+export type EditorSnapshot =
+  | (Pick<ProjectSession, 'alphabet' | 'nodes' | 'edges' | 'rules4' | 'subMachines'> & {
+      renameInputs?: SymbolRename;
+    })
+  | { positions: Map<string, { position: XYPosition; dragging?: boolean }> };
 
 export interface RuleModalData {
   edgeId?: string;
@@ -67,6 +69,7 @@ export interface UiSlice {
   showMiniMap: boolean;
   showCanvasControls: boolean;
   canvasBackground: CanvasBackgroundVariant;
+  newYearAppearance: boolean;
 
   setTheme: (theme: 'light' | 'dark') => void;
   setLanguage: (language: Language) => void;
@@ -94,6 +97,7 @@ export interface UiSlice {
   setShowMiniMap: (show: boolean) => void;
   setShowCanvasControls: (show: boolean) => void;
   setCanvasBackground: (variant: CanvasBackgroundVariant) => void;
+  setNewYearAppearance: (enabled: boolean) => void;
   resetCosmeticSettings: () => void;
 }
 
@@ -153,6 +157,7 @@ export interface GraphSlice {
   updateImportedSubMachine: (subMachineId: string) => boolean;
   deleteSubMachine: (subMachineId: string) => void;
   updateNodeData: (id: string, data: Record<string, unknown>) => void;
+  setNodeBreakpoint: (nodeId: string, breakpoint: boolean, subMachineId?: string) => void;
   updateEdgeLabelOffset: (edgeId: string, labelOffset: { x: number; y: number }) => void;
   deleteNode: (id: string) => void;
   deleteGraphElements: (nodeIds: string[], edgeIds: string[]) => void;
@@ -186,6 +191,10 @@ export interface RuntimeSlice {
 
   setTapeCell: (pos: number, sym: string) => void;
   setTapeString: (word: string, startPos?: number) => void;
+  setInputHeadPosition: (position: InputHeadPosition) => void;
+  loadTestCaseToTape: (
+    testCase: Pick<TestCase, 'inputTape' | 'inputTapeSnapshot' | 'initialHeadPos'>
+  ) => void;
   clearTape: () => void;
   setHeadPosition: (pos: number) => void;
   saveTapeToInitialBuffer: () => void;
@@ -193,6 +202,7 @@ export interface RuntimeSlice {
 
   resetExecution: () => void;
   stepForward: () => void;
+  stepRunning: () => void;
   stepBack: (steps?: number) => void;
   fastRun: () => void;
   startRunning: () => void;
@@ -203,8 +213,12 @@ export interface RuntimeSlice {
   addTestCase: (tc: Omit<TestCase, 'id'>) => void;
   updateTestCase: (id: string, tc: Partial<TestCase>) => void;
   deleteTestCase: (id: string) => void;
+  testRun: { completed: number; total: number } | null;
+  testRunError: { projectId: string; message: string } | null;
   runAllTestCases: () => void;
+  runTestCases: (ids: readonly string[]) => void;
   runSingleTestCase: (id: string) => void;
+  cancelTestRun: () => void;
 }
 
 export type TuringStoreState = UiSlice & ProjectSlice & GraphSlice & RulesSlice & RuntimeSlice;

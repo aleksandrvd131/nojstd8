@@ -1,5 +1,12 @@
 import { useTranslation } from '../../i18n/useTranslation';
-import { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  useCallback,
+} from 'react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import { sides, type Side, type Role } from '../../engine/ports';
 
@@ -74,19 +81,21 @@ export function createPortRolesStore(initial: PortRoleMap = new Map()) {
 export function NodePorts({ id, readOnly = false }: { id: string; readOnly?: boolean }) {
   const { t } = useTranslation();
   const source = useContext(PortRoles);
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if ('subscribe' in source) {
-      return source.subscribe(id, () => setTick((t) => t + 1));
-    }
-  }, [source, id]);
-
+  const subscribe = useCallback(
+    (notify: () => void) => ('subscribe' in source ? source.subscribe(id, notify) : () => {}),
+    [source, id]
+  );
+  const getSignature = () => portSignature(source.get(id));
+  const signature = useSyncExternalStore(subscribe, getSignature);
   const roles = source.get(id);
-  const signature = portSignature(roles);
   const update = useUpdateNodeInternals();
   const enqueueUpdate = useContext(PortInternalsUpdate) ?? update;
+  const previous = useRef({ id, signature });
   useLayoutEffect(() => {
-    enqueueUpdate(id);
+    // React Flow's ResizeObserver measures mounts. Only an in-place role
+    // change (source/target class) needs a forced pass.
+    if (previous.current.id === id && previous.current.signature !== signature) enqueueUpdate(id);
+    previous.current = { id, signature };
   }, [id, signature, enqueueUpdate]);
 
   return (

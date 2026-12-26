@@ -4,12 +4,15 @@ import {
   initRuntimeState,
   stepMachine,
   stepBackMachine,
-  runTestCase,
   tokenizeTapeInput,
   finishAtStepLimit,
+  getInputHeadOffset,
+  initTestRuntimeState,
+  pauseAtBreakpoint,
 } from '../../engine/simulator';
 import { EXAMPLE_PROJECTS } from '../exampleProjects';
 import { RuntimeSlice, SliceCreator, TuringStoreState } from '../types';
+import { createTestRunSlice } from './testRunSlice';
 
 let fastRunGeneration = 0;
 
@@ -72,7 +75,8 @@ export function getRuntimeStats(project: ProjectSession, runtime: RuntimeState):
   };
 }
 
-export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
+export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get, store) => ({
+  ...createTestRunSlice(set, get, store),
   runtime: initRuntimeState(EXAMPLE_PROJECTS[0]),
   isFastRunning: false,
 
@@ -96,17 +100,35 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     for (let i = 0; i < tokens.length; i++) {
       newTape[startPos + i] = tokens[i];
     }
-    const endHeadPos = startPos + tokens.length;
+    const headPosition = startPos + getInputHeadOffset(tokens.length, active.inputHeadPosition);
     const baseRuntime = initRuntimeState(active);
     set({
       runtime: {
         ...baseRuntime,
         tape: newTape,
-        headPosition: endHeadPos,
-        visitedPositions: [endHeadPos],
+        headPosition,
+        visitedPositions: [headPosition],
         recentConfigs: undefined,
       },
       isRunning: false,
+      tapeError: null,
+    });
+  },
+
+  setInputHeadPosition: (inputHeadPosition) => {
+    if (isPlaybackActive(get()) || get().getActiveProject().inputHeadPosition === inputHeadPosition)
+      return;
+    get().updateActiveProject((project) => ({
+      ...project,
+      inputHeadPosition,
+    }));
+  },
+
+  loadTestCaseToTape: (testCase) => {
+    if (isPlaybackActive(get())) return;
+    const project = get().getActiveProject();
+    set({
+      runtime: initTestRuntimeState(project, testCase),
       tapeError: null,
     });
   },
@@ -184,6 +206,15 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     set({ runtime: nextRuntime, tapeError: null });
   },
 
+  stepRunning: () => {
+    const { getActiveProject, runtime, isRunning } = get();
+    if (!isRunning) return;
+    const project = getActiveProject();
+    const next = pauseAtBreakpoint(project, stepMachine(project, runtime));
+    const stopped = next.breakpointHit || next.status === 'halted' || next.status === 'error';
+    set({ runtime: next, isRunning: !stopped, tapeError: null });
+  },
+
   stepBack: (steps) => {
     const prevRuntime = stepBackMachine(get().runtime, steps);
     set({ runtime: prevRuntime, isRunning: false, isFastRunning: false, tapeError: null });
@@ -193,6 +224,13 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     let current = get().runtime;
     if (get().isFastRunning || current.status === 'halted' || current.status === 'error') return;
     const project = get().getActiveProject();
+    if (!current.breakpointHit) {
+      const paused = pauseAtBreakpoint(project, current);
+      if (paused.breakpointHit) {
+        set({ runtime: paused, isRunning: false, tapeError: null });
+        return;
+      }
+    }
     const generation = ++fastRunGeneration;
     const maxSteps = 10000;
     let steps = 0;
@@ -204,11 +242,13 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
         return;
       }
       for (let i = 0; i < 100 && steps < maxSteps; i++, steps++) {
-        current = stepMachine(project, current);
-        if (current.status === 'halted' || current.status === 'error') break;
+        current = pauseAtBreakpoint(project, stepMachine(project, current));
+        if (current.breakpointHit || current.status === 'halted' || current.status === 'error')
+          break;
       }
       if (steps >= maxSteps) current = finishAtStepLimit(project, current, true);
-      const finished = current.status === 'halted' || current.status === 'error';
+      const finished =
+        current.breakpointHit || current.status === 'halted' || current.status === 'error';
       if (!finished && steps >= maxSteps) {
         current = {
           ...current,
@@ -223,6 +263,14 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
   },
 
   startRunning: () => {
+    const { runtime, getActiveProject } = get();
+    if (!runtime.breakpointHit) {
+      const paused = pauseAtBreakpoint(getActiveProject(), runtime);
+      if (paused.breakpointHit) {
+        set({ runtime: paused, isRunning: false, isFastRunning: false, tapeError: null });
+        return;
+      }
+    }
     set({ isRunning: true, isFastRunning: false, tapeError: null });
   },
 
@@ -264,26 +312,6 @@ export const createRuntimeSlice: SliceCreator<RuntimeSlice> = (set, get) => ({
     get().updateActiveProject((prev) => ({
       ...prev,
       testCases: prev.testCases.filter((tc) => tc.id !== id),
-    }));
-  },
-
-  runAllTestCases: () => {
-    const project = get().getActiveProject();
-    const updated = project.testCases.map((tc) => runTestCase(project, tc));
-    get().updateActiveProject((prev) => ({
-      ...prev,
-      testCases: updated,
-    }));
-  },
-
-  runSingleTestCase: (id: string) => {
-    const project = get().getActiveProject();
-    const target = project.testCases.find((tc) => tc.id === id);
-    if (!target) return;
-    const result = runTestCase(project, target);
-    get().updateActiveProject((prev) => ({
-      ...prev,
-      testCases: prev.testCases.map((tc) => (tc.id === id ? result : tc)),
     }));
   },
 });

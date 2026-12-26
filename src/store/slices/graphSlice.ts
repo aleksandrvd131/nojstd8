@@ -18,6 +18,7 @@ import { initRuntimeState } from '../../engine/simulator';
 import { autoLayoutGraph } from '../../utils/autoLayout';
 import { computeNonOverlappingPosition } from '../../utils/nodeLayoutHelpers';
 import { getProjectFunctionCodeError } from '../../utils/projectFunctions';
+import { markStaleTestResults } from '../testResults';
 import { EditorSnapshot, GraphSlice, SliceCreator, SymbolRename } from '../types';
 import { renameProjectInputs } from './rulesSlice';
 import { buildSubMachineImport, getImportedSubMachineSource } from './subMachineImport';
@@ -45,11 +46,34 @@ function captureEditorSnapshot(
   };
 }
 
-function reverseRename(rename?: SymbolRename) {
-  return rename && { from: rename.to, to: rename.from };
+function capturePositions(
+  project: ProjectSession,
+  ids: ReadonlySet<string> | ReadonlyMap<string, unknown>
+): EditorSnapshot {
+  const positions = new Map<string, Pick<TuringNode, 'position' | 'dragging'>>();
+  for (const { id, position, dragging } of project.nodes) {
+    if (ids.has(id)) positions.set(id, { position: { ...position }, dragging });
+  }
+  return { positions };
 }
 
-function applyEditorSnapshot(project: ProjectSession, { renameInputs, ...graph }: EditorSnapshot) {
+function inverseSnapshot(project: ProjectSession, snapshot: EditorSnapshot) {
+  if ('positions' in snapshot) return capturePositions(project, snapshot.positions);
+  const rename = snapshot.renameInputs;
+  return captureEditorSnapshot(project, rename && { from: rename.to, to: rename.from });
+}
+
+function applyEditorSnapshot(project: ProjectSession, snapshot: EditorSnapshot) {
+  if ('positions' in snapshot) {
+    return {
+      ...project,
+      nodes: project.nodes.map((node) => {
+        const change = snapshot.positions.get(node.id);
+        return change ? { ...node, ...change } : node;
+      }),
+    };
+  }
+  const { renameInputs, ...graph } = snapshot;
   return {
     ...project,
     ...graph,
@@ -192,7 +216,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
     pushEditorSnapshot: (snapshot) => {
       pendingPasteDrag = null;
       const snap =
-        snapshot && 'nodes' in snapshot
+        snapshot && ('nodes' in snapshot || 'positions' in snapshot)
           ? snapshot
           : captureEditorSnapshot(get().getActiveProject(), snapshot);
       set((state) => {
@@ -221,10 +245,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (editorUndoStack.length === 0) return;
 
       const previous = editorUndoStack[editorUndoStack.length - 1];
-      const currentSnapshot = captureEditorSnapshot(
-        get().getActiveProject(),
-        reverseRename(previous.renameInputs)
-      );
+      const currentSnapshot = inverseSnapshot(get().getActiveProject(), previous);
 
       get().updateActiveProject((prev) => applyEditorSnapshot(prev, previous));
       const updatedProject = get().getActiveProject();
@@ -247,10 +268,7 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       if (editorRedoStack.length === 0) return;
 
       const next = editorRedoStack[editorRedoStack.length - 1];
-      const currentSnapshot = captureEditorSnapshot(
-        get().getActiveProject(),
-        reverseRename(next.renameInputs)
-      );
+      const currentSnapshot = inverseSnapshot(get().getActiveProject(), next);
 
       get().updateActiveProject((prev) => applyEditorSnapshot(prev, next));
       const updatedProject = get().getActiveProject();
@@ -282,7 +300,14 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
           pendingPasteDrag.historyLength === get().editorUndoStack.length &&
           dragIds.length > 0 &&
           dragIds.every((id) => pendingPasteDrag!.ids.has(id));
-        if (!isPastePlacement) get().pushEditorSnapshot(pendingDragSnapshot ?? undefined);
+        if (!isPastePlacement) {
+          // A committed canvas gesture already contains the full set of moved IDs.
+          const positionsOnly = commitCanvasDrag && changes.every((c) => c.type === 'position');
+          const snapshot = positionsOnly
+            ? capturePositions(get().getActiveProject(), new Set(dragIds))
+            : undefined;
+          get().pushEditorSnapshot(pendingDragSnapshot ?? snapshot);
+        }
         pendingPasteDrag = null;
         pendingDragSnapshot = null;
       }
@@ -610,7 +635,9 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
       const snapshot = captureEditorSnapshot(project);
       set((state) => ({
         projects: state.projects.map((item) =>
-          item.id === project.id ? { ...item, nodes, edges, rules4, updatedAt: Date.now() } : item
+          item.id === project.id
+            ? markStaleTestResults(item, { ...item, nodes, edges, rules4, updatedAt: Date.now() })
+            : item
         ),
         editorUndoStack: [...state.editorUndoStack.slice(-(MAX_EDITOR_HISTORY - 1)), snapshot],
         editorRedoStack: [],
@@ -799,6 +826,42 @@ export const createGraphSlice: SliceCreator<GraphSlice> = (set, get) => {
         ...prev,
         nodes: prev.nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...data } } : n)),
       }));
+    },
+
+    setNodeBreakpoint: (nodeId, breakpoint, subMachineId) => {
+      const { getActiveProject, runtime, isRunning, isFastRunning } = get();
+      if (isRunning || isFastRunning) return;
+      const project = getActiveProject();
+      const machine = subMachineId
+        ? project.subMachines.find((candidate) => candidate.id === subMachineId)
+        : project;
+      const node = machine?.nodes.find((candidate) => candidate.id === nodeId);
+      if (!machine || !node || (node.data.breakpoint === true) === breakpoint) return;
+
+      get().pushEditorSnapshot();
+      const nodes = machine.nodes.map((candidate) =>
+        candidate === node ? { ...candidate, data: { ...candidate.data, breakpoint } } : candidate
+      );
+      get().updateActiveProject((prev) =>
+        subMachineId
+          ? {
+              ...prev,
+              subMachines: prev.subMachines.map((candidate) =>
+                candidate === machine ? { ...candidate, nodes } : candidate
+              ),
+            }
+          : { ...prev, nodes }
+      );
+
+      const frame = runtime.callStack[runtime.callStack.length - 1];
+      if (
+        !breakpoint &&
+        runtime.breakpointHit &&
+        runtime.currentNodeId === nodeId &&
+        frame?.subMachineId === subMachineId
+      ) {
+        set({ runtime: { ...runtime, breakpointHit: undefined, statusMessage: 'Пауза.' } });
+      }
     },
 
     updateEdgeLabelOffset: (edgeId: string, labelOffset: { x: number; y: number }) => {

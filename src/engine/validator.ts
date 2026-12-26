@@ -365,7 +365,9 @@ export function validateMachine(session: ProjectSession): ValidationIssue[] {
   }
 
   for (const tc of session.testCases || []) {
-    const tokens = tokenizeTapeInput(tc.inputTape, alphabet);
+    const tokens = tc.inputTapeSnapshot
+      ? Object.values(tc.inputTapeSnapshot)
+      : tokenizeTapeInput(tc.inputTape, alphabet);
     const unknown = Array.from(new Set(tokens.filter((t) => !knownSymbolSet.has(t))));
     if (unknown.length > 0) {
       issues.push({

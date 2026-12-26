@@ -5,7 +5,9 @@ import { tokenizeTapeInput } from '../../engine/simulator';
 import { isPlaybackNavigationKey } from '../../hooks/useKeyboardShortcuts';
 import { Save, ArrowRight, ChevronLeft, ChevronRight, Crosshair, Eraser } from 'lucide-react';
 
-export const InfiniteTapeDock: React.FC = () => {
+export const InfiniteTapeDock: React.FC<{ onSaveRunAsTest?: () => void }> = ({
+  onSaveRunAsTest,
+}) => {
   const { t } = useTranslation();
   const runtime = useTuringStore((s) => s.runtime);
   const tapeLocked = useTuringStore(isPlaybackActive);
@@ -138,12 +140,12 @@ export const InfiniteTapeDock: React.FC = () => {
         </div>
       )}
       {/* Tape Sub-toolbar */}
-      <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50/60 dark:bg-zinc-950/60">
+      <div className="px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3 bg-zinc-50/60 dark:bg-zinc-950/60">
         {/* Quick word input */}
         <form
           onSubmit={handleApplyInputWord}
           tabIndex={-1}
-          className="flex items-center gap-1.5 flex-1 max-w-sm"
+          className="flex items-center gap-1.5 flex-1 basis-44 max-w-sm"
         >
           <input
             type="text"
@@ -155,7 +157,7 @@ export const InfiniteTapeDock: React.FC = () => {
               setInputWord(e.target.value);
               setTapeError(null);
             }}
-            className="flex-1 px-2.5 py-1 text-xs font-mono rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-sky-500 disabled:opacity-50"
+            className="min-w-0 flex-1 px-2.5 py-1 text-xs font-mono rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-sky-500 disabled:opacity-50"
           />
           <button
             type="submit"
@@ -168,7 +170,7 @@ export const InfiniteTapeDock: React.FC = () => {
         </form>
 
         {/* Head position & Buffer controls */}
-        <div className="flex items-center gap-2 font-mono text-[11px]">
+        <div className="ml-auto flex items-center gap-2 font-mono text-[11px]">
           <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
             <Crosshair className="w-3 h-3 text-amber-500" />
             <span>HEAD:</span>
@@ -187,6 +189,18 @@ export const InfiniteTapeDock: React.FC = () => {
             <Save className="w-3 h-3 text-zinc-500" />
             <span className="hidden sm:inline font-sans">{t('В буфер')}</span>
           </button>
+          {onSaveRunAsTest &&
+            !tapeLocked &&
+            runtime.status === 'halted' &&
+            runtime.executionStart && (
+              <button
+                type="button"
+                className="whitespace-nowrap rounded border border-sky-300 px-2 py-1 font-sans font-medium text-sky-700 hover:bg-sky-50 dark:border-sky-800 dark:text-sky-300 dark:hover:bg-sky-950"
+                onClick={onSaveRunAsTest}
+              >
+                {t('Сохранить как тест')}
+              </button>
+            )}
 
           <button
             type="button"

@@ -3,7 +3,14 @@ import React, { createContext, memo, useContext, useState, useRef, useEffect } f
 import { getRootExecutionEdgeId } from '../../engine/simulator';
 import { isWildcardRule } from '../../engine/transpiler';
 import { attachWireEndpoints, roundedWire, type Wire } from '../../engine/wireLayout';
-import { BaseEdge, EdgeLabelRenderer, EdgeProps, Position, getBezierPath } from '@xyflow/react';
+import {
+  BaseEdge,
+  EdgeLabelRenderer,
+  EdgeProps,
+  Position,
+  getBezierPath,
+  useStore,
+} from '@xyflow/react';
 import { CustomEdgeData, EdgeRuleItem } from '../../types/turing';
 import { useTuringStore } from '../../store/useTuringStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,7 +18,7 @@ import { Plus, X, GripVertical } from 'lucide-react';
 import clsx from 'clsx';
 import { ReadOnlyDiagram } from './ReadOnlyDiagram';
 
-export const CompactCanvas = createContext(false);
+export const CanvasEdgeLabels = createContext<'all' | 'visible' | 'selected'>('all');
 
 export const CustomTransitionEdge = memo(
   ({
@@ -31,6 +38,7 @@ export const CustomTransitionEdge = memo(
     const { t } = useTranslation();
     const edgeData = data as unknown as CustomEdgeData;
     const execution = useContext(ReadOnlyDiagram);
+    const labelDetail = useContext(CanvasEdgeLabels);
     const [isRootActive, isStoreSelected, hideEdgeRules] = useTuringStore(
       useShallow((s) => [
         !execution && getRootExecutionEdgeId(s.runtime) === id,
@@ -208,9 +216,24 @@ export const CustomTransitionEdge = memo(
     };
 
     const showActionWindow = !execution && (isSelected || isActive);
+    const labelVisible = useStore(({ transform: [x, y, zoom], width, height }) => {
+      if (labelDetail === 'all' || isSelected || isActive || dragRef.current) return true;
+      if (labelDetail === 'selected' || hideEdgeRules) return false;
+      const screenX = x + (labelX + offset.x) * zoom;
+      const screenY = y + (labelY + offset.y) * zoom;
+      // Include the label's overhang even if each rule wraps onto its own row.
+      const paddingX = 140 * zoom;
+      const paddingY = Math.max(140, rules.length * 14 + 20) * zoom;
+      return (
+        screenX >= -paddingX &&
+        screenX <= width + paddingX &&
+        screenY >= -paddingY &&
+        screenY <= height + paddingY
+      );
+    });
     const showEdgeLabel = execution
       ? rules.length > 0 && (!hideEdgeRules || isActive)
-      : !hideEdgeRules || isSelected;
+      : labelVisible && (!hideEdgeRules || isSelected);
 
     return (
       <>

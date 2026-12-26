@@ -2,6 +2,8 @@
 // Translate their templates at the display boundary so changing language also updates old results.
 export const messages: Readonly<Record<string, string>> = {
   'Готов к запуску': 'Ready to run',
+  'Пауза перед узлом «{0}».': 'Paused before node “{0}”.',
+  'Пауза.': 'Paused.',
   'Не найден начальный узел (START)': 'Start node (START) not found',
   'Обнаружено зацикливание (повтор конфигурации на такте {0}).':
     'Loop detected (configuration repeated at tick {0}).',
@@ -30,6 +32,7 @@ export const messages: Readonly<Record<string, string>> = {
   'Превышен лимит шагов ({0}). Возможно, зацикливание.':
     'Step limit ({0}) exceeded. The machine may be looping.',
   'Ожидалась лента "{0}", получено "{1}".': 'Expected tape "{0}", got "{1}".',
+  'Выходная лента занимает более {0} ячеек.': 'The output tape spans more than {0} cells.',
   'Ожидалась позиция головки {0}, получено {1}.': 'Expected head position {0}, got {1}.',
   'Быстрый запуск приостановлен: достигнут лимит {0} шагов.':
     'Fast run paused at the limit of {0} steps.',

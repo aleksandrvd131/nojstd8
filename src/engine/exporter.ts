@@ -5,6 +5,7 @@ import {
   OperationalNodeType,
   VTM_PROJECT_FORMAT,
   operationRepeatCount,
+  INPUT_HEAD_POSITIONS,
 } from '../types/turing';
 import { compileOperationalDiagramTo4Tuples, formatRuleCondition } from './transpiler';
 import type { Language } from '../store/types';
@@ -115,6 +116,20 @@ function stripEdgeFormat(edge: TuringEdge): TuringEdge {
   return { ...edge, data };
 }
 
+function validSparseTape(tape: unknown): boolean {
+  return (
+    !!tape &&
+    typeof tape === 'object' &&
+    !Array.isArray(tape) &&
+    Object.entries(tape).every(
+      ([key, symbol]) =>
+        Number.isSafeInteger(Number(key)) &&
+        String(Number(key)) === key &&
+        typeof symbol === 'string'
+    )
+  );
+}
+
 // Both JSON imports and persisted sessions cross the same untyped boundary.
 // Incomplete diagrams remain editable; semantic errors belong to the validator.
 export function parseProject(value: unknown): ProjectSession {
@@ -146,20 +161,15 @@ export function parseProject(value: unknown): ProjectSession {
             isId(tc?.id) &&
             typeof tc.name === 'string' &&
             typeof tc.inputTape === 'string' &&
+            (tc.inputTapeSnapshot === undefined || validSparseTape(tc.inputTapeSnapshot)) &&
             (tc.expectedTape === undefined || typeof tc.expectedTape === 'string') &&
             (tc.initialHeadPos === undefined || Number.isSafeInteger(tc.initialHeadPos))
         ))) ||
-    (parsed.initialTape !== undefined &&
-      (!parsed.initialTape ||
-        typeof parsed.initialTape !== 'object' ||
-        Array.isArray(parsed.initialTape) ||
-        !Object.entries(parsed.initialTape).every(
-          ([key, symbol]) =>
-            Number.isSafeInteger(Number(key)) &&
-            String(Number(key)) === key &&
-            typeof symbol === 'string'
-        ))) ||
-    (parsed.initialHeadPosition !== undefined && !Number.isSafeInteger(parsed.initialHeadPosition))
+    (parsed.initialTape !== undefined && !validSparseTape(parsed.initialTape)) ||
+    (parsed.initialHeadPosition !== undefined &&
+      !Number.isSafeInteger(parsed.initialHeadPosition)) ||
+    (parsed.inputHeadPosition !== undefined &&
+      !INPUT_HEAD_POSITIONS.includes(parsed.inputHeadPosition))
   ) {
     throw new Error('Некорректный формат файла проекта Машины Тьюринга.');
   }
@@ -177,6 +187,7 @@ export function parseProject(value: unknown): ProjectSession {
       initialTape: parsed.initialTape ?? {},
       initialHeadPosition: parsed.initialHeadPosition ?? 0,
       initialHeadPositionExplicit: parsed.initialHeadPositionExplicit === true,
+      inputHeadPosition: parsed.inputHeadPosition,
       testCases: parsed.testCases ?? [],
       createdAt: parsed.createdAt || Date.now(),
       updatedAt: parsed.updatedAt || Date.now(),

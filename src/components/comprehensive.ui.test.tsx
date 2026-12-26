@@ -8,7 +8,7 @@ import { DEFAULT_COSMETIC_SETTINGS } from '../store/slices/uiSlice';
 import { useTuringStore } from '../store/useTuringStore';
 import type { ProjectSession } from '../types/turing';
 import * as exportImageMod from '../utils/exportImage';
-import { CompactCanvas, CustomTransitionEdge } from './canvas/CustomTransitionEdge';
+import { CanvasEdgeLabels, CustomTransitionEdge } from './canvas/CustomTransitionEdge';
 import { NodeInspector } from './canvas/NodeInspector';
 import {
   createPortRolesStore,
@@ -175,7 +175,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
     const { rerender } = render(
       <ReactFlowProvider>
         <ReactFlow nodes={[]} edges={[]} />
-        <CompactCanvas.Provider value={false}>
+        <CanvasEdgeLabels.Provider value="all">
           <svg>
             <CustomTransitionEdge
               id={edge.id}
@@ -191,7 +191,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
               selected={false}
             />
           </svg>
-        </CompactCanvas.Provider>
+        </CanvasEdgeLabels.Provider>
       </ReactFlowProvider>
     );
 
@@ -207,7 +207,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
     rerender(
       <ReactFlowProvider>
         <ReactFlow nodes={[]} edges={[]} />
-        <CompactCanvas.Provider value={true}>
+        <CanvasEdgeLabels.Provider value="visible">
           <svg>
             <CustomTransitionEdge
               id={edge.id}
@@ -223,7 +223,7 @@ describe('Canvas Nodes, Ports & Edge Rendering', () => {
               selected={false}
             />
           </svg>
-        </CompactCanvas.Provider>
+        </CanvasEdgeLabels.Provider>
       </ReactFlowProvider>
     );
     expect(screen.getByText('¬0')).toBeInTheDocument();

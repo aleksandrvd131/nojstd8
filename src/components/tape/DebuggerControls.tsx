@@ -13,12 +13,14 @@ import {
   Clock,
   HardDrive,
   Zap,
+  Crosshair,
 } from 'lucide-react';
 
 export const DebuggerControls: React.FC<{
   onOpenExecutionView?: () => void;
+  onGoToBreakpoint?: () => void;
   executionViewOpen?: boolean;
-}> = ({ onOpenExecutionView, executionViewOpen }) => {
+}> = ({ onOpenExecutionView, onGoToBreakpoint, executionViewOpen }) => {
   const { t, message } = useTranslation();
   const runtime = useTuringStore((s) => s.runtime);
   const tapeError = useTuringStore((s) => s.tapeError);
@@ -28,6 +30,7 @@ export const DebuggerControls: React.FC<{
 
   const resetExecution = useTuringStore((s) => s.resetExecution);
   const stepForward = useTuringStore((s) => s.stepForward);
+  const stepRunning = useTuringStore((s) => s.stepRunning);
   const stepBack = useTuringStore((s) => s.stepBack);
   const fastRun = useTuringStore((s) => s.fastRun);
   const startRunning = useTuringStore((s) => s.startRunning);
@@ -47,7 +50,7 @@ export const DebuggerControls: React.FC<{
       }
 
       timerRef.current = window.setInterval(() => {
-        stepForward();
+        stepRunning();
       }, executionSpeedMs);
     } else {
       if (timerRef.current) {
@@ -62,7 +65,7 @@ export const DebuggerControls: React.FC<{
         timerRef.current = null;
       }
     };
-  }, [isRunning, executionSpeedMs, runtime.status, stepForward, pauseRunning]);
+  }, [isRunning, executionSpeedMs, runtime.status, stepRunning, pauseRunning]);
 
   const isHaltedOrError = runtime.status === 'halted' || runtime.status === 'error';
   const displayStatus = tapeError ? 'error' : runtime.status;
@@ -132,7 +135,7 @@ export const DebuggerControls: React.FC<{
             title={t('Непрерывное выполнение [Enter]')}
           >
             <Play className="w-3.5 h-3.5 fill-current" />
-            <span>{t('Запуск')}</span>
+            <span>{t(runtime.breakpointHit ? 'Продолжить' : 'Запуск')}</span>
             <span className="font-mono text-[10px] opacity-80">[Enter]</span>
           </button>
         )}
@@ -140,7 +143,10 @@ export const DebuggerControls: React.FC<{
         {/* Step Forward Button */}
         <button
           type="button"
-          onClick={stepForward}
+          onClick={() => {
+            pauseRunning();
+            stepForward();
+          }}
           disabled={isHaltedOrError}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           title={t('Один такт вперед [E]')}
@@ -157,7 +163,7 @@ export const DebuggerControls: React.FC<{
           onClick={fastRun}
           disabled={isHaltedOrError || isFastRunning}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-sky-50 dark:bg-sky-950 hover:bg-sky-100 dark:hover:bg-sky-900 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          title={t('Выполнить до остановки или ошибки (не более 10000 шагов)')}
+          title={t('Выполнить до точки останова, завершения или ошибки (не более 10000 шагов)')}
         >
           <Zap className="w-3.5 h-3.5" />
           <span>{t('Быстрый запуск')}</span>
@@ -211,6 +217,17 @@ export const DebuggerControls: React.FC<{
         </span>
         <span className="truncate font-mono text-[11px]">{displayMessage}</span>
       </div>
+
+      {runtime.breakpointHit && !isRunning && !isFastRunning && onGoToBreakpoint && (
+        <button
+          type="button"
+          onClick={onGoToBreakpoint}
+          className="flex items-center gap-1.5 rounded border border-rose-300 px-2 py-1 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
+        >
+          <Crosshair aria-hidden="true" className="h-3.5 w-3.5" />
+          {t('Перейти к точке останова')}
+        </button>
+      )}
 
       {/* Right: Technical Metrics */}
       <div className="flex items-center gap-2 font-mono text-[11px]">

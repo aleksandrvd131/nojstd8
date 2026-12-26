@@ -43,18 +43,22 @@ export const ALPHABET_PRESETS: Record<
   },
 };
 
+function mapTapeSymbols(tape: SparseTape, mapSymbol: (symbol: string) => string): SparseTape {
+  return Object.fromEntries(
+    Object.entries(tape).map(([position, symbol]) => [position, mapSymbol(symbol)])
+  );
+}
+
 // Apply the rename to current inputs, including tests edited since the last graph change.
 export function renameProjectInputs(project: ProjectSession, { from, to }: SymbolRename) {
   const rename = (symbol: string) => (symbol === from ? to : symbol);
   const renameTape = (word: string) =>
     tokenizeTapeInput(word, project.alphabet).map(rename).join('');
-  const initialTape: Record<number, string> = {};
-  for (const [pos, val] of Object.entries(project.initialTape)) {
-    initialTape[Number(pos)] = rename(val);
-  }
+  const initialTape = mapTapeSymbols(project.initialTape, rename);
   const testCases = project.testCases.map((tc) => ({
     ...tc,
     inputTape: renameTape(tc.inputTape),
+    inputTapeSnapshot: tc.inputTapeSnapshot && mapTapeSymbols(tc.inputTapeSnapshot, rename),
     expectedTape: tc.expectedTape === undefined ? undefined : renameTape(tc.expectedTape),
   }));
   return { initialTape, testCases };
@@ -69,8 +73,7 @@ function replaceSymbol(
   historyRename?: SymbolRename
 ) {
   const swap = (symbol: string) => (symbol === oldSymbol ? newSymbol : symbol);
-  const swapTape = (tape: SparseTape): SparseTape =>
-    Object.fromEntries(Object.entries(tape).map(([position, symbol]) => [position, swap(symbol)]));
+  const swapTape = (tape: SparseTape): SparseTape => mapTapeSymbols(tape, swap);
   const swapWriteNode = (node: TuringNode): TuringNode => {
     const { data } = node;
     if (data.opType !== 'WRITE_SYM' || data.symbolToWrite !== oldSymbol) return node;
@@ -120,9 +123,8 @@ function replaceSymbol(
       testCases: prev.testCases.map((test) => ({
         ...test,
         inputTape: swapTapeText(test.inputTape),
+        inputTapeSnapshot: test.inputTapeSnapshot && swapTape(test.inputTapeSnapshot),
         expectedTape: test.expectedTape === undefined ? undefined : swapTapeText(test.expectedTape),
-        lastActualTape:
-          test.lastActualTape === undefined ? undefined : swapTapeText(test.lastActualTape),
       })),
     };
   });

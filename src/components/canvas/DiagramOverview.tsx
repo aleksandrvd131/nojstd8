@@ -4,6 +4,7 @@ import {
   getViewportForBounds,
   useStoreApi,
   type NodePositionChange,
+  type Rect,
   type XYPosition,
 } from '@xyflow/react';
 import { getRootExecutionEdgeId, getRootExecutionNodeId } from '../../engine/simulator';
@@ -54,6 +55,7 @@ export const DiagramOverview = memo(function DiagramOverview({
 }: Props) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const mapOutlineRef = useRef<SVGRectElement>(null);
   const flow = useStoreApi();
   const requestDraw = useRef<() => void>();
   const dragRef = useRef(drag);
@@ -105,10 +107,12 @@ export const DiagramOverview = memo(function DiagramOverview({
         }
       }
     const cardsByColor = new Map<string, Path2D>();
+    const breakpointCards: Rect[] = [];
     const labels: { text: string; x: number; y: number; width: number }[] = [];
     for (const [id, box] of scene.cards) {
       if (!mini && detailedNodes?.has(id)) continue;
       const { data } = box.node;
+      if (data.breakpoint === true) breakpointCards.push(box);
       const color =
         !mini && box.node.selected
           ? dark
@@ -138,6 +142,7 @@ export const DiagramOverview = memo(function DiagramOverview({
       }
     }
     let frame: number | null = null;
+    let mapDrawnAtDpr: number | undefined;
     const draw = () => {
       frame = null;
       const {
@@ -148,8 +153,20 @@ export const DiagramOverview = memo(function DiagramOverview({
       const width = mini ? MAP_WIDTH : viewportWidth;
       const height = mini ? MAP_HEIGHT : viewportHeight;
       if (!width || !height) return;
-      const runtime = useTuringStore.getState().runtime;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const outline = mapOutlineRef.current;
+      if (mini && mapViewport && outline) {
+        const scale = mapViewport.zoom / zoom;
+        outline.setAttribute('x', String(mapViewport.x - x * scale));
+        outline.setAttribute('y', String(mapViewport.y - y * scale));
+        outline.setAttribute('width', String(viewportWidth * scale));
+        outline.setAttribute('height', String(viewportHeight * scale));
+        // Panning and zooming move only the outline. Keep the map bitmap until
+        // the scene, theme, or device pixel ratio changes.
+        if (dpr === mapDrawnAtDpr) return;
+        mapDrawnAtDpr = dpr;
+      }
+      const runtime = useTuringStore.getState().runtime;
       const pixelsX = Math.ceil(width * dpr),
         pixelsY = Math.ceil(height * dpr);
       if (element.width !== pixelsX) element.width = pixelsX;
@@ -211,15 +228,7 @@ export const DiagramOverview = memo(function DiagramOverview({
         context.fillStyle = color;
         context.fill(path);
       }
-      if (mini && mapViewport) {
-        const viewX = -x / zoom,
-          viewY = -y / zoom;
-        const viewWidth = viewportWidth / zoom,
-          viewHeight = viewportHeight / zoom;
-        context.strokeStyle = dark ? '#fafafa' : '#27272a';
-        context.lineWidth = 1.25 / mapViewport.zoom;
-        context.strokeRect(viewX, viewY, viewWidth, viewHeight);
-      } else {
+      if (!mini) {
         const activeId = tracksRootExecution
           ? getRootExecutionNodeId(runtime)
           : executionRef.current?.nodeId;
@@ -241,6 +250,19 @@ export const DiagramOverview = memo(function DiagramOverview({
             }
           }
         }
+      }
+      if (breakpointCards.length) {
+        const scale = mini && mapViewport ? mapViewport.zoom : zoom;
+        context.beginPath();
+        for (const box of breakpointCards) {
+          const radius = Math.min(3 / scale, box.width / 4, box.height / 4);
+          const markerX = box.x + box.width - 2 * radius;
+          const markerY = box.y + 2 * radius;
+          context.moveTo(markerX + radius, markerY);
+          context.arc(markerX, markerY, radius, 0, 2 * Math.PI);
+        }
+        context.fillStyle = '#ef4444';
+        context.fill();
       }
     };
     const schedule = () => {
@@ -273,7 +295,7 @@ export const DiagramOverview = memo(function DiagramOverview({
     };
   }, [dark, detailedEdges, detailedNodes, flow, mapViewport, mini, scene, tracksRootExecution]);
 
-  const startMapDrag = (event: PointerEvent<HTMLCanvasElement>) => {
+  const startMapDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !mapViewport || mapDrag.current) return;
     event.preventDefault();
     const {
@@ -291,7 +313,7 @@ export const DiagramOverview = memo(function DiagramOverview({
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const dragMap = (event: PointerEvent<HTMLCanvasElement>) => {
+  const dragMap = (event: PointerEvent<HTMLDivElement>) => {
     const gesture = mapDrag.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     const dx = event.clientX - gesture.start.x;
@@ -304,7 +326,7 @@ export const DiagramOverview = memo(function DiagramOverview({
     });
   };
 
-  const endMapDrag = (event: PointerEvent<HTMLCanvasElement>) => {
+  const endMapDrag = (event: PointerEvent<HTMLDivElement>) => {
     const gesture = mapDrag.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;
     dragMap(event);
@@ -319,8 +341,7 @@ export const DiagramOverview = memo(function DiagramOverview({
   };
 
   return mini ? (
-    <canvas
-      ref={canvasRef}
+    <div
       role="img"
       aria-label={t('Мини-карта')}
       style={{ width: MAP_WIDTH, height: MAP_HEIGHT }}
@@ -331,8 +352,20 @@ export const DiagramOverview = memo(function DiagramOverview({
         if (mapDrag.current?.pointerId === event.pointerId) mapDrag.current = undefined;
       }}
       onClick={(event) => event.stopPropagation()}
-      className="react-flow__minimap nopan absolute bottom-4 right-4 z-[5] box-content touch-none cursor-grab rounded-md border border-zinc-300 bg-white/95 shadow-sm active:cursor-grabbing dark:border-zinc-700 dark:bg-zinc-900/95"
-    />
+      className="react-flow__minimap nopan absolute bottom-4 right-4 z-[5] box-content touch-none cursor-grab overflow-hidden rounded-md border border-zinc-300 bg-white/95 shadow-sm active:cursor-grabbing dark:border-zinc-700 dark:bg-zinc-900/95"
+    >
+      <canvas ref={canvasRef} aria-hidden="true" className="block h-full w-full" />
+      {mapViewport && (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+          <rect
+            ref={mapOutlineRef}
+            fill="none"
+            strokeWidth={1.25}
+            className="stroke-zinc-800 dark:stroke-zinc-50"
+          />
+        </svg>
+      )}
+    </div>
   ) : (
     <canvas
       ref={canvasRef}

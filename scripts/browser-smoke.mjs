@@ -1,22 +1,9 @@
-// Start Firefox with remote debugging as described in CHECKLIST_ROADMAP.md.
+// Start Firefox with remote debugging as described in docs/PERFORMANCE_TESTING.md.
 // WebDriver BiDi uses a disposable browser context, never the default profile's storage.
-import { once } from 'node:events';
+import { connectFirefox } from './firefox-bidi.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:5173/';
-const socket = new WebSocket('ws://127.0.0.1:9229/session');
-await once(socket, 'open');
-let sequence = 0;
-async function command(method, params = {}) {
-  const id = ++sequence;
-  socket.send(JSON.stringify({ id, method, params }));
-  for (;;) {
-    const [event] = await once(socket, 'message', { signal: AbortSignal.timeout(15000) });
-    const response = JSON.parse(event.data);
-    if (response.id !== id) continue;
-    if (response.type !== 'success') throw new Error(response.message);
-    return response.result;
-  }
-}
+const { command, close } = await connectFirefox();
 
 let userContext;
 try {
@@ -46,7 +33,8 @@ try {
   })`);
   const click = async (text) => {
     const button = `[...document.querySelectorAll('button')].find(b =>
-      b.title.startsWith(${JSON.stringify(text)}) || b.innerText.trim() === ${JSON.stringify(text)})`;
+      b.title.startsWith(${JSON.stringify(text)}) || b.innerText.trim() === ${JSON.stringify(text)} ||
+      b.getAttribute('aria-label') === ${JSON.stringify(text)})`;
     await waitFor(button);
     await evaluate(`${button}.click()`);
   };
@@ -116,16 +104,66 @@ try {
   context = await openTab();
   await command('browsingContext.navigate', { context, url, wait: 'complete' });
   await waitFor(`${nodes} === 2 && document.body.innerText.includes('Новая ВТМ-схема')`);
+
+  const labels = {
+    en: { settings: 'Settings', close: 'Close settings', dark: 'Dark', light: 'Light' },
+    ru: { settings: 'Настройки', close: 'Закрыть настройки', dark: 'Тёмная', light: 'Светлая' },
+  };
+  const setAppearance = async (language, theme) => {
+    const current = await evaluate('document.documentElement.lang');
+    await click(labels[current].settings);
+    const languageSelect = `document.querySelector('select:has(option[lang="en"])')`;
+    await waitFor(languageSelect);
+    await evaluate(`(() => {
+      const select = ${languageSelect};
+      select.value = ${JSON.stringify(language)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await waitFor(`document.documentElement.lang === ${JSON.stringify(language)}`);
+    await click(labels[language][theme]);
+    await waitFor(`document.documentElement.classList.contains('dark') === ${theme === 'dark'}`);
+    await click(labels[language].close);
+  };
+  const setHeadField = async (placeholder, value) => {
+    await evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(`input[placeholder="${placeholder}"]`)});
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  };
+  await setAppearance('ru', 'light');
+  await click('Быстрый запуск');
+  await click('Сохранить как тест');
+  await setHeadField('Любая позиция', '1');
+  await click('Добавить тест в набор');
+  await click('Запустить все тесты');
+  await waitFor(`document.body.innerText.includes('Фактическая позиция: 0')`);
+  await key('\uE00C');
+  for (const [language, theme] of [
+    ['ru', 'dark'],
+    ['en', 'dark'],
+    ['en', 'light'],
+  ]) {
+    await setAppearance(language, theme);
+    await click(language === 'en' ? 'Tests' : 'Тесты');
+    const result = language === 'en' ? 'Actual position: 0' : 'Фактическая позиция: 0';
+    await waitFor(`document.body.innerText.includes(${JSON.stringify(result)})`);
+    await key('\uE00C');
+  }
+  await command('browsingContext.reload', { context, wait: 'complete' });
+  await click('Tests');
+  await waitFor(`document.body.innerText.includes('Tape snapshot') &&
+    document.body.innerText.includes('Actual position: 0')`);
   // Close normally so Firefox runs the unload handlers before removing the storage context.
   await command('browsingContext.close', { context, promptUnload: true });
   console.log(
-    'Firefox smoke passed: execution, rewind, project creation, edit, undo/redo, reload, tab close and reopen.'
+    'Firefox smoke passed: execution, editing, persistence, and captured-tape tests in both languages and themes.'
   );
 } finally {
   try {
     if (userContext) await command('browser.removeUserContext', { userContext });
     await command('session.end');
   } finally {
-    socket.close();
+    close();
   }
 }

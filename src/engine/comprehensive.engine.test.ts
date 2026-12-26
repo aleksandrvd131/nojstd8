@@ -370,6 +370,11 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     const res = runTestCase(mainProj, tc);
     expect(res.status).toBe('passed');
     expect(res.lastActualTape).toBe('##');
+    const mismatch = runTestCase(mainProj, { ...tc, inputTape: '#0', expectedTape: '0#' });
+    expect(mismatch.lastOutputMismatch).toEqual({
+      tapePosition: 0,
+      writer: { nodeId: 'sm_w', subMachineId: 'sub_inc', step: 4 },
+    });
 
     // Conditional outgoing edges on COMPLEX_MACHINE must branch on the symbol AFTER submachine finishes
     const branchProj = makeProject({
@@ -532,6 +537,17 @@ describe('simulator — tokenization, stepping, repeat, submachines, cycle detec
     expect(mismatchRes.status).toBe('failed');
     expect(mismatchRes.errorMessage).toContain('Ожидалась лента');
     expect(mismatchRes.errorMessage).toContain('Ожидалась позиция головки');
+
+    const wideTape = {
+      id: 'tc4',
+      name: 'Wide snapshot',
+      inputTape: '',
+      inputTapeSnapshot: { 0: '1', 10_000_000: '1' },
+    };
+    expect(runTestCase(mismatchProj, wideTape).status).toBe('passed');
+    const wideAssertion = runTestCase(mismatchProj, { ...wideTape, expectedTape: '01' });
+    expect(wideAssertion).toMatchObject({ status: 'failed', lastActualTape: undefined });
+    expect(wideAssertion.errorMessage).toContain('1000000');
   });
 });
 

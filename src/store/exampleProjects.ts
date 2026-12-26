@@ -7,6 +7,7 @@ import {
   getImportedSubMachineSourceVersion,
 } from './slices/subMachineImport';
 import type { ProjectSession } from '../types/turing';
+import { markStaleTestResults } from './testResults';
 import binaryCopy from './examples/binary-copy.json?raw';
 import normalizedIncrement from './examples/normalized-increment.json?raw';
 
@@ -76,7 +77,7 @@ export function refreshBundledNormalizedIncrement(projects: ProjectSession[]): P
     (machine) => machine.id !== imported.id && !machine.id.startsWith(dependencyPrefix)
   );
   const subMachines = [...retained, refreshed.sourceMachine, ...refreshed.dependencies];
-  const updated = {
+  const updated = markStaleTestResults(target, {
     ...target,
     subMachines,
     rules4: compileOperationalDiagramTo4Tuples(
@@ -86,6 +87,6 @@ export function refreshBundledNormalizedIncrement(projects: ProjectSession[]): P
       subMachines
     ),
     updatedAt: Date.now(),
-  };
+  });
   return projects.map((project, index) => (index === targetIndex ? updated : project));
 }

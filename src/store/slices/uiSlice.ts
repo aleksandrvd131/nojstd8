@@ -7,6 +7,7 @@ export const DEFAULT_COSMETIC_SETTINGS: {
   showMiniMap: boolean;
   showCanvasControls: boolean;
   canvasBackground: CanvasBackgroundVariant;
+  newYearAppearance: boolean;
 } = {
   theme: 'dark',
   hideEdgeRules: false,
@@ -14,6 +15,7 @@ export const DEFAULT_COSMETIC_SETTINGS: {
   showMiniMap: true,
   showCanvasControls: true,
   canvasBackground: 'dots',
+  newYearAppearance: true,
 };
 
 export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
@@ -63,5 +65,6 @@ export const createUiSlice: SliceCreator<UiSlice> = (set) => ({
   setShowMiniMap: (show) => set({ showMiniMap: show }),
   setShowCanvasControls: (show) => set({ showCanvasControls: show }),
   setCanvasBackground: (canvasBackground) => set({ canvasBackground }),
+  setNewYearAppearance: (newYearAppearance) => set({ newYearAppearance }),
   resetCosmeticSettings: () => set({ ...DEFAULT_COSMETIC_SETTINGS }),
 });

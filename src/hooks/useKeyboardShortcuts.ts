@@ -94,13 +94,7 @@ export function handleDebuggerKeyboardShortcut(
   if (inExecutionView && e.key !== 'Escape') return false;
 
   // During playback, only the dedicated playback keys should affect the workspace.
-  if (playbackActive) {
-    if (!isEditingText && !hasBlockingOverlay && e.code === 'Space') {
-      e.preventDefault();
-      return true;
-    }
-    return false;
-  }
+  if (playbackActive) return false;
 
   if (
     store.keyboardShortcutsEnabled &&
@@ -158,7 +152,7 @@ export function handleDebuggerKeyboardShortcut(
   }
 
   // Editor Undo / Redo: Ctrl+Z / Cmd+Z, Ctrl+Shift+Z / Cmd+Shift+Z, Ctrl+Y
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !hasBlockingOverlay && !inInspectorDropdown) {
     if (e.code === 'KeyZ') {
       e.preventDefault();
       if (e.shiftKey) {
@@ -218,17 +212,6 @@ export function handleDebuggerKeyboardShortcut(
     e.preventDefault();
     store.setHeadPosition(store.runtime.headPosition + tapeDirection);
     document.querySelector<HTMLElement>(tapeStripSelector)?.focus({ preventScroll: true });
-    return true;
-  }
-
-  // Space: Step forward (Shift+Space: Step back)
-  if (e.code === 'Space') {
-    e.preventDefault();
-    if (e.shiftKey) {
-      store.stepBack();
-    } else {
-      store.stepForward();
-    }
     return true;
   }
 

@@ -1,8 +1,13 @@
-import { ProjectSession, VTM_PROJECT_FORMAT } from '../../types/turing';
+import {
+  DEFAULT_INPUT_HEAD_POSITION,
+  ProjectSession,
+  VTM_PROJECT_FORMAT,
+} from '../../types/turing';
 import { initRuntimeState } from '../../engine/simulator';
 import { compileVTMCode } from '../../engine/transpiler';
 import { exportDiagramAsImage, ExportImageOptions } from '../../utils/exportImage';
 import { EXAMPLE_PROJECTS } from '../exampleProjects';
+import { markStaleTestResults } from '../testResults';
 import { ProjectSlice, SliceCreator } from '../types';
 
 export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
@@ -18,7 +23,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
     const { activeProjectId, projects } = get();
     const updatedProjects = projects.map((p) => {
       if (p.id === activeProjectId) {
-        const updated = updater(p);
+        const updated = markStaleTestResults(p, updater(p));
         return { ...updated, updatedAt: Date.now() };
       }
       return p;
@@ -72,6 +77,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       subMachines: [],
       initialTape: {},
       initialHeadPosition: 0,
+      inputHeadPosition: DEFAULT_INPUT_HEAD_POSITION,
       testCases: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -206,6 +212,7 @@ export const createProjectSlice: SliceCreator<ProjectSlice> = (set, get) => ({
       })),
       initialTape: {},
       initialHeadPosition: 0,
+      inputHeadPosition: DEFAULT_INPUT_HEAD_POSITION,
       testCases: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),

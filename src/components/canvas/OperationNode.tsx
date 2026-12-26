@@ -141,10 +141,23 @@ export const OperationNodeCard = memo(({ id, nodeData, selected }: OperationNode
       )}
     >
       {id !== undefined && <NodePorts id={id} readOnly={execution !== null} />}
+      {nodeData.breakpoint === true && (
+        <span
+          role="img"
+          aria-label={t('Точка останова')}
+          title={t('Точка останова')}
+          className="absolute right-1.5 top-1.5 z-10 h-2.5 w-2.5 rounded-full bg-red-500"
+        />
+      )}
       <div data-canvas-node-content="" className="flex items-center gap-1">
         <div className="flex-shrink-0">{badge.icon}</div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-0.5">
+          <div
+            className={clsx(
+              'flex items-center justify-between gap-0.5',
+              nodeData.breakpoint === true && 'pr-3'
+            )}
+          >
             <span
               title={nodeData.label || badge.label}
               className="font-mono text-xs font-bold truncate text-zinc-900 dark:text-zinc-100"

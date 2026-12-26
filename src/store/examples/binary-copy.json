@@ -1231,6 +1231,7 @@
     "3": "1"
   },
   "initialHeadPosition": 0,
+  "inputHeadPosition": "after-input",
   "testCases": [],
   "createdAt": 1795522090410,
   "updatedAt": 1796154955569

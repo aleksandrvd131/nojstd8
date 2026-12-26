@@ -5,6 +5,7 @@ import {
   Boxes,
   ChevronsLeft,
   ChevronsRight,
+  Circle,
   Code2,
   Link2,
   PenTool,
@@ -27,7 +28,10 @@ export interface CanvasContextMenuState {
 interface CanvasContextMenuProps {
   menu: CanvasContextMenuState;
   firstAlphabetSymbol: string;
+  hasBreakpoint: boolean;
+  breakpointDisabled: boolean;
   onClose: () => void;
+  onToggleBreakpoint: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
   onOpenCodeAtContextMenu: () => void;
   onOpenCodeAttachedToNode: () => void;
@@ -48,11 +52,13 @@ const buttonColors = {
 function MenuButton({
   icon: Icon,
   color = 'neutral',
+  disabled = false,
   onClick,
   children,
 }: {
   icon: LucideIcon;
   color?: keyof typeof buttonColors;
+  disabled?: boolean;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -60,7 +66,8 @@ function MenuButton({
     <button
       type="button"
       onClick={onClick}
-      className={`mx-1.5 my-1 flex items-center gap-1.5 rounded border px-2 py-1 text-left font-medium ${buttonColors[color]}`}
+      disabled={disabled}
+      className={`mx-1.5 my-1 flex items-center gap-1.5 rounded border px-2 py-1 text-left font-medium disabled:opacity-50 ${buttonColors[color]}`}
     >
       <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
       {children}
@@ -73,7 +80,10 @@ const menuSeparator = 'my-1 h-px bg-zinc-200 dark:bg-zinc-800';
 export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
   menu,
   firstAlphabetSymbol,
+  hasBreakpoint,
+  breakpointDisabled,
   onClose,
+  onToggleBreakpoint,
   onDeleteNode,
   onOpenCodeAtContextMenu,
   onOpenCodeAttachedToNode,
@@ -115,6 +125,13 @@ export const CanvasContextMenu: React.FC<CanvasContextMenuProps> = ({
             <div className="px-3 py-1 text-[10px] uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
               {t('Узел')}
             </div>
+            <MenuButton
+              icon={Circle}
+              disabled={breakpointDisabled}
+              onClick={() => onToggleBreakpoint(menu.nodeId!)}
+            >
+              {t(hasBreakpoint ? 'Снять точку останова' : 'Поставить точку останова')}
+            </MenuButton>
             <MenuButton icon={Trash2} color="red" onClick={() => onDeleteNode(menu.nodeId!)}>
               {t('Удалить узел')}
             </MenuButton>

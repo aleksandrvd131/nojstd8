@@ -58,6 +58,7 @@ export interface OperationNodeData extends Record<string, unknown> {
   repeatCount?: number;
   description?: string;
   isCurrent?: boolean;
+  breakpoint?: boolean;
 }
 
 export type TuringNode = Node<OperationNodeData>;
@@ -97,15 +98,24 @@ export interface TestCase {
   id: string;
   name: string;
   inputTape: string;
+  inputTapeSnapshot?: SparseTape;
   initialHeadPos?: number;
   expectedTape?: string;
   expectedHeadPos?: number;
   lastActualTape?: string;
   lastActualHeadPos?: number;
+  lastOutputMismatch?: { tapePosition: number; writer?: TapeWriter };
   lastStepsCount?: number;
   status?: 'idle' | 'passed' | 'failed' | 'error';
+  resultStale?: boolean;
   errorMessage?: string;
   outputNormalizationWarning?: string;
+}
+
+export interface TapeWriter {
+  nodeId: string;
+  subMachineId?: string;
+  step: number;
 }
 
 export type SparseTape = Record<number, string>;
@@ -167,6 +177,15 @@ export interface RuntimeStats {
   currentSymbol: string;
 }
 
+export const INPUT_HEAD_POSITIONS = [
+  'before-input',
+  'first-symbol',
+  'last-symbol',
+  'after-input',
+] as const;
+export type InputHeadPosition = (typeof INPUT_HEAD_POSITIONS)[number];
+export const DEFAULT_INPUT_HEAD_POSITION: InputHeadPosition = 'after-input';
+
 export interface ProjectSession extends ProjectFormat {
   id: string;
   name: string;
@@ -179,6 +198,7 @@ export interface ProjectSession extends ProjectFormat {
   initialTape: SparseTape;
   initialHeadPosition: number;
   initialHeadPositionExplicit?: boolean;
+  inputHeadPosition?: InputHeadPosition;
   testCases: TestCase[];
   createdAt: number;
   updatedAt: number;

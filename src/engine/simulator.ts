@@ -6,7 +6,9 @@ import {
   CallStackFrame,
   SparseTape,
   TestCase,
+  TapeWriter,
   AlphabetConfig,
+  InputHeadPosition,
   operationRepeatCount,
   TuringEdge,
   TuringNode,
@@ -35,8 +37,57 @@ export function tokenizeTapeInput(word: string, alphabet: AlphabetConfig): strin
   return tokens;
 }
 
+export function getInputHeadOffset(length: number, position?: InputHeadPosition): number {
+  if (length === 0) return 0;
+  switch (position) {
+    case 'before-input':
+      return -1;
+    case 'first-symbol':
+      return 0;
+    case 'last-symbol':
+      return length - 1;
+    default:
+      return length;
+  }
+}
+
+export function getTestHeadOverride(
+  project: ProjectSession,
+  testCase: Pick<TestCase, 'initialHeadPos'>
+): number | undefined {
+  // Tests in projects saved before this setting started at cell zero.
+  return testCase.initialHeadPos ?? (project.inputHeadPosition === undefined ? 0 : undefined);
+}
+
+function getSnapshotHeadPosition(
+  tape: SparseTape,
+  blank: string,
+  position: InputHeadPosition | undefined
+): number {
+  let first = Infinity;
+  let last = -Infinity;
+  for (const [key, symbol] of Object.entries(tape)) {
+    if (symbol === blank) continue;
+    const cell = Number(key);
+    first = Math.min(first, cell);
+    last = Math.max(last, cell);
+  }
+  if (first === Infinity) return 0;
+  switch (position) {
+    case 'before-input':
+      return first - 1;
+    case 'first-symbol':
+      return first;
+    case 'last-symbol':
+      return last;
+    default:
+      return last + 1;
+  }
+}
+
 const MAX_CYCLE_WINDOW = 256;
 const MAX_SEARCH_CELLS = 100000;
+const MAX_TEST_OUTPUT_CELLS = 1_000_000;
 export const MAX_CALL_STACK_DEPTH = 64;
 const visitedSetCache = new WeakMap<number[], Set<number>>();
 const tapeEncodings = new WeakMap<SparseTape, { blank: string; encoded: string }>();
@@ -136,6 +187,7 @@ export interface RuntimeState {
   status: 'idle' | 'running' | 'paused' | 'halted' | 'error';
   statusMessage?: string;
   haltReason?: 'finish' | 'no-transition';
+  breakpointHit?: boolean;
   outputNormalizationWarning?: string;
   activeEdgeId?: string;
   activeRuleId?: string;
@@ -147,6 +199,22 @@ export function getRootExecutionNodeId(state: RuntimeState): string {
 
 export function getRootExecutionEdgeId(state: RuntimeState): string | undefined {
   return state.callStack.length ? undefined : state.activeEdgeId;
+}
+
+export function pauseAtBreakpoint(project: ProjectSession, state: RuntimeState): RuntimeState {
+  if (state.status === 'halted' || state.status === 'error') return state;
+  const frame = state.callStack[state.callStack.length - 1];
+  const machine = frame
+    ? findById(project.subMachines, subMachineIndexes, frame.subMachineId)
+    : project;
+  const node = machine && findById(machine.nodes, nodeIndexes, state.currentNodeId);
+  if (node?.data.breakpoint !== true) return state;
+  return {
+    ...state,
+    status: 'paused',
+    breakpointHit: true,
+    statusMessage: `Пауза перед узлом «${node.data.label || node.id}».`,
+  };
 }
 
 function getRightmostNonBlankPosition(tape: SparseTape, blank: string): number | undefined {
@@ -209,29 +277,36 @@ function getOutputNormalizationWarning(
 
 export function initRuntimeState(
   session: ProjectSession,
-  customInputString?: string,
+  customInput?: string | SparseTape,
   customHeadPos?: number
 ): RuntimeState {
   const tokens =
-    customInputString === undefined
-      ? undefined
-      : tokenizeTapeInput(customInputString, session.alphabet);
-  const initialTape: SparseTape = tokens ? {} : { ...session.initialTape };
+    typeof customInput === 'string' ? tokenizeTapeInput(customInput, session.alphabet) : undefined;
+  const snapshot = typeof customInput === 'object' ? customInput : undefined;
+  const initialTape: SparseTape = tokens ? {} : { ...(snapshot ?? session.initialTape) };
   tokens?.forEach((symbol, index) => {
     initialTape[index] = symbol;
   });
-  const rightmost = tokens
-    ? undefined
-    : getRightmostNonBlankPosition(initialTape, session.alphabet.blankSymbol);
-  const defaultHeadPosition = rightmost === undefined ? 0 : rightmost + 1;
-  const headPosition =
-    customHeadPos !== undefined
-      ? customHeadPos
-      : tokens
-        ? tokens.length
-        : session.initialHeadPositionExplicit || session.initialHeadPosition !== 0
-          ? (session.initialHeadPosition ?? defaultHeadPosition)
-          : defaultHeadPosition;
+  let headPosition = customHeadPos;
+  if (headPosition === undefined) {
+    if (tokens) {
+      headPosition = getInputHeadOffset(tokens.length, session.inputHeadPosition);
+    } else if (snapshot) {
+      headPosition = getSnapshotHeadPosition(
+        snapshot,
+        session.alphabet.blankSymbol,
+        session.inputHeadPosition
+      );
+    } else if (
+      session.initialHeadPosition != null &&
+      (session.initialHeadPositionExplicit || session.initialHeadPosition !== 0)
+    ) {
+      headPosition = session.initialHeadPosition;
+    } else {
+      const rightmost = getRightmostNonBlankPosition(initialTape, session.alphabet.blankSymbol);
+      headPosition = rightmost === undefined ? 0 : rightmost + 1;
+    }
+  }
 
   const startNode = session.nodes.find((n) => n.data.opType === 'START');
   const startNodeId = startNode ? startNode.id : session.nodes[0]?.id || '';
@@ -260,11 +335,12 @@ export function stepMachine(session: ProjectSession, state: RuntimeState): Runti
 function advanceMachine(
   session: ProjectSession,
   state: RuntimeState,
-  recordHistory: boolean
+  recordHistory: boolean,
+  onWrite?: (position: number) => void
 ): RuntimeState {
   if (state.status === 'halted' || state.status === 'error') return state;
   const blank = session.alphabet.blankSymbol;
-  const nextState = stepMachineCore(session, state, recordHistory);
+  const nextState = stepMachineCore(session, state, recordHistory, onWrite);
   // Observing a root FINISH does not execute another operation.
   if (nextState.haltReason === 'finish') {
     if (recordHistory) {
@@ -327,13 +403,15 @@ function advanceMachine(
 function stepMachineCore(
   session: ProjectSession,
   state: RuntimeState,
-  trackVisited: boolean
+  trackVisited: boolean,
+  onWrite?: (position: number) => void
 ): RuntimeState {
   const { alphabet, nodes, edges, subMachines } = session;
   const blank = alphabet.blankSymbol;
   const currentSymbol = state.tape[state.headPosition] ?? blank;
   const next = {
     ...state,
+    breakpointHit: undefined,
     activeEdgeId: undefined,
     activeRuleId: undefined,
     lastStep: undefined,
@@ -437,6 +515,7 @@ function stepMachineCore(
 
     return {
       ...state,
+      breakpointHit: undefined,
       status: 'halted',
       haltReason: 'finish',
       statusMessage: 'Программа успешно завершена (узел FINISH).',
@@ -472,6 +551,7 @@ function stepMachineCore(
         };
       }
     } else if (opData.opType === 'WRITE_SYM') {
+      if (iteration === 0) onWrite?.(newHead);
       const symToWrite = opData.symbolToWrite ?? blank;
       if ((newTape[newHead] ?? blank) !== symToWrite) {
         newTape = { ...state.tape, [newHead]: symToWrite };
@@ -595,6 +675,7 @@ export function stepBackMachine(state: RuntimeState, steps = 1): RuntimeState {
     lastStep: previous.lastStep,
     outputNormalizationWarning: undefined,
     haltReason: undefined,
+    breakpointHit: undefined,
     status: 'paused',
     statusMessage: `Шаг назад: вернулись на такт ${previous.stepCount}.`,
   };
@@ -614,34 +695,85 @@ export function finishAtStepLimit(
   return advanceMachine(session, state, recordHistory);
 }
 
-export function runTestCase(
-  session: ProjectSession,
-  testCase: TestCase,
-  maxSteps = 10000
-): TestCase {
-  let state = initRuntimeState(session, testCase.inputTape, testCase.initialHeadPos ?? 0);
-  const inputTape = state.tape;
-  const blank = session.alphabet.blankSymbol;
-  while (state.status !== 'halted' && state.status !== 'error' && state.stepCount < maxSteps) {
-    state = advanceMachine(session, state, false);
-  }
-  if (state.stepCount >= maxSteps) state = finishAtStepLimit(session, state, false);
+export function tapeMismatchMessage(expected: string, actual: string) {
+  return `Ожидалась лента "${expected}", получено "${actual}".`;
+}
 
+function findMismatchTapePosition(
+  expected: string,
+  actual: string,
+  tape: SparseTape,
+  blank: string,
+  firstCell: number,
+  lastCell: number
+): number {
+  const expectedSymbols = expected[Symbol.iterator]();
+  let offset = 0;
+  for (const symbol of actual) {
+    if (symbol !== expectedSymbols.next().value) break;
+    offset += symbol.length;
+  }
+  for (let cell = firstCell; cell <= lastCell; cell++) {
+    offset -= (tape[cell] ?? blank).length;
+    if (offset < 0) return cell;
+  }
+  return lastCell + 1;
+}
+
+export function initTestRuntimeState(
+  project: ProjectSession,
+  test: Pick<TestCase, 'inputTape' | 'inputTapeSnapshot' | 'initialHeadPos'>
+): RuntimeState {
+  return initRuntimeState(
+    project,
+    test.inputTapeSnapshot ?? test.inputTape,
+    getTestHeadOverride(project, test)
+  );
+}
+
+export function getTestTapeOutput(tape: SparseTape, blank: string) {
   let minPos = Infinity;
   let maxPos = -Infinity;
-  for (const [key, symbol] of Object.entries(state.tape)) {
+  for (const [key, symbol] of Object.entries(tape)) {
     const position = Number(key);
     if (symbol === blank || symbol === undefined || !Number.isSafeInteger(position)) continue;
     minPos = Math.min(minPos, position);
     maxPos = Math.max(maxPos, position);
   }
+  if (maxPos - minPos >= MAX_TEST_OUTPUT_CELLS) return { minPos, maxPos, text: undefined };
+  let text = '';
+  for (let i = minPos; i <= maxPos; i++) text += tape[i] ?? blank;
+  return { minPos, maxPos, text };
+}
 
-  let actualTapeStr = '';
-  for (let i = minPos; i <= maxPos; i++) {
-    actualTapeStr += state.tape[i] ?? blank;
+export function runTestCase(
+  session: ProjectSession,
+  testCase: TestCase,
+  maxSteps = 10000
+): TestCase {
+  let state = initTestRuntimeState(session, testCase);
+  const inputTape = state.tape;
+  const blank = session.alphabet.blankSymbol;
+  const lastWriters = new Map<number, TapeWriter>();
+  const recordWrite =
+    testCase.expectedTape === undefined
+      ? undefined
+      : (position: number) => {
+          lastWriters.set(position, {
+            nodeId: state.currentNodeId,
+            subMachineId: state.callStack[state.callStack.length - 1]?.subMachineId,
+            step: state.stepCount + 1,
+          });
+        };
+  while (state.status !== 'halted' && state.status !== 'error' && state.stepCount < maxSteps) {
+    state = advanceMachine(session, state, false, recordWrite);
   }
+  if (state.stepCount >= maxSteps) state = finishAtStepLimit(session, state, false);
+
+  const { minPos, maxPos, text: actualTapeStr } = getTestTapeOutput(state.tape, blank);
 
   let passed = true;
+  let lastOutputMismatch: TestCase['lastOutputMismatch'];
   const errors: string[] = [];
 
   if (state.status === 'error') {
@@ -651,9 +783,28 @@ export function runTestCase(
     passed = false;
     errors.push(`Превышен лимит шагов (${maxSteps}). Возможно, зацикливание.`);
   } else {
-    if (testCase.expectedTape !== undefined && actualTapeStr !== testCase.expectedTape) {
+    if (actualTapeStr === undefined && testCase.expectedTape !== undefined) {
       passed = false;
-      errors.push(`Ожидалась лента "${testCase.expectedTape}", получено "${actualTapeStr}".`);
+      errors.push(`Выходная лента занимает более ${MAX_TEST_OUTPUT_CELLS} ячеек.`);
+    } else if (
+      actualTapeStr !== undefined &&
+      testCase.expectedTape !== undefined &&
+      actualTapeStr !== testCase.expectedTape
+    ) {
+      passed = false;
+      errors.push(tapeMismatchMessage(testCase.expectedTape, actualTapeStr));
+      // An entirely blank output has no physical origin to align the expected string against.
+      if (Number.isFinite(minPos)) {
+        const tapePosition = findMismatchTapePosition(
+          testCase.expectedTape,
+          actualTapeStr,
+          state.tape,
+          blank,
+          minPos,
+          maxPos
+        );
+        lastOutputMismatch = { tapePosition, writer: lastWriters.get(tapePosition) };
+      }
     }
     if (testCase.expectedHeadPos !== undefined && state.headPosition !== testCase.expectedHeadPos) {
       passed = false;
@@ -667,8 +818,10 @@ export function runTestCase(
     ...testCase,
     lastActualTape: actualTapeStr,
     lastActualHeadPos: state.headPosition,
+    lastOutputMismatch,
     lastStepsCount: state.stepCount,
     status: passed ? 'passed' : 'failed',
+    resultStale: undefined,
     errorMessage: errors.length > 0 ? errors.join(' ') : undefined,
     outputNormalizationWarning: getOutputNormalizationWarning(state, inputTape, blank),
   };

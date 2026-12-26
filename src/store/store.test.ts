@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ProjectSession } from '../types/turing';
 import { DEMO_PROJECT_3, INITIAL_PROJECTS } from './demoProjects';
-import { initRuntimeState } from '../engine/simulator';
+import { initRuntimeState, runTestCase } from '../engine/simulator';
+import type { TestRunOutput } from '../engine/testRunner.worker';
 import { exportProjectToJSON, importProjectFromJSON } from '../engine/exporter';
 import {
   createDeferredJSONStorage,
@@ -37,6 +38,7 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
   it('records the pre-drag positions when the canvas commits a group move on release', () => {
     const store = useTuringStore.getState();
     const original = store.getActiveProject().nodes;
+    const originalEdges = store.getActiveProject().edges;
     const moved = original.slice(0, 2);
     store.onNodesChange(
       moved.map((node) => ({
@@ -52,6 +54,11 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(store.getActiveProject().nodes[1].position.x).toBe(moved[1].position.x + 200);
     store.undoEditor();
     expect(store.getActiveProject().nodes).toEqual(original);
+    expect(store.getActiveProject().edges).toBe(originalEdges);
+    expect(store.getActiveProject().nodes[2]).toBe(original[2]);
+    store.redoEditor();
+    expect(store.getActiveProject().nodes[0].position.x).toBe(moved[0].position.x + 200);
+    expect(store.getActiveProject().edges).toBe(originalEdges);
   });
 
   it('reuses compiled commands for port edits and restores the correct target across undo and redo', () => {
@@ -288,6 +295,42 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(initRuntimeState(project, '1010', 0).headPosition).toBe(0);
   });
 
+  it('uses the saved input head setting for typed input and tests, with per-test overrides', () => {
+    const store = useTuringStore.getState();
+    store.createProject();
+    expect(store.getActiveProject().inputHeadPosition).toBe('after-input');
+    store.updateActiveProject((project) => ({
+      ...project,
+      alphabet: { ...project.alphabet, symbols: ['aa', 'b'] },
+    }));
+
+    store.addTestCase({ name: 'Input', inputTape: 'aab', status: 'idle' });
+    for (const [position, expectedHead] of [
+      ['before-input', -1],
+      ['first-symbol', 0],
+      ['last-symbol', 1],
+      ['after-input', 2],
+    ] as const) {
+      store.setInputHeadPosition(position);
+      store.setTapeString('aab');
+      expect(useTuringStore.getState().runtime.headPosition).toBe(expectedHead);
+
+      store.runAllTestCases();
+      const [testCase] = store.getActiveProject().testCases;
+      expect(testCase.lastActualHeadPos).toBe(expectedHead);
+      store.loadTestCaseToTape(testCase);
+      expect(useTuringStore.getState().runtime.headPosition).toBe(expectedHead);
+    }
+
+    store.setInputHeadPosition('before-input');
+    store.setTapeString('');
+    expect(useTuringStore.getState().runtime.headPosition).toBe(0);
+    store.loadTestCaseToTape({ inputTape: 'aab', initialHeadPos: 7 });
+    expect(useTuringStore.getState().runtime.headPosition).toBe(7);
+    const restored = importProjectFromJSON(exportProjectToJSON(store.getActiveProject()));
+    expect(restored.inputHeadPosition).toBe('before-input');
+  });
+
   it('starts legacy tapes after the word but preserves an explicitly saved zero position', () => {
     const project = {
       ...useTuringStore.getState().getActiveProject(),
@@ -298,6 +341,105 @@ describe('Editor Undo/Redo & Debounced Storage', () => {
     expect(initRuntimeState({ ...project, initialHeadPositionExplicit: true }).headPosition).toBe(
       0
     );
+  });
+
+  it('marks previous test results stale after transition changes but not layout edits', () => {
+    const store = useTuringStore.getState();
+    store.runAllTestCases();
+    const project = store.getActiveProject();
+    expect(project.testCases[0].status).toBe('passed');
+
+    const [node] = project.nodes;
+    const [edge] = project.edges;
+    store.onNodesChange([{ id: node.id, type: 'position', position: { x: 45, y: 80 } }]);
+    store.updateEdgeLabelOffset(edge.id, { x: 15, y: 5 });
+    store.updateNodeData(node.id, { label: 'New label' });
+    expect(store.getActiveProject().testCases).toBe(project.testCases);
+
+    store.onEdgesChange([{ type: 'remove', id: edge.id }]);
+    const changed = store.getActiveProject();
+    expect(changed.testCases[0]).toEqual({
+      ...project.testCases[0],
+      resultStale: true,
+    });
+    const restored = importProjectFromJSON(exportProjectToJSON(changed));
+    expect(restored.testCases[0].resultStale).toBe(true);
+
+    store.runSingleTestCase(project.testCases[0].id);
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      status: 'failed',
+      resultStale: undefined,
+    });
+    expect(store.getActiveProject().testCases[1].resultStale).toBe(true);
+    store.undoEditor();
+    expect(store.getActiveProject().testCases[0].resultStale).toBe(true);
+  });
+
+  it('reports test worker progress and saves only completed, current runs', () => {
+    const worker = {
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+      onmessage: null as ((event: MessageEvent<TestRunOutput>) => void) | null,
+    };
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          return worker;
+        }
+      }
+    );
+
+    const store = useTuringStore.getState();
+    const project = store.getActiveProject();
+    const run = () => useTuringStore.getState().testRun;
+    try {
+      store.runAllTestCases();
+      expect(worker.postMessage).toHaveBeenCalledWith({ project, tests: project.testCases });
+      worker.onmessage?.(new MessageEvent('message', { data: { type: 'progress', completed: 1 } }));
+      expect(run()).toEqual({ completed: 1, total: project.testCases.length });
+      store.cancelTestRun();
+      expect(run()).toBeNull();
+      expect(worker.terminate).toHaveBeenCalledTimes(1);
+      expect(store.getActiveProject().testCases).toBe(project.testCases);
+
+      store.runAllTestCases();
+      const results = project.testCases.map((test) => runTestCase(project, test));
+      worker.onmessage?.(new MessageEvent('message', { data: { type: 'done', results } }));
+      expect(run()).toBeNull();
+      expect(store.getActiveProject().testCases).toEqual(results);
+
+      const currentProject = store.getActiveProject();
+      const [selected, other] = currentProject.testCases;
+      store.runTestCases([selected.id, selected.id]);
+      expect(worker.postMessage).toHaveBeenLastCalledWith({
+        project: currentProject,
+        tests: [selected],
+      });
+      expect(run()).toEqual({ completed: 0, total: 1 });
+      store.updateTestCase(other.id, { expectedTape: '0' });
+      expect(run()).not.toBeNull();
+      const otherEdited = store.getActiveProject().testCases[1];
+      worker.onmessage?.(
+        new MessageEvent('message', {
+          data: { type: 'done', results: [runTestCase(currentProject, selected)] },
+        })
+      );
+      expect(run()).toBeNull();
+      expect(store.getActiveProject().testCases[1]).toBe(otherEdited);
+
+      store.runAllTestCases();
+      const [node] = project.nodes;
+      store.onNodesChange([{ id: node.id, type: 'position', position: { x: 45, y: 80 } }]);
+      expect(run()).not.toBeNull();
+      store.onEdgesChange([{ type: 'remove', id: project.edges[0].id }]);
+      expect(run()).toBeNull();
+      expect(worker.onmessage).toBeNull();
+      expect(store.getActiveProject().testCases[0].resultStale).toBe(true);
+    } finally {
+      store.cancelTestRun();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('resets on Escape while the tape is focused, but not under a modal', () => {

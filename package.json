@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "perf:graph": "vite-node scripts/perf-graph.ts",
+    "perf:browser": "node scripts/browser-perf.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "check:graph": "node scripts/check-graph-freshness.mjs",
     "prepare": "[ -d .git ] && git config core.hooksPath .githooks || true"

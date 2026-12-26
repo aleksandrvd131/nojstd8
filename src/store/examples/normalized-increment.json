@@ -2995,45 +2995,34 @@
   ],
   "initialTape": {},
   "initialHeadPosition": 0,
+  "inputHeadPosition": "after-input",
   "testCases": [
     {
       "name": "Тест 1",
       "inputTape": "111",
       "expectedTape": "111_1000",
-      "status": "passed",
-      "lastActualTape": "111_1000",
-      "lastActualHeadPos": 8,
-      "lastStepsCount": 53,
+      "status": "idle",
       "id": "tc_1796490536822"
     },
     {
       "name": "Тест 2",
       "inputTape": "110",
       "expectedTape": "110_111",
-      "status": "passed",
-      "lastActualTape": "110_111",
-      "lastActualHeadPos": 7,
-      "lastStepsCount": 29,
+      "status": "idle",
       "id": "tc_1796490547643"
     },
     {
       "name": "Тест 3",
       "inputTape": "1",
       "expectedTape": "1_10",
-      "status": "passed",
-      "lastActualTape": "1_10",
-      "lastActualHeadPos": 4,
-      "lastStepsCount": 27,
+      "status": "idle",
       "id": "tc_1796490551976"
     },
     {
       "name": "Тест 4",
       "inputTape": "0",
       "expectedTape": "0_1",
-      "status": "passed",
-      "lastActualTape": "0_1",
-      "lastActualHeadPos": 3,
-      "lastStepsCount": 17,
+      "status": "idle",
       "id": "tc_1796490556743"
     }
   ],

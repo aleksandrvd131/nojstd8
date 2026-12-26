@@ -63,6 +63,7 @@ export const useTuringStore = create<TuringStoreState>()(
         showMiniMap: state.showMiniMap,
         showCanvasControls: state.showCanvasControls,
         canvasBackground: state.canvasBackground,
+        newYearAppearance: state.newYearAppearance,
       }),
       merge: (persistedState, currentState) => {
         const persisted = (persistedState ?? {}) as Partial<TuringStoreState>;
@@ -113,6 +114,7 @@ export const useTuringStore = create<TuringStoreState>()(
                 'hideNodeDescriptions',
                 'showMiniMap',
                 'showCanvasControls',
+                'newYearAppearance',
               ] as const
             )
               .filter((key) => typeof persisted[key] === 'boolean')

@@ -34,6 +34,80 @@ not prove absence of overlaps or that the diagram executes correctly.
 
 ## Browser follow-up
 
+With the Vite dev server running, start Firefox with WebDriver BiDi enabled
+(`firefox --no-remote --profile <scratch-profile> --remote-debugging-port 9229`).
+Add `--headless` for unattended runs. The benchmark opens a disposable browser
+context and seeds its project through the real persistence entry point.
+
+```sh
+npm run perf:browser -- http://localhost:5173/ 64
+npm run perf:browser -- http://localhost:5173/ 1000
+npm run perf:browser -- http://localhost:5173/ 256 --dense
+```
+
+Run each case again with `--snow`. The cross-linked fixture adds two
+symbol-specific branches per non-terminal node to the regular grid's wildcard
+path. For pointer and wheel gestures the script reports p95 and worst frame
+interval at gesture start, during movement, and during the 450 ms after the
+last input. Large-diagram zoom-in cases check that full detail returns; large
+drags check that the wire preview moves during the gesture. The undo/redo
+cases replay a real move, rule edit, and four-node paste, verifying
+both sides of each edit before timing repeated undo/redo shortcuts.
+
+Use `--profile` in a separate run to count node and handle geometry reads,
+record their measured time, count the mounted cards and label portals at
+the end of each interaction, and time snapshot cloning and persistence calls.
+`--hide-labels` uses the project's existing label visibility setting to isolate
+the effect of labels. Geometry timings cover the instrumented DOM reads, not
+all React rendering, layout, or paint. Before recording editing gestures and
+history, the benchmark waits for the previous setup or edit to settle.
+
+### Firefox interaction sample
+
+Firefox 162.0.2, headless Linux on a Core Ultra 5 336H, Vite dev build.
+Each cell is **p95 / worst frame interval** in ms from one sequential run per
+configuration. The zoom below is the return from 0.19× to 0.80×. One-off start
+and settle delays can be much larger than the p95 for the whole gesture.
+
+| Fixture | Snow | Start | Movement | Settle |
+| --- | --- | ---: | ---: | ---: |
+| 64-node grid | Off | 16.1 / 16.1 | 17.1 / 17.2 | 17.1 / 17.2 |
+| 64-node grid | On | 16.1 / 16.1 | 17.1 / 17.1 | 17.1 / 17.1 |
+| 1,000-node grid | Off | 17.1 / 17.1 | 17.1 / 17.3 | 17.1 / 17.5 |
+| 1,000-node grid | On | 17.1 / 17.1 | 17.1 / 17.5 | 17.5 / 34.2 |
+| 256-node cross-linked (765 edges) | Off | 17.1 / 17.1 | 17.1 / 17.2 | 33.2 / 67.5 |
+| 256-node cross-linked (765 edges) | On | 17.1 / 17.1 | 17.2 / 17.2 | 17.1 / 65.9 |
+
+On the cross-linked fixture, drag movement and undo/redo measured:
+
+| Interaction | Snow off | Snow on |
+| --- | ---: | ---: |
+| Drag 1 node: movement | 33.2 / 50.4 | 33.2 / 50.3 |
+| Drag 4 nodes: movement | 17.1 / 17.2 | 17.1 / 17.3 |
+| Drag 128 nodes: movement | 17.1 / 17.1 | 17.1 / 17.1 |
+| Drag 128 nodes: release and settle | 33.3 / 33.3 | 17.3 / 33.2 |
+| Undo/redo a move | 17.2 / 49.2 | 33.2 / 50.2 |
+| Undo/redo a rule edit | 66.4 / 99.7 | 50.4 / 149.7 |
+| Undo/redo a four-node paste | 67.3 / 100.6 | 133.2 / 167.1 |
+
+In the initial dense zoom-in profile with snow off, movement was 17.2 / 17.3 ms
+and settle was 49.3 / 83.4 ms. Returning to detail displayed 25 cards and 121
+edge labels, with 50 node and 200 port rectangle reads. Letting React Flow's
+resize observer do the first measurement reduced the reads to 25 and 100.
+Culling offscreen label portals reduced the mounted label count to 77. The
+detailed view now restores cards, wires, and labels on separate frames while
+the overview remains visible. In separate profiled runs, hiding labels lowered
+settle from 33.5 / 83.5 ms to 17.3 / 49.5 ms, with the same node and port read
+counts. The remaining delay includes work outside the label portals.
+
+Over 16 undo/redo pairs per case, the history profile recorded 37 ms of main
+thread cloning for rule edits and 46 ms for paste. Paste triggered 1,556 port
+rectangle reads compared with 300 for rule edits and zero for moves.
+Position-only undo/redo avoids the full graph clone. Persistence is debounced,
+so its serialization and writes may land after the timed shortcut burst.
+
+### Further browser coverage
+
 With an actual browser and representative hardware, load the same scales
 into an isolated project and measure first render, pan/zoom, node drag (including
 release), selection, multi-select, copy/paste, delete, undo/redo, auto-layout,

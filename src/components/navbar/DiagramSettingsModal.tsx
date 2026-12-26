@@ -1,7 +1,8 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import React, { useCallback } from 'react';
-import { useTuringStore } from '../../store/useTuringStore';
+import { isPlaybackActive, useActiveProject, useTuringStore } from '../../store/useTuringStore';
 import { CanvasBackgroundVariant } from '../../store/types';
+import { INPUT_HEAD_POSITIONS, type InputHeadPosition } from '../../types/turing';
 import { RightDrawer } from '../sidebar/RightDrawer';
 import { X, Sun, Moon, SlidersHorizontal, RotateCcw, Grid, CircleDot, EyeOff } from 'lucide-react';
 
@@ -56,11 +57,18 @@ const BACKGROUND_OPTIONS: {
   { value: 'none', label: 'Без фона', icon: <EyeOff className="w-3.5 h-3.5" /> },
 ];
 
-/**
- * Drawer containing the diagram's appearance settings.
- */
+const inputHeadLabels: Record<InputHeadPosition, string> = {
+  'before-input': 'Пустая ячейка перед вводом',
+  'first-symbol': 'Первый символ',
+  'last-symbol': 'Последний символ',
+  'after-input': 'Пустая ячейка после ввода',
+};
+
 export const DiagramSettingsModal: React.FC = () => {
   const { language, t } = useTranslation();
+  const { inputHeadPosition } = useActiveProject();
+  const setInputHeadPosition = useTuringStore((s) => s.setInputHeadPosition);
+  const tapeLocked = useTuringStore(isPlaybackActive);
   const setLanguage = useTuringStore((s) => s.setLanguage);
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const setSettingsModalOpen = useTuringStore((s) => s.setSettingsModalOpen);
@@ -76,6 +84,8 @@ export const DiagramSettingsModal: React.FC = () => {
   const setShowCanvasControls = useTuringStore((s) => s.setShowCanvasControls);
   const canvasBackground = useTuringStore((s) => s.canvasBackground);
   const setCanvasBackground = useTuringStore((s) => s.setCanvasBackground);
+  const newYearAppearance = useTuringStore((s) => s.newYearAppearance);
+  const setNewYearAppearance = useTuringStore((s) => s.setNewYearAppearance);
   const resetCosmeticSettings = useTuringStore((s) => s.resetCosmeticSettings);
 
   const closeSettings = useCallback(() => setSettingsModalOpen(false), [setSettingsModalOpen]);
@@ -83,11 +93,7 @@ export const DiagramSettingsModal: React.FC = () => {
   if (!isSettingsModalOpen) return null;
 
   return (
-    <RightDrawer
-      id="settings-drawer"
-      label={t('Настройки оформления диаграммера')}
-      onClose={closeSettings}
-    >
+    <RightDrawer id="settings-drawer" label={t('Настройки')} onClose={closeSettings}>
       {/* Header */}
       <div className="p-5 border-b border-zinc-200 dark:border-zinc-800 flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-2.5">
@@ -95,18 +101,16 @@ export const DiagramSettingsModal: React.FC = () => {
             <SlidersHorizontal className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-              {t('Настройки оформления')}
-            </h2>
+            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{t('Настройки')}</h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t('Косметические параметры отображения диаграммера')}
+              {t('Интерфейс и параметры запуска')}
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={closeSettings}
-          aria-label={t('Закрыть настройки оформления')}
+          aria-label={t('Закрыть настройки')}
           className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
         >
           <X className="w-5 h-5" />
@@ -130,6 +134,31 @@ export const DiagramSettingsModal: React.FC = () => {
             <option value="en" lang="en">
               English
             </option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            {t('Начальная позиция головки')}
+          </span>
+          <select
+            value={inputHeadPosition ?? ''}
+            disabled={tapeLocked}
+            onChange={(event) => {
+              const position = INPUT_HEAD_POSITIONS.find((value) => value === event.target.value);
+              if (position) setInputHeadPosition(position);
+            }}
+            className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800"
+          >
+            {inputHeadPosition === undefined && (
+              <option value="" disabled>
+                {t('Как раньше: в тестах — первый символ')}
+              </option>
+            )}
+            {INPUT_HEAD_POSITIONS.map((position) => (
+              <option key={position} value={position}>
+                {t(inputHeadLabels[position])}
+              </option>
+            ))}
           </select>
         </label>
         {/* Theme selector */}
@@ -195,6 +224,12 @@ export const DiagramSettingsModal: React.FC = () => {
         {/* Toggles */}
         <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border-t border-zinc-100 dark:border-zinc-800 pt-1">
           <SettingSwitchRow
+            label={t('Новогоднее оформление')}
+            description={t('Значок 2027 и снежинки на фоне холста')}
+            checked={newYearAppearance}
+            onChange={setNewYearAppearance}
+          />
+          <SettingSwitchRow
             label={t('Скрывать правила переходов')}
             description={t('Показывать условия на рёбрах только при выборе перехода')}
             checked={hideEdgeRules}
@@ -229,7 +264,7 @@ export const DiagramSettingsModal: React.FC = () => {
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>{t('Сбросить')}</span>
+          <span>{t('Сбросить оформление')}</span>
         </button>
         <button
           type="button"

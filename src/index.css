@@ -109,6 +109,10 @@
   border-color: transparent;
 }
 
+[data-viewport-preview] .react-flow__viewport {
+  opacity: 0;
+}
+
 /* Keep card dimensions and port positions stable when overview detail changes. */
 [data-compact-canvas]
   .react-flow__node:not(.selected)

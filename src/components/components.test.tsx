@@ -6,6 +6,7 @@ import {
   screen,
   createEvent,
   fireEvent,
+  waitFor,
   act,
   within,
 } from '@testing-library/react';
@@ -69,6 +70,7 @@ function resetStore(projectId = INITIAL_PROJECTS[0].id) {
     showMiniMap: true,
     showCanvasControls: true,
     canvasBackground: 'dots',
+    newYearAppearance: true,
   });
 }
 
@@ -273,19 +275,107 @@ describe('React UI Components', () => {
     }
   );
 
-  it('only offers Delete node and Attach code in a node context menu', () => {
+  it('toggles a node breakpoint from the context menu and displays its marker', () => {
     const store = useTuringStore.getState();
     const [node] = store.getActiveProject().nodes;
     render(<TuringCanvas />);
 
-    fireEvent.contextMenu(screen.getByTestId(`rf__node-${node.id}`));
-    const remove = screen.getByRole('button', { name: 'Удалить узел' });
-    expect(within(remove.parentElement!).getAllByRole('button')).toEqual([
-      remove,
-      screen.getByRole('button', { name: 'Присоединить код к узлу…' }),
-    ]);
-    fireEvent.click(remove);
+    const nodeCard = screen.getByTestId(`rf__node-${node.id}`);
+    fireEvent.contextMenu(nodeCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Поставить точку останова' }));
+    expect(within(nodeCard).getByTitle('Точка останова')).toBeInTheDocument();
+    expect(store.getActiveProject().nodes.find(({ id }) => id === node.id)?.data.breakpoint).toBe(
+      true
+    );
+
+    fireEvent.contextMenu(nodeCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Снять точку останова' }));
+    expect(within(nodeCard).queryByTitle('Точка останова')).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(nodeCard);
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить узел' }));
     expect(store.getActiveProject().nodes.some(({ id }) => id === node.id)).toBe(false);
+  });
+
+  it('finds and removes main diagram and submachine breakpoints from Debug', () => {
+    const store = useTuringStore.getState();
+    const root = store.getActiveProject();
+    const [start] = root.nodes;
+    const markedStart = { ...start, data: { ...start.data, breakpoint: true } };
+    const calledStart = { ...start, data: { ...markedStart.data, label: 'Nested entry' } };
+    store.updateActiveProject((project) => ({
+      ...project,
+      nodes: [markedStart, ...project.nodes.slice(1)],
+      subMachines: [{ id: 'nested', name: 'Nested machine', nodes: [calledStart], edges: [] }],
+    }));
+    render(<App />);
+    const debug = screen.getByRole('button', { name: /^Debug\./ });
+    const debugPanel = () => within(screen.getByRole('dialog', { name: 'Debug и Тесты' }));
+
+    fireEvent.click(debug);
+    const jump = vi.fn();
+    window.addEventListener('diagram-focus-node', jump, { once: true });
+    fireEvent.click(debugPanel().getByRole('button', { name: start.data.label }));
+    expect(jump).toHaveBeenCalledWith(expect.objectContaining({ detail: start.id }));
+
+    fireEvent.click(debug);
+    fireEvent.click(debugPanel().getByRole('button', { name: 'Nested entry' }));
+    const preview = within(screen.getByRole('complementary', { name: 'Просмотр точки останова' }));
+    expect(preview.getByText('Nested entry')).toBeInTheDocument();
+
+    fireEvent.click(debug);
+    fireEvent.click(
+      debugPanel().getByRole('button', { name: 'Снять точку останова: Nested entry' })
+    );
+    expect(debugPanel().queryByRole('button', { name: 'Nested entry' })).not.toBeInTheDocument();
+    expect(store.getActiveProject().subMachines[0].nodes[0].data.breakpoint).toBe(false);
+    expect(store.getActiveProject().nodes[0].data.breakpoint).toBe(true);
+    fireEvent.click(
+      debugPanel().getByRole('button', { name: `Снять точку останова: ${start.data.label}` })
+    );
+    expect(debugPanel().queryByText('Точки останова')).not.toBeInTheDocument();
+  });
+
+  it('pauses before a breakpoint during playback and fast run, then resumes past it', () => {
+    const store = useTuringStore.getState();
+    const graph = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'WRITE_SYM', symbolToWrite: '1' },
+      { opType: 'FINISH' },
+    ]);
+    const target = graph.nodes[1];
+    target.data.breakpoint = true;
+    store.updateActiveProject((project) => ({ ...project, ...graph }));
+    store.setTapeString('');
+    store.startRunning();
+    store.stepRunning();
+    expect(useTuringStore.getState()).toMatchObject({
+      isRunning: false,
+      runtime: { currentNodeId: target.id, stepCount: 1, status: 'paused', breakpointHit: true },
+    });
+    expect(useTuringStore.getState().runtime.tape[0]).toBeUndefined();
+    store.startRunning();
+    store.stepRunning();
+    expect(useTuringStore.getState().runtime.tape[0]).toBe('1');
+    expect(useTuringStore.getState().runtime.breakpointHit).toBeUndefined();
+
+    store.resetExecution();
+    render(<App />);
+    const fastRun = screen.getByRole('button', { name: 'Быстрый запуск' });
+    fireEvent.click(fastRun);
+    expect(useTuringStore.getState()).toMatchObject({
+      isFastRunning: false,
+      runtime: { currentNodeId: target.id, stepCount: 1, status: 'paused', breakpointHit: true },
+    });
+    const jump = vi.fn();
+    window.addEventListener('diagram-focus-node', jump, { once: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Перейти к точке останова' }));
+    expect(jump).toHaveBeenCalledWith(expect.objectContaining({ detail: target.id }));
+    fireEvent.click(fastRun);
+    expect(useTuringStore.getState().runtime).toMatchObject({
+      status: 'halted',
+      tape: { 0: '1' },
+    });
   });
 
   it.each([
@@ -603,6 +693,7 @@ describe('React UI Components', () => {
     outer.nodes[0].data.label = 'Outer start';
     outer.nodes[2].data.label = 'Outer finish';
     inner.nodes[0].data.label = 'Inner start';
+    inner.nodes[0].data.breakpoint = true;
     inner.nodes[2].data.label = 'Inner finish';
     store.updateActiveProject((project) => ({
       ...project,
@@ -670,6 +761,14 @@ describe('React UI Components', () => {
     expect(panel.getByText('Текущий узел: Inner finish')).toBeVisible();
     act(() => store.resetExecution());
     expect(panel.getByText('Текущий узел: START')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Быстрый запуск' }));
+    expect(useTuringStore.getState().runtime.breakpointHit).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Перейти к точке останова' }));
+    expect(
+      within(screen.getByRole('complementary', { name: 'Ход выполнения' })).getByText(
+        'Текущий узел: Inner start'
+      )
+    ).toBeVisible();
   });
 
   it('DiagnosticsPanel reacts to store mutations via useActiveProject', () => {
@@ -834,8 +933,16 @@ describe('React UI Components', () => {
   });
 
   it('BatchTestRunner adds a test case, runs all tests, and loads input onto tape', () => {
-    render(<BatchTestRunner />);
+    render(
+      <>
+        <HeaderNavbar />
+        <BatchTestRunner />
+      </>
+    );
 
+    const addTest = screen.getByRole('button', { name: 'Добавить тестовый пример' });
+    expect(addTest).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(addTest);
     fireEvent.change(screen.getByPlaceholderText('Название (опц.)'), {
       target: { value: 'Новый тест' },
     });
@@ -844,16 +951,213 @@ describe('React UI Components', () => {
       target: { value: '111#111' },
     });
     fireEvent.click(screen.getByText('Добавить тест в набор'));
+    expect(addTest).toHaveAttribute('aria-expanded', 'false');
 
     expect(screen.getByText('Новый тест')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Запустить все тесты'));
-    expect(screen.getByText('3')).toBeInTheDocument();
+    const project = useTuringStore.getState().getActiveProject();
+    expect(project.testCases.map((test) => test.status)).toEqual(['passed', 'passed', 'passed']);
+    const filters = within(screen.getByRole('group', { name: 'Фильтр тестов' }));
+    fireEvent.click(filters.getByRole('button', { name: 'Не прошли 0' }));
+    expect(screen.getByText('Нет тестов, подходящих под фильтр')).toBeVisible();
+    expect(filters.getByRole('button', { name: 'Перезапустить не прошедшие' })).toBeDisabled();
+    expect(useTuringStore.getState().getActiveProject().testCases).toBe(project.testCases);
+    fireEvent.click(filters.getByRole('button', { name: 'Все тесты 3' }));
 
     const loadButtons = screen.getAllByText('На ленту');
     fireEvent.click(loadButtons[0]);
     expect(useTuringStore.getState().runtime.tape[0]).toBe('1');
-    expect(useTuringStore.getState().runtime.headPosition).toBe(2);
+    expect(useTuringStore.getState().runtime.headPosition).toBe(0);
+
+    act(() => useTuringStore.getState().setInputHeadPosition('before-input'));
+    fireEvent.click(loadButtons[0]);
+    expect(useTuringStore.getState().runtime.headPosition).toBe(-1);
+    expect(useTuringStore.getState().getActiveProject().testCases[0]).toMatchObject({
+      status: 'passed',
+      resultStale: true,
+    });
+    expect(screen.getAllByText('Запустите тест снова, чтобы обновить результат.')).toHaveLength(3);
+    expect(screen.queryByText('Получено:')).not.toBeInTheDocument();
+    const badge = screen.getByTitle('Устаревшие результаты тестов: 3');
+    expect(badge).toHaveClass('bg-amber-500/15');
+    expect(badge).toHaveTextContent('3');
+
+    fireEvent.click(filters.getByRole('button', { name: 'Устарели 3' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Запустить тест' })[0]);
+    expect(screen.getAllByText('Запустите тест снова, чтобы обновить результат.')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Запустить тест' })).toHaveLength(2);
+    expect(badge).toHaveAttribute('title', 'Устаревшие результаты тестов: 2');
+
+    const alreadyCurrent = useTuringStore.getState().getActiveProject().testCases[0];
+    fireEvent.click(filters.getByRole('button', { name: 'Перезапустить устаревшие' }));
+    expect(badge).not.toHaveClass('bg-amber-500/15');
+    expect(useTuringStore.getState().getActiveProject().testCases[0]).toBe(alreadyCurrent);
+    expect(filters.getByRole('button', { name: 'Устарели 0' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('opens a failed test at the start node without stepping or rerunning it', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'SHIFT_R', repeatCount: 3 },
+      { opType: 'WRITE_SYM', symbolToWrite: '0' },
+      { opType: 'WRITE_SYM', symbolToWrite: '#' },
+      { opType: 'FINISH' },
+    ]);
+    store.updateActiveProject((project) => ({
+      ...project,
+      nodes,
+      edges,
+      inputHeadPosition: 'before-input',
+      testCases: [{ id: 'fail', name: 'Mismatch', inputTape: '11#', expectedTape: '111' }],
+    }));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Тесты/i }));
+    expect(screen.queryByText('Отладить тест')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    const result = store.getActiveProject().testCases[0];
+    expect(screen.getByText(/Первое отличие: символ 2/)).toHaveTextContent('1 → #');
+    expect(result.lastOutputMismatch).toEqual({
+      tapePosition: 2,
+      writer: { nodeId: nodes[3].id, step: 4 },
+    });
+    fireEvent.click(screen.getByText(/Первое отличие: символ 2/));
+    expect(screen.getByText('Ячейка ленты: 2')).toBeVisible();
+    expect(screen.getByText(/Последняя запись:/)).toBeVisible();
+    const debug = screen.getByRole('button', { name: 'Отладить тест' });
+    act(() => useTuringStore.setState({ isFastRunning: true }));
+    expect(debug).toBeDisabled();
+    act(() => useTuringStore.setState({ isFastRunning: false }));
+    const jump = vi.fn();
+    window.addEventListener('diagram-focus-node', jump, { once: true });
+    fireEvent.click(debug);
+    expect(jump).toHaveBeenCalledWith(expect.objectContaining({ detail: nodes[0].id }));
+    expect(useTuringStore.getState()).toMatchObject({
+      isInspectorOpen: false,
+      isRunning: false,
+      isFastRunning: false,
+      runtime: initRuntimeState(store.getActiveProject(), '11#', -1),
+    });
+    expect(store.getActiveProject().testCases[0]).toBe(result);
+    act(() => store.setInputHeadPosition('after-input'));
+    fireEvent.click(screen.getByRole('button', { name: /Тесты/i }));
+    expect(screen.queryByText(/Первое отличие/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отладить тест' })).not.toBeInTheDocument();
+    expect(store.getActiveProject().testCases[0]).toMatchObject({ ...result, resultStale: true });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Отладить тест' }));
+    expect(useTuringStore.getState().runtime.headPosition).toBe(3);
+  });
+
+  it('captures sparse tape and edits head positions independently from the expected tape', () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([
+      { opType: 'START' },
+      { opType: 'WRITE_SYM', symbolToWrite: '0' },
+      { opType: 'SHIFT_R' },
+      { opType: 'FINISH' },
+    ]);
+    store.updateActiveProject((project) => ({ ...project, nodes, edges, testCases: [] }));
+    store.setTapeString('11', -3);
+    store.setTapeCell(5, '1');
+    store.setHeadPosition(-2);
+    render(<App />);
+    for (let i = 0; i < 4; i++) act(() => store.stepForward());
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить как тест' }));
+    expect(store.getActiveProject().testCases).toHaveLength(0);
+
+    const startingHead = screen.getByRole('spinbutton', { name: 'Начальная позиция в тесте' });
+    const finalHead = screen.getByRole('spinbutton', { name: 'Позиция головки после результата' });
+    expect(startingHead).toHaveValue(-2);
+    expect(finalHead).toHaveValue(-1);
+    const expectedTape = screen.getByPlaceholderText('Ожидание (Exp)');
+    expect(expectedTape).toHaveValue('10______1');
+    fireEvent.change(expectedTape, { target: { value: '' } });
+    fireEvent.change(finalHead, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить тест в набор' }));
+    act(() => store.clearTape());
+    fireEvent.click(screen.getByRole('button', { name: 'На ленту' }));
+    expect(useTuringStore.getState().runtime.headPosition).toBe(-2);
+    expect(useTuringStore.getState().runtime.tape).toEqual({ '-3': '1', '-2': '1', 5: '1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      status: 'failed',
+      initialHeadPos: -2,
+      inputTapeSnapshot: { '-3': '1', '-2': '1', 5: '1' },
+      expectedHeadPos: 0,
+      lastActualHeadPos: -1,
+      expectedTape: undefined,
+    });
+    expect(screen.getByText(/Фактическая позиция: -1/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Редактировать тест' }));
+    const editedStart = screen.getByRole('spinbutton', { name: 'Начальная позиция в тесте' });
+    const editedEnd = screen.getByRole('spinbutton', { name: 'Позиция головки после результата' });
+    expect(editedStart).toHaveValue(-2);
+    expect(editedEnd).toHaveValue(0);
+    fireEvent.change(editedStart, { target: { value: '' } });
+    fireEvent.change(editedEnd, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      initialHeadPos: undefined,
+      expectedHeadPos: undefined,
+      resultStale: true,
+    });
+  });
+
+  it('tests an empty tape and distinguishes empty output from unchecked output', async () => {
+    const store = useTuringStore.getState();
+    const { nodes, edges } = buildVTMCodeFragment([{ opType: 'START' }, { opType: 'FINISH' }]);
+    store.updateActiveProject((project) => ({ ...project, nodes, edges, testCases: [] }));
+    render(<BatchTestRunner />);
+
+    const expectEmpty = screen.getByRole('checkbox', { name: 'Ожидать пустую ленту' });
+    const submit = screen.getByRole('button', { name: 'Добавить тест в набор' });
+    fireEvent.click(expectEmpty);
+    expect(screen.getByPlaceholderText('Ожидание (Exp)')).toBeDisabled();
+    fireEvent.click(submit);
+    expect(expectEmpty).not.toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      inputTape: '',
+      expectedTape: '',
+      lastActualTape: '',
+      status: 'passed',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Редактировать тест' }));
+    expect(expectEmpty).toBeChecked();
+    fireEvent.change(screen.getByPlaceholderText('Вход (Input)'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      expectedTape: '',
+      lastActualTape: '1',
+      status: 'failed',
+    });
+    const firstDifference = screen.getByText(/Первое отличие: символ 0/);
+    expect(firstDifference).toHaveTextContent('конец → 1');
+    expect(firstDifference.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(firstDifference);
+    expect(firstDifference.closest('details')).toHaveAttribute('open');
+    const comparison = within(screen.getByRole('table', { name: 'Сравнение выходных лент' }));
+    expect(comparison.getByRole('columnheader', { name: '0 (первое отличие)' })).toBeVisible();
+    expect(comparison.getByRole('cell', { name: 'конец' })).toBeVisible();
+    await waitFor(() => expect(comparison.getByRole('cell', { name: '1' })).toHaveFocus());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Редактировать тест' }));
+    fireEvent.click(expectEmpty);
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Запустить тест' }));
+    expect(store.getActiveProject().testCases[0]).toMatchObject({
+      expectedTape: undefined,
+      lastActualTape: '1',
+      status: 'passed',
+    });
   });
 
   it('shows a short test warning and full normalization details in Debug', () => {
@@ -971,6 +1275,7 @@ describe('React UI Components', () => {
     expect(screen.getByText(/Пакетное тестирование/i)).toBeInTheDocument();
 
     // Pressing Escape even inside an input closes the dropdown
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить тестовый пример' }));
     const input = screen.getByPlaceholderText('Вход (Input)');
     fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Debug и Тесты' })).not.toBeInTheDocument();
@@ -989,13 +1294,31 @@ describe('React UI Components', () => {
     expect(screen.getByRole('button', { name: /Тесты/i })).toBeInTheDocument();
   });
 
-  it('opens Export and Appearance as full-height right drawers', async () => {
+  it('opens the New Year greeting from the badge and closes it with Escape', () => {
+    render(<HeaderNavbar />);
+    const badge = screen.getByRole('button', { name: 'Новогоднее поздравление' });
+    const greeting = () => screen.queryByRole('region', { name: 'С Новым 2027 годом!' });
+    expect(greeting()).not.toBeInTheDocument();
+    fireEvent.click(badge);
+    expect(greeting()).toBeVisible();
+    expect(badge).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(badge, { key: 'Escape' });
+    expect(greeting()).not.toBeInTheDocument();
+    expect(badge).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens Export and Settings as full-height right drawers', async () => {
     useTuringStore
       .getState()
       .updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
-    render(<App />);
+    const { container } = render(<App />);
     const exportButton = screen.getByRole('button', { name: 'Экспорт' });
-    const settingsButton = screen.getByRole('button', { name: 'Настройки оформления диаграммера' });
+    const settingsButton = screen.getByRole('button', { name: 'Настройки' });
+    expect(screen.queryByLabelText('Начальная позиция головки')).not.toBeInTheDocument();
+    expect(screen.getByText('2027')).toBeVisible();
+    expect(container.querySelector('[data-new-year-backdrop]')).toHaveAttribute(
+      'data-export-control'
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /^Debug\./ }));
     fireEvent.click(exportButton);
@@ -1008,10 +1331,21 @@ describe('React UI Components', () => {
 
     fireEvent.click(settingsButton);
     const settingsDrawer = await screen.findByRole('dialog', {
-      name: 'Настройки оформления диаграммера',
+      name: 'Настройки',
     });
     expect(settingsDrawer).toHaveClass('h-full', 'max-w-xl');
     expect(settingsDrawer.parentElement).toHaveClass('fixed', 'justify-end', 'backdrop-blur-sm');
+    const newYearToggle = within(settingsDrawer).getByRole('switch', {
+      name: 'Новогоднее оформление',
+    });
+    expect(newYearToggle).toBeChecked();
+    fireEvent.click(newYearToggle);
+    expect(screen.queryByText('2027')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-new-year-backdrop]')).not.toBeInTheDocument();
+    fireEvent.change(within(settingsDrawer).getByLabelText('Начальная позиция головки'), {
+      target: { value: 'last-symbol' },
+    });
+    expect(useTuringStore.getState().getActiveProject().inputHeadPosition).toBe('last-symbol');
     fireEvent.mouseDown(settingsDrawer.parentElement!);
     expect(settingsDrawer).not.toBeInTheDocument();
 
@@ -1031,9 +1365,9 @@ describe('React UI Components', () => {
       .getState()
       .updateActiveProject((project) => ({ ...project, nodes: [], edges: [] }));
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Настройки оформления диаграммера' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки' }));
     const settings = await screen.findByRole('dialog', {
-      name: 'Настройки оформления диаграммера',
+      name: 'Настройки',
     });
     fireEvent.change(within(settings).getByLabelText('Язык интерфейса'), {
       target: { value: 'en' },
@@ -1042,7 +1376,8 @@ describe('React UI Components', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getByRole('button', { name: 'Run [Enter]' })).toBeInTheDocument();
     expect(screen.getByText('Ready to run')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close appearance settings' }));
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }));
     fireEvent.click(screen.getByTitle('Machine alphabet settings'));
     const alphabet = await screen.findByRole('dialog', { name: 'Alphabet editor and validator' });
     expect(alphabet).toHaveClass('h-full', 'max-w-xl');
@@ -1572,15 +1907,11 @@ describe('React UI Components', () => {
       </>
     );
 
-    expect(
-      screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Настройки' })).not.toBeInTheDocument();
     expect(screen.getByTitle('Нажмите для редактирования правила')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Настройки оформления диаграммера' }));
-    expect(
-      screen.getByRole('dialog', { name: 'Настройки оформления диаграммера' })
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Настройки' }));
+    expect(screen.getByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
 
     // Theme switching
     fireEvent.click(screen.getByRole('button', { name: 'Светлая' }));
@@ -1629,7 +1960,7 @@ describe('React UI Components', () => {
     expect(screen.getByText('Step')).toBeInTheDocument();
 
     // Reset restores defaults
-    fireEvent.click(screen.getByRole('button', { name: 'Сбросить' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить оформление' }));
     expect(useTuringStore.getState().theme).toBe('dark');
     expect(useTuringStore.getState().canvasBackground).toBe('dots');
     expect(useTuringStore.getState().showMiniMap).toBe(true);
@@ -1641,8 +1972,6 @@ describe('React UI Components', () => {
 
     // Escape closes the settings popup
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(
-      screen.queryByRole('dialog', { name: 'Настройки оформления диаграммера' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Настройки' })).not.toBeInTheDocument();
   });
 });

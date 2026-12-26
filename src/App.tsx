@@ -1,10 +1,12 @@
 import { useTranslation } from './i18n/useTranslation';
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { useTuringStore } from './store/useTuringStore';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { isPlaybackActive, useTuringStore } from './store/useTuringStore';
+import type { TestCase } from './types/turing';
+import { getTestTapeOutput } from './engine/simulator';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { HeaderNavbar } from './components/navbar/HeaderNavbar';
 import { TuringCanvas } from './components/canvas/TuringCanvas';
-import { ExecutionView } from './components/canvas/ExecutionView';
+import { BreakpointPreview, ExecutionView } from './components/canvas/ExecutionView';
 import { DiagnosticsPanel } from './components/inspector/DiagnosticsPanel';
 import { BatchTestRunner } from './components/tape/BatchTestRunner';
 import { InfiniteTapeDock } from './components/tape/InfiniteTapeDock';
@@ -60,30 +62,100 @@ export const App: React.FC = () => {
   const isSettingsModalOpen = useTuringStore((s) => s.isSettingsModalOpen);
   const hasConfirmModal = useTuringStore((s) => s.confirmModal !== null);
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
-  const callStackDepth = useTuringStore((s) => s.runtime.callStack.length);
-  const runtimeStepMessage = useTuringStore((s) => s.runtime.lastStep?.message);
+  const [runDraft, setRunDraft] = useState<{
+    projectId: string;
+    revision: number;
+    test: Pick<
+      TestCase,
+      'inputTapeSnapshot' | 'initialHeadPos' | 'expectedTape' | 'expectedHeadPos'
+    >;
+  }>();
+  const draft = runDraft?.projectId === activeProjectId ? runDraft : undefined;
+  const saveRunAsTest = () => {
+    const state = useTuringStore.getState();
+    const { runtime } = state;
+    if (isPlaybackActive(state) || runtime.status !== 'halted' || !runtime.executionStart) return;
+    const { tape, headPosition } = runtime.executionStart;
+    setRunDraft((previous) => ({
+      projectId: state.activeProjectId,
+      revision: (previous?.revision ?? 0) + 1,
+      test: {
+        inputTapeSnapshot: { ...tape },
+        initialHeadPos: headPosition,
+        expectedTape: getTestTapeOutput(runtime.tape, state.getActiveProject().alphabet.blankSymbol)
+          .text,
+        expectedHeadPos: runtime.headPosition,
+      },
+    }));
+    setActiveTab('tests');
+    setInspectorOpen(true);
+  };
   const [executionViewProject, setExecutionViewProject] = useState<string | null>(null);
+  const [executionViewFocusRequest, setExecutionViewFocusRequest] = useState(0);
+  const [breakpointPreview, setBreakpointPreview] = useState<{
+    subMachineId: string;
+    nodeId: string;
+  } | null>(null);
   const executionViewOpen = executionViewProject === activeProjectId;
-  const previousCallStackDepth = useRef(callStackDepth);
-  const openExecutionView = useCallback(
-    () => setExecutionViewProject(activeProjectId),
-    [activeProjectId]
-  );
+  const openExecutionView = useCallback(() => {
+    setBreakpointPreview(null);
+    setExecutionViewProject(activeProjectId);
+  }, [activeProjectId]);
+  const locateNode = (nodeId: string, subMachineId?: string) => {
+    setInspectorOpen(false);
+    setExecutionViewProject(null);
+    if (subMachineId) {
+      setBreakpointPreview({ subMachineId, nodeId });
+    } else {
+      setBreakpointPreview(null);
+      window.dispatchEvent(new CustomEvent('diagram-focus-node', { detail: nodeId }));
+    }
+  };
+  const debugTest = (test: TestCase) => {
+    const state = useTuringStore.getState();
+    if (isPlaybackActive(state)) return;
+    state.loadTestCaseToTape(test);
+    setExecutionViewProject(null);
+    setBreakpointPreview(null);
+    setInspectorOpen(false);
+    const { currentNodeId } = useTuringStore.getState().runtime;
+    if (currentNodeId) {
+      window.dispatchEvent(new CustomEvent('diagram-focus-node', { detail: currentNodeId }));
+    }
+  };
+  const goToBreakpoint = useCallback(() => {
+    const { runtime } = useTuringStore.getState();
+    setInspectorOpen(false);
+    if (runtime.callStack.length > 0) {
+      setExecutionViewFocusRequest((request) => request + 1);
+      openExecutionView();
+    } else {
+      setBreakpointPreview(null);
+      window.dispatchEvent(
+        new CustomEvent('diagram-focus-node', { detail: runtime.currentNodeId })
+      );
+    }
+  }, [openExecutionView, setInspectorOpen]);
 
   useEffect(() => {
     setExecutionViewProject(null);
+    setBreakpointPreview(null);
   }, [activeProjectId]);
 
-  useEffect(() => {
-    if (
-      previousCallStackDepth.current > 0 &&
-      callStackDepth === 0 &&
-      runtimeStepMessage?.startsWith('Возврат из подмашины')
-    ) {
-      setExecutionViewProject(null);
-    }
-    previousCallStackDepth.current = callStackDepth;
-  }, [callStackDepth, runtimeStepMessage]);
+  // Only a return to the main machine affects the workspace layout.
+  useEffect(
+    () =>
+      useTuringStore.subscribe(({ runtime }, previous) => {
+        if (
+          previous.runtime.callStack.length > 0 &&
+          runtime.callStack.length === 0 &&
+          runtime.lastStep?.message.startsWith('Возврат из подмашины')
+        ) {
+          setExecutionViewProject(null);
+        }
+      }),
+    []
+  );
 
   // Sync dark mode class on root HTML element
   useEffect(() => {
@@ -165,20 +237,36 @@ export const App: React.FC = () => {
 
               {/* Tab content area */}
               <div className="flex-1 min-h-0 overflow-hidden">
-                {activeTab === 'check' && <DiagnosticsPanel />}
-                {activeTab === 'tests' && <BatchTestRunner />}
+                {activeTab === 'check' && <DiagnosticsPanel onLocateBreakpoint={locateNode} />}
+                {activeTab === 'tests' && (
+                  <BatchTestRunner
+                    key={`${activeProjectId}:${draft?.revision ?? 0}`}
+                    runDraft={draft?.test}
+                    onDismissRunDraft={() => setRunDraft(undefined)}
+                    onDebugTest={debugTest}
+                  />
+                )}
               </div>
             </div>
           )}
         </main>
-        {executionViewOpen && <ExecutionView onClose={() => setExecutionViewProject(null)} />}
+        {executionViewOpen && (
+          <ExecutionView
+            key={executionViewFocusRequest}
+            onClose={() => setExecutionViewProject(null)}
+          />
+        )}
+        {breakpointPreview && (
+          <BreakpointPreview {...breakpointPreview} onClose={() => setBreakpointPreview(null)} />
+        )}
       </div>
 
       {/* 4. Bottom Dock: Infinite Tape & Debugger Controls */}
       <footer className="flex-shrink-0 z-20">
-        <InfiniteTapeDock />
+        <InfiniteTapeDock onSaveRunAsTest={saveRunAsTest} />
         <DebuggerControls
           onOpenExecutionView={openExecutionView}
+          onGoToBreakpoint={goToBreakpoint}
           executionViewOpen={executionViewOpen}
         />
       </footer>

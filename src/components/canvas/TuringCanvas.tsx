@@ -48,7 +48,7 @@ import {
 } from './NodePorts';
 import { TuringNode, TuringEdge, type OperationNodeData } from '../../types/turing';
 import { OperationNode, OperationNodeCard } from './OperationNode';
-import { CompactCanvas, CustomTransitionEdge } from './CustomTransitionEdge';
+import { CanvasEdgeLabels, CustomTransitionEdge } from './CustomTransitionEdge';
 import { RuleModal } from './RuleModal';
 import { NodeInspector } from './NodeInspector';
 import { VTMCodeInput } from '../inspector/VTMCodeInput';
@@ -126,12 +126,169 @@ interface TuringCanvasProps {
   onOpenExecutionView?: () => void;
 }
 
+const snowTileWidth = 1792;
+const snowTileHeight = 1024;
+const snowTile = (() => {
+  // Keep the scatter fixed as the viewport moves.
+  let seed = 267;
+  const sample = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  return Array.from({ length: 86 }, (_, index) => ({
+    x: 10 + sample() * (snowTileWidth - 20),
+    y: 10 + sample() * (snowTileHeight - 20),
+    size: 0.68 + sample() * 0.72,
+    rotation: sample() * 60,
+    opacity: 0.45 + sample() * 0.55,
+    isDot: index % 3 === 0,
+  }));
+})();
+
+const NewYearBackdrop = React.memo(function NewYearBackdrop() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const flow = useStoreApi();
+  const theme = useTuringStore((state) => state.theme);
+
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element || typeof Path2D === 'undefined') return;
+    const ctx = element.getContext('2d');
+    if (!ctx) return;
+    // Cache one vector path per flake so fine branches stay sharp at fractional zoom.
+    const branch = new Path2D('M0 -9V9 M-2.5 -7L0 -4.5L2.5 -7 M-2.5 7L0 4.5L2.5 7');
+    const dot = new Path2D();
+    dot.arc(0, 0, 1, 0, 2 * Math.PI);
+    const flakes = snowTile.map((flake) => {
+      const path = new Path2D();
+      for (let arm = 0; arm < 3; arm++) {
+        path.addPath(branch, new DOMMatrix().rotate(flake.rotation + arm * 60));
+      }
+      return { ...flake, path };
+    });
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    const margin = 64;
+    let animation: Animation | undefined;
+    let origin: { x: number; y: number; zoom: number; dpr: number; reduced: boolean } | undefined;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    function draw(time: number) {
+      frame = 0;
+      if (!element || !ctx) return;
+      const { width, height, transform } = flow.getState();
+      const [x, y, zoom] = transform;
+      if (!width || !height || zoom <= 0.15) {
+        animation?.cancel();
+        element.style.visibility = 'hidden';
+        origin = undefined;
+        return;
+      }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelsX = Math.ceil((width + 2 * margin) * dpr);
+      const pixelsY = Math.ceil((height + 2 * margin) * dpr);
+      // Reuse the painted border during pans. Falling and panning use independent
+      // CSS properties. Repaint from the same clock when the border runs out.
+      if (
+        origin &&
+        origin.zoom === zoom &&
+        origin.dpr === dpr &&
+        origin.reduced === reduced.matches &&
+        element.width === pixelsX &&
+        element.height === pixelsY &&
+        Math.abs(x - origin.x) <= margin &&
+        Math.abs(y - origin.y) <= margin / 2
+      ) {
+        element.style.translate = `${x - origin.x}px ${y - origin.y}px`;
+        return;
+      }
+      animation?.cancel();
+      origin = { x, y, zoom, dpr, reduced: reduced.matches };
+      element.style.visibility = '';
+      element.style.translate = 'none';
+      element.style.inset = `-${margin}px`;
+      element.style.width = `${width + 2 * margin}px`;
+      element.style.height = `${height + 2 * margin}px`;
+      if (element.width !== pixelsX) element.width = pixelsX;
+      if (element.height !== pixelsY) element.height = pixelsY;
+      ctx.resetTransform();
+      ctx.clearRect(0, 0, pixelsX, pixelsY);
+      ctx.strokeStyle = ctx.fillStyle = theme === 'dark' ? '#bae6fd' : '#075985';
+      ctx.lineCap = 'round';
+      const alpha = 0.2 * Math.min(1, (zoom - 0.15) / 0.2);
+      const fall = reduced.matches ? 0 : (time * 0.008) % snowTileHeight;
+      const dx = snowTileWidth * zoom;
+      const dy = snowTileHeight * zoom;
+      for (const flake of flakes) {
+        const scale = flake.size * zoom;
+        const small = flake.isDot || scale < 0.45;
+        const radius = small ? Math.max(0.65, scale * 1.8) : scale * 10;
+        const left = (x + flake.x * zoom) % dx;
+        const top = (y + (flake.y + fall) * zoom) % dy;
+        const factor = (small ? radius : scale) * dpr;
+        ctx.globalAlpha = alpha * flake.opacity;
+        ctx.lineWidth = Math.max(1, 0.8 / scale);
+        for (let px = left - dx; px < width + margin + radius; px += dx) {
+          if (px < -margin - radius) continue;
+          for (let py = top - dy; py < height + margin + radius; py += dy) {
+            if (py < -margin - radius) continue;
+            ctx.setTransform(factor, 0, 0, factor, (px + margin) * dpr, (py + margin) * dpr);
+            if (small) ctx.fill(dot);
+            else ctx.stroke(flake.path);
+          }
+        }
+      }
+      if (!reduced.matches) {
+        const distance = margin / 2;
+        animation = element.animate(
+          [{ transform: 'translateY(0)' }, { transform: `translateY(${distance}px)` }],
+          { duration: distance / (0.008 * zoom), fill: 'forwards' }
+        );
+        animation.onfinish = () => {
+          origin = undefined;
+          schedule();
+        };
+      }
+    }
+    const unsubscribe = flow.subscribe((state, previous) => {
+      if (
+        state.transform !== previous.transform ||
+        state.width !== previous.width ||
+        state.height !== previous.height
+      ) {
+        schedule();
+      }
+    });
+    reduced.addEventListener('change', schedule);
+    schedule();
+    return () => {
+      unsubscribe();
+      reduced.removeEventListener('change', schedule);
+      animation?.cancel();
+      cancelAnimationFrame(frame);
+    };
+  }, [flow, theme]);
+
+  return (
+    <canvas
+      ref={canvas}
+      aria-hidden="true"
+      data-new-year-backdrop=""
+      data-export-control=""
+      className="pointer-events-none absolute -z-[1]"
+    />
+  );
+});
+
 const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView }) => {
   const { t, message } = useTranslation();
   const activeProjectId = useTuringStore((s) => s.activeProjectId);
   const playbackActive = useTuringStore(isPlaybackActive);
   const theme = useTuringStore((s) => s.theme);
   const canvasBackground = useTuringStore((s) => s.canvasBackground);
+  const newYearAppearance = useTuringStore((s) => s.newYearAppearance);
   const showMiniMap = useTuringStore((s) => s.showMiniMap);
   const showCanvasControls = useTuringStore((s) => s.showCanvasControls);
   const onNodesChange = useTuringStore((s) => s.onNodesChange);
@@ -141,6 +298,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
   const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
   const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
   const deleteNode = useTuringStore((s) => s.deleteNode);
+  const setNodeBreakpoint = useTuringStore((s) => s.setNodeBreakpoint);
   const clearCanvas = useTuringStore((s) => s.clearCanvas);
   const openConfirmModal = useTuringStore((s) => s.openConfirmModal);
 
@@ -274,15 +432,23 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
       return undefined;
     return moving.map((node) => ({ id: node.id, box: nodeBox(node) }));
   }, [draggedIds, nodes]);
+  const bulkDragWires = useMemo(() => {
+    if (!bulkDragNodes || !draggedIds) return undefined;
+    const incident = displayEdges.filter(
+      (edge) => draggedIds.has(edge.source) || draggedIds.has(edge.target)
+    );
+    return createOverviewScene(nodes, incident);
+  }, [bulkDragNodes, displayEdges, draggedIds, nodes]);
   const liveDraggedIds = bulkDragNodes ? undefined : draggedIds;
   const previewEdges = useMemo(() => {
+    if (bulkDragWires) return displayEdges.filter((edge) => !bulkDragWires.wires.has(edge.id));
     if (!liveDraggedIds) return displayEdges;
     return displayEdges.map((edge) =>
       edge.data?.wire && (liveDraggedIds.has(edge.source) || liveDraggedIds.has(edge.target))
         ? { ...edge, data: { ...edge.data, wire: undefined } }
         : edge
     );
-  }, [displayEdges, liveDraggedIds]);
+  }, [bulkDragWires, displayEdges, liveDraggedIds]);
   const selectedEdgeId = useTuringStore((s) => s.selectedEdgeId);
   const selectedNodeId = useTuringStore((s) => s.selectedNodeId);
   const chosenEdge = edges.find((e) => e.id === selectedEdgeId);
@@ -315,29 +481,37 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
   const canvasRef = React.useRef<HTMLDivElement>(null);
   const largeDiagram =
     nodes.length >= LARGE_DIAGRAM_THRESHOLD || edges.length >= LARGE_DIAGRAM_THRESHOLD;
-  const canDrawOverview = largeDiagram && typeof Path2D !== 'undefined';
+  const canDrawOverview = (largeDiagram || nodes.length >= 50) && typeof Path2D !== 'undefined';
+  const [movingViewport, setMovingViewport] = useState(false);
   const [showAllForExport, setShowAllForExport] = useState(false);
-  const [detail, setDetail] = useState<'full' | 'compact' | 'overview'>('full');
+  const [detail, setDetail] = useState<
+    'full' | 'compact' | 'overview' | 'restoring-nodes' | 'restoring-labels'
+  >('full');
   const detailRef = useRef(detail);
   const restoreDetailTimer = useRef<ReturnType<typeof setTimeout>>();
+  const restoreDetailFrame = useRef<number>();
+  const cancelDetailRestore = useCallback(() => {
+    clearTimeout(restoreDetailTimer.current);
+    if (restoreDetailFrame.current !== undefined) cancelAnimationFrame(restoreDetailFrame.current);
+  }, []);
   const flowStore = useStoreApi();
-  const focusDiagnosticNode = useCallback(
+  const focusDiagramNode = useCallback(
     (event: Event) => {
       const nodeId = (event as CustomEvent<string>).detail;
-      const node = getNode(nodeId);
-      if (!node) return;
+      const node = getNode(nodeId) ?? nodes.find((candidate) => candidate.id === nodeId);
+      if (!node || node.hidden) return;
       const bounds = nodeBox(node);
       void setCenter(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2, {
         zoom: Math.max(flowStore.getState().transform[2], 0.8),
         duration: 250,
       });
     },
-    [flowStore, getNode, setCenter]
+    [flowStore, getNode, nodes, setCenter]
   );
   useEffect(() => {
-    window.addEventListener('diagram-focus-node', focusDiagnosticNode);
-    return () => window.removeEventListener('diagram-focus-node', focusDiagnosticNode);
-  }, [focusDiagnosticNode]);
+    window.addEventListener('diagram-focus-node', focusDiagramNode);
+    return () => window.removeEventListener('diagram-focus-node', focusDiagramNode);
+  }, [focusDiagramNode]);
   const showOverview = useCallback(() => {
     if (detailRef.current === 'overview') return;
     detailRef.current = 'overview';
@@ -345,8 +519,8 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     flushSync(() => setDetail('overview'));
   }, []);
   const syncDetail = useCallback(
-    (zoom: number, zoomingOut = false, beforeViewportChange = false) => {
-      clearTimeout(restoreDetailTimer.current);
+    (zoom: number, beforeViewportChange = false) => {
+      cancelDetailRestore();
       const publish = (next: typeof detail) => {
         if (detailRef.current === next) return;
         if (beforeViewportChange && next === 'overview') return showOverview();
@@ -365,29 +539,49 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
           : zoom < (level === 'full' ? 0.5 : 0.62)
             ? 'compact'
             : 'full';
-      if (canDrawOverview && zoomingOut && zoom < 1.25) publish('overview');
+      // At editing scales keep the visible cards mounted behind the gesture preview.
+      if (canDrawOverview && beforeViewportChange && zoom < 0.75) {
+        publish('overview');
+      }
       if (detailRef.current === 'overview' && next !== 'overview' && canDrawOverview) {
         // Restore detail once zoom settles instead of mounting cards on every wheel step.
-        restoreDetailTimer.current = setTimeout(() => publish(next), 110);
+        restoreDetailTimer.current = setTimeout(() => {
+          if (next !== 'full') return publish(next);
+          const afterPaint = (action: () => void) => {
+            restoreDetailFrame.current = requestAnimationFrame(() => {
+              restoreDetailFrame.current = requestAnimationFrame(action);
+            });
+          };
+          // Keep the overview visible while cards and handles mount, then
+          // wire up React Flow edges before showing their HTML label portals.
+          publish('restoring-nodes');
+          afterPaint(() => {
+            publish('restoring-labels');
+            afterPaint(() => publish('full'));
+          });
+        }, 110);
       } else {
         publish(next);
       }
     },
-    [canDrawOverview, largeDiagram, showOverview]
+    [cancelDetailRestore, canDrawOverview, largeDiagram, showOverview]
   );
   useLayoutEffect(() => {
     syncDetail(flowStore.getState().transform[2]);
-    return () => clearTimeout(restoreDetailTimer.current);
-  }, [flowStore, syncDetail]);
+    return cancelDetailRestore;
+  }, [cancelDetailRestore, flowStore, syncDetail]);
   const handleViewportChange = useCallback(
     ({ zoom }: { zoom: number }) => {
       const currentZoom = flowStore.getState().transform[2];
-      if (zoom !== currentZoom) syncDetail(zoom, zoom < currentZoom, true);
+      if (zoom !== currentZoom) syncDetail(zoom, true);
     },
     [flowStore, syncDetail]
   );
   const compactCanvas = largeDiagram && detail !== 'full' && !showAllForExport;
   const overview = compactCanvas && detail === 'overview' && canDrawOverview;
+  const restoringDetail = detail === 'restoring-nodes' || detail === 'restoring-labels';
+  const previewViewport =
+    !overview && canDrawOverview && (movingViewport || restoringDetail) && !showAllForExport;
   const bulkOverview = overview && bulkSelection;
   useEffect(() => {
     if (!bulkOverview || flowStore.getState().nodesSelectionActive) return;
@@ -431,6 +625,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     });
   }, [flowNodes, dragPreview, bulkDragNodes]);
   let bulkDragBounds;
+  let bulkDragPath: string | undefined;
   if (bulkDragNodes && dragPreview) {
     let left = Infinity;
     let top = Infinity;
@@ -444,10 +639,34 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
       bottom = Math.max(bottom, y + box.height);
     }
     bulkDragBounds = { x: left, y: top, width: right - left, height: bottom - top };
+    if (bulkDragWires) {
+      const shift = (id: string) => {
+        const from = bulkDragWires.cards.get(id);
+        const to = dragPreview.changes.get(id)?.position;
+        return from && to ? { x: to.x - from.x, y: to.y - from.y } : { x: 0, y: 0 };
+      };
+      const segments: string[] = [];
+      for (const { edge, points } of bulkDragWires.wires.values()) {
+        const first = points[0];
+        const last = points[points.length - 1];
+        if (!first || !last) continue;
+        const source = shift(edge.source);
+        const target = shift(edge.target);
+        segments.push(`M${first.x + source.x},${first.y + source.y}`);
+        if (source.x === target.x && source.y === target.y) {
+          for (let i = 1; i < points.length; i++) {
+            segments.push(`L${points[i].x + source.x},${points[i].y + source.y}`);
+          }
+        } else {
+          segments.push(`L${last.x + target.x},${last.y + target.y}`);
+        }
+      }
+      bulkDragPath = segments.join('');
+    }
   }
   const scene = useMemo(
-    () => (overview ? createOverviewScene(nodes, displayEdges) : undefined),
-    [displayEdges, nodes, overview]
+    () => (overview || previewViewport ? createOverviewScene(nodes, previewEdges) : undefined),
+    [previewEdges, nodes, overview, previewViewport]
   );
   const mapScene = useMemo(
     () => (canDrawOverview && showMiniMap ? createOverviewScene(nodes, EMPTY_EDGES) : undefined),
@@ -486,6 +705,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     return overviewNodes;
   }, [bulkOverview, overviewDetails, previewNodes]);
   const interactiveEdges = useMemo(() => {
+    if (detail === 'restoring-nodes' && !showAllForExport) return EMPTY_EDGES;
     if (!overviewDetails) return previewEdges;
     const overviewEdges: TuringEdge[] = [];
     for (const edge of previewEdges) {
@@ -494,7 +714,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
         overviewEdges.push({ ...edge, hidden: true });
     }
     return overviewEdges;
-  }, [bulkOverview, overviewDetails, previewEdges]);
+  }, [bulkOverview, detail, overviewDetails, previewEdges, showAllForExport]);
   const fitDiagram = useCallback(
     (duration = 300) => {
       const { width, height } = flowStore.getState();
@@ -518,12 +738,12 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
         (projectNodes.length >= LARGE_DIAGRAM_THRESHOLD ||
           projectEdges.length >= LARGE_DIAGRAM_THRESHOLD)
       ) {
-        clearTimeout(restoreDetailTimer.current);
+        cancelDetailRestore();
         showOverview();
       }
       void setViewport(viewport, { duration });
     },
-    [flowStore, setViewport, showOverview]
+    [cancelDetailRestore, flowStore, setViewport, showOverview]
   );
   const initializeViewport = useCallback(() => fitDiagram(0), [fitDiagram]);
   useEffect(() => {
@@ -546,6 +766,9 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     height: number;
   } | null>(null);
   const [contextMenu, setContextMenu] = useState<CanvasContextMenuState | null>(null);
+  const contextMenuNode = contextMenu?.nodeId
+    ? nodes.find((node) => node.id === contextMenu.nodeId)
+    : undefined;
   const [codePanel, setCodePanel] = useState<{ target?: VTMCodeInsertTarget } | null>(null);
   const centerOnMiniMap = useCallback(
     (position: XYPosition) => {
@@ -815,18 +1038,54 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
     }, 50);
   }, [applyAutoLayout, fitDiagram]);
 
+  // React Flow passes these handlers to every mounted node and edge. Keep
+  // their identities stable when the viewport switches to and from preview.
+  const handleNodeClick = useCallback(
+    (event: React.MouseEvent, node: TuringNode) => {
+      openActiveCall(event, node.id);
+      setSelectedNodeId(node.id);
+      setSelectedEdgeId(null);
+      setContextMenu(null);
+    },
+    [openActiveCall, setSelectedNodeId, setSelectedEdgeId]
+  );
+  const handleEdgeClick = useCallback(
+    (_event: React.MouseEvent, edge: TuringEdge) => {
+      setSelectedEdgeId(edge.id);
+      setSelectedNodeId(null);
+      setContextMenu(null);
+    },
+    [setSelectedEdgeId, setSelectedNodeId]
+  );
+  const handleReconnectStart = useCallback(
+    (_event: React.MouseEvent, _edge: TuringEdge, fixed: 'source' | 'target') => {
+      moved.current = fixed === 'source' ? 'target' : 'source';
+    },
+    []
+  );
   const handleReconnect = useCallback(
     (edge: TuringEdge, connection: Connection) => {
       reconnectEdge(edge.id, connection, moved.current);
     },
     [reconnectEdge]
   );
+  const handleMoveStart = useCallback(() => setContextMenu(null), []);
+  const handleMove = useCallback(
+    (event: MouseEvent | TouchEvent | null) => {
+      // React Flow starts a pan on mouse-down, even for an ordinary pane click.
+      if (event && canDrawOverview && !movingViewport && !draggedIds) setMovingViewport(true);
+    },
+    [canDrawOverview, movingViewport, draggedIds]
+  );
+  const handleMoveEnd = useCallback(() => setMovingViewport(false), []);
+  const preventEdgeMenu = useCallback((event: React.MouseEvent) => event.preventDefault(), []);
 
   return (
     <div
       ref={canvasRef}
       data-compact-canvas={compactCanvas || undefined}
       data-canvas-overview={overview || undefined}
+      data-viewport-preview={previewViewport || undefined}
       data-bulk-selection={bulkSelection || undefined}
       data-bulk-drag={Boolean(bulkDragBounds) || undefined}
       onMouseDownCapture={startRectangleSelection}
@@ -975,7 +1234,15 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
         </div>
       )}
 
-      <CompactCanvas.Provider value={compactCanvas}>
+      <CanvasEdgeLabels.Provider
+        value={
+          restoringDetail && !showAllForExport
+            ? 'selected'
+            : largeDiagram && !showAllForExport
+              ? 'visible'
+              : 'all'
+        }
+      >
         <PortInternalsUpdate.Provider value={enqueuePortUpdate}>
           <PortRoles.Provider value={portRolesStore}>
             <ReactFlow
@@ -988,9 +1255,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onReconnect={handleReconnect}
-              onReconnectStart={(_, __, fixed) => {
-                moved.current = fixed === 'source' ? 'target' : 'source';
-              }}
+              onReconnectStart={handleReconnectStart}
               edgesReconnectable={!insertion}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
@@ -1011,19 +1276,12 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
                 selectionMode ? (event) => event.preventDefault() : handlePaneContextMenu
               }
               onNodeContextMenu={handleNodeContextMenu}
-              onEdgeContextMenu={(event) => event.preventDefault()}
-              onMoveStart={() => setContextMenu(null)}
-              onNodeClick={(event, node) => {
-                openActiveCall(event, node.id);
-                setSelectedNodeId(node.id);
-                setSelectedEdgeId(null);
-                setContextMenu(null);
-              }}
-              onEdgeClick={(_, edge) => {
-                setSelectedEdgeId(edge.id);
-                setSelectedNodeId(null);
-                setContextMenu(null);
-              }}
+              onEdgeContextMenu={preventEdgeMenu}
+              onMoveStart={handleMoveStart}
+              onMove={handleMove}
+              onMoveEnd={handleMoveEnd}
+              onNodeClick={handleNodeClick}
+              onEdgeClick={handleEdgeClick}
               onPaneClick={handlePaneClick}
               onInit={initializeViewport}
               onViewportChange={handleViewportChange}
@@ -1031,17 +1289,32 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
               maxZoom={MAX_CANVAS_ZOOM}
               colorMode={theme}
             >
-              {scene && overviewDetails && (
+              {scene && (
                 <DiagramOverview
                   scene={scene}
                   dark={theme === 'dark'}
-                  detailedNodes={overviewDetails.nodeIds}
-                  detailedEdges={overviewDetails.edgeIds}
+                  detailedNodes={overviewDetails?.nodeIds}
+                  detailedEdges={overviewDetails?.edgeIds}
                   drag={bulkDragBounds ? undefined : dragPreview?.changes}
                 />
               )}
               {bulkDragBounds && (
                 <ViewportPortal>
+                  {bulkDragPath && (
+                    <svg
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-0 top-0 overflow-visible"
+                      width={1}
+                      height={1}
+                    >
+                      <path
+                        data-bulk-drag-wires=""
+                        d={bulkDragPath}
+                        className="fill-none stroke-zinc-500 dark:stroke-zinc-400"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                  )}
                   <svg
                     aria-hidden="true"
                     data-bulk-drag-outline=""
@@ -1061,7 +1334,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
                   </svg>
                 </ViewportPortal>
               )}
-              {canvasBackground !== 'none' && !overview && (
+              {canvasBackground !== 'none' && !overview && !previewViewport && (
                 <Background
                   variant={
                     canvasBackground === 'lines' ? BackgroundVariant.Lines : BackgroundVariant.Dots
@@ -1070,6 +1343,9 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
                   size={1.2}
                   color={theme === 'dark' ? '#27272a' : '#d4d4d8'}
                 />
+              )}
+              {newYearAppearance && canvasBackground !== 'none' && !showAllForExport && (
+                <NewYearBackdrop />
               )}
               {showCanvasControls && (
                 <Controls
@@ -1109,7 +1385,7 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
             </ReactFlow>
           </PortRoles.Provider>
         </PortInternalsUpdate.Provider>
-      </CompactCanvas.Provider>
+      </CanvasEdgeLabels.Provider>
       {insertion && !showAllForExport && (
         <OperationPreview
           operation={insertion}
@@ -1130,7 +1406,15 @@ const TuringCanvasInner: React.FC<TuringCanvasProps> = ({ onOpenExecutionView })
         <CanvasContextMenu
           menu={contextMenu}
           firstAlphabetSymbol={firstAlphabetSymbol}
+          hasBreakpoint={contextMenuNode?.data.breakpoint === true}
+          breakpointDisabled={playbackActive}
           onClose={() => setContextMenu(null)}
+          onToggleBreakpoint={(nodeId) => {
+            if (contextMenuNode && !playbackActive) {
+              setNodeBreakpoint(nodeId, contextMenuNode.data.breakpoint !== true);
+            }
+            setContextMenu(null);
+          }}
           onDeleteNode={(nodeId) => {
             deleteNode(nodeId);
             setSelectedNodeId(null);

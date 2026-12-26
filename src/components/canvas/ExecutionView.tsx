@@ -47,6 +47,7 @@ const ExecutionDiagram = memo(function ExecutionDiagram({
   nodes,
   edges,
   nodeId,
+  focusNodeId = nodeId,
   edgeId,
   ruleId,
   follow,
@@ -55,6 +56,7 @@ const ExecutionDiagram = memo(function ExecutionDiagram({
   nodes: TuringNode[];
   edges: TuringEdge[];
   nodeId?: string;
+  focusNodeId?: string;
   edgeId?: string;
   ruleId?: string;
   follow: boolean;
@@ -109,9 +111,10 @@ const ExecutionDiagram = memo(function ExecutionDiagram({
   const execution = useMemo(() => ({ nodeId, edgeId, ruleId }), [nodeId, edgeId, ruleId]);
   const bounds = useMemo(() => getCanvasBounds(nodes), [nodes]);
   const focus = useMemo(() => {
-    const node = follow && nodes.find((candidate) => candidate.id === nodeId && !candidate.hidden);
+    const node =
+      follow && nodes.find((candidate) => candidate.id === focusNodeId && !candidate.hidden);
     return node ? nodeBox(node) : undefined;
-  }, [follow, nodeId, nodes]);
+  }, [follow, focusNodeId, nodes]);
 
   if (!bounds) {
     return <p className="p-3 text-xs text-zinc-500">{t('Нет доступной схемы для просмотра.')}</p>;
@@ -143,7 +146,7 @@ const ExecutionDiagram = memo(function ExecutionDiagram({
           <ExecutionDiagramControls
             bounds={bounds}
             focus={focus}
-            focusNodeId={follow ? nodeId : undefined}
+            focusNodeId={follow ? focusNodeId : undefined}
           />
         </ReactFlow>
       </PortRoles.Provider>
@@ -203,6 +206,53 @@ function ExecutionDiagramControls({
         <Maximize />
       </ControlButton>
     </Controls>
+  );
+}
+
+export function BreakpointPreview({
+  subMachineId,
+  nodeId,
+  onClose,
+  label,
+}: {
+  subMachineId: string;
+  nodeId: string;
+  onClose: () => void;
+  label?: string;
+}) {
+  const { t } = useTranslation();
+  const project = useActiveProject();
+  const machine = project.subMachines.find((candidate) => candidate.id === subMachineId);
+  if (!machine) return null;
+
+  return (
+    <aside
+      data-execution-view=""
+      aria-label={label ?? t('Просмотр точки останова')}
+      className="flex min-h-0 min-w-0 flex-col overflow-hidden border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 max-md:h-2/3 md:w-2/5 md:border-l md:border-t-0"
+    >
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+        <h2 className="truncate text-sm font-semibold">{machine.name}</h2>
+        <button
+          type="button"
+          aria-label={t('Закрыть')}
+          onClick={onClose}
+          className="rounded p-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        >
+          <X aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </header>
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-zinc-50 dark:bg-zinc-950">
+        <ExecutionDiagram
+          key={machine.id}
+          graphId={machine.id}
+          nodes={machine.nodes}
+          edges={machine.edges}
+          focusNodeId={nodeId}
+          follow
+        />
+      </div>
+    </aside>
   );
 }
 

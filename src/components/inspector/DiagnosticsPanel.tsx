@@ -1,15 +1,19 @@
 import { useTranslation } from '../../i18n/useTranslation';
 import React, { useMemo } from 'react';
-import { useTuringStore, useActiveProject } from '../../store/useTuringStore';
+import { isPlaybackActive, useTuringStore, useActiveProject } from '../../store/useTuringStore';
 import { validateMachineCached } from '../../engine/validator';
 import type { ValidationIssue } from '../../types/turing';
-import { CheckCircle2, AlertTriangle, AlertCircle, Info, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, AlertCircle, Info, ShieldCheck, X } from 'lucide-react';
 import { getOutdatedImportedSubMachines } from '../../store/slices/subMachineImport';
 
-export const DiagnosticsPanel: React.FC = () => {
+export const DiagnosticsPanel: React.FC<{
+  onLocateBreakpoint?: (nodeId: string, subMachineId?: string) => void;
+}> = ({ onLocateBreakpoint }) => {
   const { t, message, language } = useTranslation();
   const setSelectedNodeId = useTuringStore((s) => s.setSelectedNodeId);
   const setSelectedEdgeId = useTuringStore((s) => s.setSelectedEdgeId);
+  const setNodeBreakpoint = useTuringStore((s) => s.setNodeBreakpoint);
+  const playbackActive = useTuringStore(isPlaybackActive);
   const updateImportedSubMachine = useTuringStore((s) => s.updateImportedSubMachine);
   const setInspectorOpen = useTuringStore((s) => s.setInspectorOpen);
   const setSubMachineModalOpen = useTuringStore((s) => s.setSubMachineModalOpen);
@@ -18,6 +22,16 @@ export const DiagnosticsPanel: React.FC = () => {
 
   const project = useActiveProject();
   const projects = useTuringStore((s) => s.projects);
+  const breakpointGroups = [
+    { id: undefined, name: t('Основная машина'), nodes: project.nodes },
+    ...project.subMachines,
+  ]
+    .map(({ id, name, nodes }) => ({
+      id,
+      name,
+      nodes: nodes.filter((node) => node.data.breakpoint === true),
+    }))
+    .filter(({ nodes }) => nodes.length > 0);
   const outdatedSubMachines = useMemo(
     () => getOutdatedImportedSubMachines(project, projects),
     [project, projects]
@@ -123,6 +137,48 @@ export const DiagnosticsPanel: React.FC = () => {
 
       {/* Issues list */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {breakpointGroups.length > 0 && (
+          <details open className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-700">
+            <summary className="cursor-pointer font-semibold">{t('Точки останова')}</summary>
+            {breakpointGroups.map(({ id, name, nodes }) => (
+              <div key={id ?? project.id} className="mt-2">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">{name}</p>
+                <ul className="mt-1 space-y-1">
+                  {nodes.map(({ id: nodeId, data }) => (
+                    <li key={nodeId} className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={id !== undefined && !onLocateBreakpoint}
+                        onClick={() =>
+                          onLocateBreakpoint
+                            ? onLocateBreakpoint(nodeId, id)
+                            : navigateToNode(nodeId)
+                        }
+                        className="flex min-w-0 items-center gap-1.5 text-left hover:underline disabled:no-underline"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-full bg-red-500"
+                        />
+                        <span className="truncate">{data.label || nodeId}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNodeBreakpoint(nodeId, false, id)}
+                        disabled={playbackActive}
+                        aria-label={t('Снять точку останова: {0}', data.label || nodeId)}
+                        title={t('Снять точку останова')}
+                        className="rounded p-1 text-zinc-500 hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800"
+                      >
+                        <X aria-hidden="true" className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </details>
+        )}
         {issues.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-48 text-center text-zinc-400">
             <CheckCircle2 className="w-10 h-10 text-emerald-500 mb-2 opacity-80" />
